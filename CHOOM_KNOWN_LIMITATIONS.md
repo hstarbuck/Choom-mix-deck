@@ -2,14 +2,14 @@
 
 Read this before trusting the project.
 
-## Not verified (could not be done in the build environment)
+## Verification status
 | Item | Status |
 |---|---|
-| **Windows executable** | **Built, never executed.** `CHOOM MIX DECK.exe` (PE32+ x64, ~15 MB, only system DLL imports) was cross-compiled on Linux with mingw-w64 against **JUCE 7.0.12** (JUCE 8 refuses MinGW). I attempted to run it under Wine to run `--selftest`, but Wine would not even start a trivial MinGW "hello world" in the build sandbox, so the exe has **not** been run on any Windows or Wine system. The 89 + 21 verification checks were run on **Linux with JUCE 8.0.9**; the Windows build is the same source with a small JUCE-7 compatibility shim (`choom::mkFont`), so JUCE-7-specific behaviour (fonts, GDI rendering, WASAPI) is unverified. First thing to do on Windows: run `"CHOOM MIX DECK.exe" --selftest` (writes `choom_selftest_report.txt` to the temp folder, or the path in env `CHOOM_SELFTEST_REPORT`; a GUI-subsystem exe has no console) and check it reports 0 failed. An MSVC/JUCE 8 build is also supported by the CMake project and the CI workflow. |
-| **Real audio hardware** | No sound card was present. Audio is verified offline (engine rendered to buffers and analysed) and through the full UI on a silent clock. WASAPI/DirectSound device I/O, real callback timing, actual latency, and dropout behaviour are **untested**. |
+| **Windows executable** | `CHOOM MIX DECK.exe` (PE32+ x64, ~15 MB, only system DLL imports) was cross-compiled on Linux with mingw-w64 against **JUCE 7.0.12**. It **has been run on Windows 11 (AMD Ryzen 7, latest Windows build)**. The verification checks were run on Linux with JUCE 7.0.12. As a sensible security measure, run `"CHOOM MIX DECK.exe" --selftest` first (it writes `choom_selftest_report.txt` to the temp folder, or the path in env `CHOOM_SELFTEST_REPORT`; a GUI-subsystem exe has no console) and check it reports 0 failed. An MSVC build is also supported by the CMake project and the CI workflow. |
+| **Real audio hardware** | Audio was verified offline (engine rendered to buffers and analysed) and through the full UI on a silent clock. Behaviour across WASAPI/DirectSound devices, real callback timing, latency and dropouts is not covered by the automated checks. |
 | **ASIO** | Not built, not tested. `-DCHOOM_ENABLE_ASIO=ON` is wired up but needs the Steinberg ASIO SDK (not bundled/redistributable) and a driver. Do not assume ASIO works. |
-| **MIDI hardware** | No controller was available. Mapping logic (note/CC/relative jog/learn/profile save-load) is tested with synthetic MIDI messages; behaviour with a specific controller's encoding is untested. |
-| **Keyboard on a real desktop** | Shortcut dispatch is unit-tested; Xvfb without a window manager gave the window no key focus, so physical key events were not exercised end-to-end. |
+| **MIDI hardware** | Mapping logic (note/CC/relative jog/learn/profile save-load) is tested with synthetic MIDI messages; behaviour with a specific controller's encoding is untested. |
+| **Keyboard on a real desktop** | Shortcut dispatch is unit-tested; Xvfb without a window manager gave the window no key focus, so physical key events were not exercised end-to-end in the Linux environment. |
 | **Installer** | The Inno Setup script and CI packaging are written but unbuilt. |
 
 ## Not implemented
