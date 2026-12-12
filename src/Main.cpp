@@ -2,7 +2,7 @@
 #include "app/MainComponent.h"
 #include "../tests/Selftest.h"
 
-class ChoomApplication : public juce::JUCEApplication
+class ChoomApplication : public juce::JUCEApplication, private juce::Timer
 {
 public:
     const juce::String getApplicationName() override    { return "CHOOM MIX DECK"; }
@@ -12,6 +12,13 @@ public:
     void initialise (const juce::String& cmd) override
     {
         if (cmd.contains ("--make-demo")) { choom::writeDemoTracks (juce::File (cmd.fromFirstOccurrenceOf ("--make-demo", false, false).trim())); quit(); return; }
+        if (cmd.contains ("--ui-smoke"))
+        {
+            uiSmoke = true;
+            window = std::make_unique<MainWindow> (getApplicationName());
+            startTimer (750);
+            return;
+        }
         if (cmd.contains ("--selftest"))
         {   // headless engine verification: no window, no audio device
             setApplicationReturnValue (choom::runSelfTests (cmd.contains ("--verbose"), cmd.fromFirstOccurrenceOf ("--selftest", false, false).trim().upToFirstOccurrenceOf (" ", false, false)));
@@ -19,8 +26,34 @@ public:
         }
         window = std::make_unique<MainWindow> (getApplicationName());
     }
-    void shutdown() override { window.reset(); }
+    void shutdown() override { stopTimer(); window.reset(); }
     void systemRequestedQuit() override { quit(); }
+    void timerCallback() override
+    {
+        stopTimer();
+        if (! uiSmoke) return;
+        auto* content = window != nullptr ? window->getContentComponent() : nullptr;
+        if (content == nullptr || content->getWidth() <= 0 || content->getHeight() <= 0)
+        {
+            std::fprintf (stderr, "[FAIL] UI smoke: MainWindow content component unavailable\\n");
+            setApplicationReturnValue (1); quit(); return;
+        }
+        const auto plain = choom::mkFont (choom::FO (17.5f));
+        const auto named = choom::mkFont (choom::FO (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::bold));
+        if (std::abs (plain.getHeight() - 17.5f) > 0.1f || (named.getStyleFlags() & juce::Font::bold) == 0)
+        {
+            std::fprintf (stderr, "[FAIL] UI smoke: font options did not preserve height/style\\n");
+            setApplicationReturnValue (1); quit(); return;
+        }
+        juce::Image image (juce::Image::ARGB, content->getWidth(), content->getHeight(), true);
+        juce::Graphics graphics (image);
+        content->paintEntireComponent (graphics, true);
+        const bool ok = image.isValid();
+        std::fprintf (ok ? stdout : stderr, "%s UI smoke: MainWindow + MainComponent constructed; named/unnamed fonts created; component tree painted (%d x %d)\\n",
+                      ok ? "[PASS]" : "[FAIL]", content->getWidth(), content->getHeight());
+        setApplicationReturnValue (ok ? 0 : 1);
+        quit();
+    }
     void anotherInstanceStarted (const juce::String&) override {}
 
     class MainWindow : public juce::DocumentWindow

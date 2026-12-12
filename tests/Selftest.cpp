@@ -3,6 +3,7 @@
 // output is known independently of the implementation. Nothing here opens an audio device.
 #include "Selftest.h"
 #include "engine/AudioEngine.h"
+#include "ui/LookAndFeel.h"
 #include "engine/JogController.h"
 #include "engine/Eq3.h"
 #include "app/DeckController.h"
@@ -448,6 +449,25 @@ void testRealtimeSafety()
     check (g_allocCount.load() == 0, "Real-time safety: zero heap allocations in 400 audio blocks under scratch/FX/loop/crossfader activity", "allocations=" + juce::String ((int) g_allocCount.load()));
 }
 
+void testFontFactory()
+{
+    const auto plain = choom::mkFont (choom::FO (17.5f));
+    const auto named = choom::mkFont (choom::FO (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::bold));
+    check (std::abs (plain.getHeight() - 17.5f) < 0.1f && plain.getStyleFlags() == juce::Font::plain,
+           "Font factory: unnamed font preserves height and plain style");
+    check (std::abs (named.getHeight() - 13.0f) < 0.1f && (named.getStyleFlags() & juce::Font::bold) != 0
+           && named.getTypefacePtr() != nullptr,
+           "Font factory: named font preserves family, height and bold style");
+    bool repeated = true;
+    for (int i = 0; i < 1000; ++i)
+    {
+        const auto f = choom::mkFont (choom::FO (i % 2 == 0 ? 11.0f : 12.0f, juce::Font::italic));
+        if (std::abs (f.getHeight() - (i % 2 == 0 ? 11.0f : 12.0f)) > 0.1f
+            || (f.getStyleFlags() & juce::Font::italic) == 0) { repeated = false; break; }
+    }
+    check (repeated, "Font factory: 1000 repeated constructions complete with italic style");
+}
+
 void testLimiter()
 {
     PeakLimiter lim; lim.prepare (SR, -1.0f, 120.0f);
@@ -703,7 +723,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "recording", testRecording }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {

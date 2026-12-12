@@ -68,5 +68,5 @@ if(CHOOM_LTO)
 endif()
 
 if(MSVC)
-    target_compile_options(ChoomMixDeck PRIVATE /W3 /permissive-)
+    target_compile_options(ChoomMixDeck PRIVATE /W3 /permissive- /we4717)
 endif()

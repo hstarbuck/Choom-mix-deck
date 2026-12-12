@@ -14,7 +14,8 @@ struct FO
 inline juce::Font mkFont (const FO& o)
 {
 #if JUCE_MAJOR_VERSION >= 8
-    return o.named ? choom::mkFont (choom::FO (o.name, o.h, o.style)) : choom::mkFont (choom::FO (o.h, o.style));
+    return o.named ? juce::Font (juce::FontOptions (o.name, o.h, o.style))
+                   : juce::Font (juce::FontOptions (o.h, o.style));
 #else
     return o.named ? juce::Font (o.name, o.h, o.style) : juce::Font (o.h, o.style);
 #endif

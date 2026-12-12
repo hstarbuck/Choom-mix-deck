@@ -64,6 +64,17 @@ jobs:
           if (-not (Test-Path $env:CHOOM_SELFTEST_REPORT)) { throw 'self-test wrote no report' }
           if (Select-String -Path $env:CHOOM_SELFTEST_REPORT -Pattern '\[FAIL\]' -Quiet) { throw 'self-test report contains failures' }
 
+      - name: Application UI smoke test (real window + component-tree paint)
+        id: ui_smoke
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'application executable not found for UI smoke test' }
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--ui-smoke' -Wait -PassThru -NoNewWindow
+          "UI smoke exit code: $($p.ExitCode)" | Tee-Object logs\ui_smoke_exit.txt
+          if ($p.ExitCode -ne 0) { throw 'application UI smoke test failed' }
+
       - name: MSVC developer environment
         if: always()
         uses: ilammy/msvc-dev-cmd@v1
