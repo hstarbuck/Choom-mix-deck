@@ -119,6 +119,46 @@ jobs:
           python tools\decode_tests\run_mp3_fixture_tests.py build\fixtures *>&1 | Tee-Object logs\fixtures.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: Stage Windows application + FFmpeg runtime
+        id: package
+        if: always() && steps.build.outcome == 'success' && steps.ffmpeg.outcome == 'success'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'built application executable not found for packaging' }
+          $ffmpeg = (Get-Command ffmpeg.exe -ErrorAction Stop).Source
+          $stage = Join-Path $PWD 'dist\\CHOOM-MIX-DECK'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $exe.FullName $stage
+          Copy-Item $ffmpeg (Join-Path $stage 'ffmpeg.exe')
+          $ffmpegBin = Split-Path $ffmpeg -Parent
+          Get-ChildItem $ffmpegBin -Filter '*.dll' -ErrorAction SilentlyContinue | Copy-Item -Destination $stage
+          @'
+          CHOOM MIX DECK - Windows test build
+
+          Run "CHOOM MIX DECK.exe". FFmpeg fallback is enabled for MP3 files that
+          JUCE cannot decode. ffmpeg.exe is included beside the application so the
+          fallback can locate it without a separate installation.
+
+          A track marked [FFMPEG] was decoded through FFmpeg compatibility recovery.
+          Recovered playback does not certify that every original MP3 frame was intact.
+          Check the displayed duration and listen through the entire track.
+
+          This is a CI-built test package, not a signed installer. No physical audio
+          device or MIDI controller was available in CI; verify device selection and
+          playback on the target Windows machine.
+          '@ | Set-Content (Join-Path $stage 'README.txt') -Encoding UTF8
+          Get-ChildItem $stage -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $($_.Path | Split-Path -Leaf)" } | Set-Content (Join-Path $stage 'SHA256SUMS.txt')
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist\\CHOOM-MIX-DECK-Windows-x64.zip') -Force
+
+      - name: Upload Windows application package
+        if: always() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHOOM-MIX-DECK-Windows-x64
+          path: dist/CHOOM-MIX-DECK-Windows-x64.zip
+          if-no-files-found: error
+
       - name: Upload logs and fixtures
         if: always()
         uses: actions/upload-artifact@v4
