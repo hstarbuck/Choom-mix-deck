@@ -218,7 +218,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     if (preferredRate > 0.0) { args.add ("-ar"); args.add (juce::String ((int) std::round (preferredRate))); }
     args.add (output.file.getFullPathName());
     juce::ChildProcess process;
-    if (! process.start (args, juce::ChildProcess::wantStdErr))
+    if (! process.start (args, juce::ChildProcess::wantStdErr | juce::ChildProcess::wantStdOut))
     { error = "FFmpeg not found. Install FFmpeg or place ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
 
     juce::MemoryOutputStream diagnostics;
@@ -238,7 +238,11 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     }
     if (! done) { process.kill(); process.waitForProcessToFinish (2000); drain(); error = "FFmpeg compatibility decode timed out"; return nullptr; }
     const auto detail = diagnostics.toString();
-    if (process.getExitCode() != 0 || ! output.file.existsAsFile() || output.file.getSize() <= 44)
+    // ChildProcess::getExitCode() is uint32. Cast before constructing a JUCE String:
+    // otherwise overload resolution may treat the value as a Unicode character.
+    const auto exitCode = process.getExitCode();
+    const auto exitCodeText = juce::String ((juce::int64) exitCode);
+    if (exitCode != 0 || ! output.file.existsAsFile() || output.file.getSize() <= 44)
     {
         // Preserve the complete bounded FFmpeg stderr: the UI error dialog is deliberately short,
         // while this log gives us the actual decoder failure without requiring the user to resize it.
@@ -255,7 +259,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
                 report << "CHOOM MIX DECK MP3 fallback failure\n"
                        << "Time: " << juce::Time::getCurrentTime().toISO8601 (true) << "\n"
                        << "Source: " << source.getFullPathName() << "\n"
-                       << "FFmpeg exit code: " << process.getExitCode() << "\n"
+                       << "FFmpeg exit code (unsigned decimal): " << exitCodeText << "\n"
                        << "Output exists: " << (output.file.existsAsFile() ? "yes" : "no") << "\n"
                        << "Output bytes: " << output.file.getSize() << "\n"
                        << "Arguments (one per line):\n";
@@ -268,7 +272,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
             else logFile = {};
         }
 
-        error = "FFmpeg could not decode this MP3 (exit code " + juce::String (process.getExitCode()) + ").";
+        error = "FFmpeg could not decode this MP3 (exit code " + exitCodeText + ").";
         if (logFile.existsAsFile())
             error << " Full diagnostic log: " << logFile.getFullPathName();
         else if (detail.isNotEmpty())
