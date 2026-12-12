@@ -1,9 +1,11 @@
 name: mp3-compat-ci
 
-# Builds the real application target with MSVC on Windows and runs the standalone MP3 policy/scanner tests and the
-# ffmpeg-generated fixture suite.  A green run proves only: this commit compiled with the toolchain/JUCE resolved in the
-# logs, the application self-test exited cleanly on a headless runner, and the standalone suites passed.  It does not
-# prove playback, audio-device behaviour, or that the user's original MP3 files now load.
+# Windows job: build the real application, run its self-test and UI smoke test, run the MSVC standalone tests and the
+# ffmpeg-generated fixture suite, then stage a package containing the application and a GENUINE (non-shim) ffmpeg.exe,
+# verify dependencies, launch the staged binaries, test relocation, checksum, zip and upload.
+# Every required step runs under the default success() condition: a failed build, self-test, smoke test, MSVC test,
+# fixture run or FFmpeg validation stops the job before packaging, so no misleading application artifact is produced.
+# Only the log upload uses always().  A green run does not prove audio playback or that any particular MP3 loads.
 on:
   push:
     branches: [ audit/mp3-compat ]
@@ -33,25 +35,21 @@ jobs:
           python --version | Tee-Object -Append logs\versions.txt
 
       - name: Configure (declared project configuration, JUCE from CMakeLists)
-        id: configure
         run: |
           $ErrorActionPreference = 'Continue'
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 *>&1 | Tee-Object logs\configure.log
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
           $j = Get-ChildItem build\_deps -Recurse -Filter CMakeLists.txt -Depth 2 | Where-Object { $_.FullName -match 'juce-src' } | Select-Object -First 1
           if ($j) { Select-String -Path $j.FullName -Pattern '^\s*project\s*\(\s*JUCE\s+VERSION' | Select-Object -First 1 | ForEach-Object { $_.Line } | Tee-Object -Append logs\versions.txt }
           Select-String -Path logs\configure.log -Pattern 'The CXX compiler identification' | Select-Object -First 1 | ForEach-Object { $_.Line } | Tee-Object -Append logs\versions.txt
 
       - name: Build application target ChoomMixDeck (Release)
-        id: build
         run: |
           $ErrorActionPreference = 'Continue'
           cmake --build build --config Release --target ChoomMixDeck --parallel 2>&1 | Tee-Object logs\build.log
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($LASTEXITCODE -ne 0) { throw "Application build failed with exit code $LASTEXITCODE" }
 
       - name: Existing application self-test (headless runner)
-        id: selftest
-        if: always() && steps.build.outcome == 'success'
         timeout-minutes: 15
         run: |
           $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
@@ -60,91 +58,238 @@ jobs:
           $p = Start-Process -FilePath $exe.FullName -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
           "selftest exit code: $($p.ExitCode)" | Tee-Object logs\selftest_exit.txt
           if (Test-Path $env:CHOOM_SELFTEST_REPORT) { Get-Content $env:CHOOM_SELFTEST_REPORT | Select-Object -Last 15 } else { Write-Host 'no report file was written' }
-          if ($p.ExitCode -ne 0) { exit 1 }
+          if ($p.ExitCode -ne 0) { throw "self-test exited with code $($p.ExitCode)" }
           if (-not (Test-Path $env:CHOOM_SELFTEST_REPORT)) { throw 'self-test wrote no report' }
           if (Select-String -Path $env:CHOOM_SELFTEST_REPORT -Pattern '\[FAIL\]' -Quiet) { throw 'self-test report contains failures' }
 
       - name: Application UI smoke test (real window + component-tree paint)
-        id: ui_smoke
-        if: always() && steps.build.outcome == 'success'
         timeout-minutes: 5
         run: |
           $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
           if (-not $exe) { throw 'application executable not found for UI smoke test' }
           $p = Start-Process -FilePath $exe.FullName -ArgumentList '--ui-smoke' -Wait -PassThru -NoNewWindow
           "UI smoke exit code: $($p.ExitCode)" | Tee-Object logs\ui_smoke_exit.txt
-          if ($p.ExitCode -ne 0) { throw 'application UI smoke test failed' }
+          if ($p.ExitCode -ne 0) { throw "application UI smoke test exited with code $($p.ExitCode)" }
 
-      - name: Install ffmpeg (Chocolatey, version recorded)
-        id: ffmpeg
-        if: always()
+      - name: MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Standalone policy + scanner tests (MSVC)
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force build | Out-Null
+          cl /nologo /std:c++17 /EHsc /W3 /I src\engine tools\decode_tests\decode_policy_tests.cpp /Fo:build\policy_tests.obj /Fe:build\policy_tests.exe *>&1 | Tee-Object logs\policy_build.log
+          if ($LASTEXITCODE -ne 0) { throw "MSVC build of policy tests failed ($LASTEXITCODE)" }
+          .\build\policy_tests.exe *>&1 | Tee-Object logs\policy_tests.log
+          if ($LASTEXITCODE -ne 0) { throw "policy tests failed ($LASTEXITCODE)" }
+
+      - name: Build scanner CLI (MSVC)
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cl /nologo /std:c++17 /EHsc /W3 /I src\engine tools\decode_tests\mp3scan_cli.cpp /Fo:build\mp3scan_cli.obj /Fe:build\mp3scan_cli.exe *>&1 | Tee-Object logs\scancli_build.log
+          if ($LASTEXITCODE -ne 0) { throw "MSVC build of scanner CLI failed ($LASTEXITCODE)" }
+
+      - name: Install FFmpeg package (Chocolatey)
+        run: |
+          $ErrorActionPreference = 'Continue'
+          choco install ffmpeg -y --no-progress *>&1 | Tee-Object logs\ffmpeg_install.log
+          if ($LASTEXITCODE -ne 0) { throw "Chocolatey ffmpeg install failed with exit code $LASTEXITCODE" }
+
+      - name: Locate and validate the genuine FFmpeg executable (not a shim)
         run: |
           $ErrorActionPreference = 'Stop'
-          choco install ffmpeg -y --no-progress *>&1 | Tee-Object logs\ffmpeg_install.log
-          if ($LASTEXITCODE -ne 0) { throw 'Chocolatey FFmpeg installation failed' }
-          $chocoLib = Join-Path $env:ChocolateyInstall 'lib\ffmpeg'
-          if (-not (Test-Path $chocoLib)) { throw "FFmpeg package directory not found after installation: $chocoLib" }
-          $candidates = @(Get-ChildItem $chocoLib -Recurse -File -Filter 'ffmpeg.exe' |
-            Where-Object { $_.FullName -match '[\\/]tools[\\/]ffmpeg[\\/]bin[\\/]ffmpeg\.exe$' })
-          if ($candidates.Count -ne 1) { throw "Expected one real FFmpeg executable under $chocoLib; found $($candidates.Count)." }
-          $ffmpeg = $candidates[0].FullName
-          & $ffmpeg -hide_banner -version *> logs\ffmpeg_binary_check.log
-          if ($LASTEXITCODE -ne 0) { throw "Real FFmpeg executable failed version check: $ffmpeg" }
-          "FFmpeg binary: $ffmpeg" | Tee-Object -Append logs\versions.txt
-          Get-Content logs\ffmpeg_binary_check.log | Select-Object -First 1 | Tee-Object -Append logs\versions.txt
+          $root = Join-Path $env:ChocolateyInstall 'lib\ffmpeg'
+          if (-not (Test-Path $root)) { throw "Chocolatey package directory not found: $root" }
+          $all = @(Get-ChildItem $root -Recurse -File -Filter 'ffmpeg.exe')
+          ($all | ForEach-Object { '{0}  {1} bytes' -f $_.FullName, $_.Length }) | Set-Content logs\ffmpeg_candidates.txt
+          Get-Content logs\ffmpeg_candidates.txt
+          $real = @($all | Where-Object { $_.Length -gt 5MB })
+          if ($real.Count -ne 1) { throw "Expected exactly one genuine ffmpeg.exe (> 5 MB) under $root; found $($real.Count). See logs\ffmpeg_candidates.txt" }
+          $ffmpeg = $real[0].FullName
+          $fs = [System.IO.File]::OpenRead($ffmpeg); $b = New-Object byte[] 2; [void]$fs.Read($b, 0, 2); $fs.Dispose()
+          if ($b[0] -ne 0x4D -or $b[1] -ne 0x5A) { throw "$ffmpeg is not a PE executable" }
+          $ver = & $ffmpeg -hide_banner -version 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "genuine ffmpeg failed its version check: $ffmpeg" }
+          $ver | Set-Content logs\ffmpeg_version.txt
+          $lines = $ver -split "`r?`n"
+          $first = $lines[0]
+          $cfg = ($lines | Where-Object { $_ -like 'configuration:*' } | Select-Object -First 1)
           $enc = & $ffmpeg -hide_banner -encoders 2>&1 | Out-String
-          if ($enc -notmatch 'libmp3lame') { throw 'FFmpeg build has no libmp3lame encoder; fixture suite cannot run' }
+          $dec = & $ffmpeg -hide_banner -decoders 2>&1 | Out-String
+          if ($enc -notmatch 'libmp3lame') { throw 'FFmpeg has no libmp3lame encoder; fixture suite cannot run' }
+          if ($enc -notmatch 'pcm_f32le') { throw 'FFmpeg has no pcm_f32le encoder; the application fallback cannot work' }
+          if ($dec -notmatch '(?m)^\s*A\S*\s+mp3\s') { throw 'FFmpeg has no mp3 decoder' }
+          "FFmpeg binary: $ffmpeg" | Tee-Object -Append logs\versions.txt
+          $first | Tee-Object -Append logs\versions.txt
+          $dir = Split-Path $ffmpeg -Parent
+          "FFMPEG_EXE=$ffmpeg" | Add-Content -Path $env:GITHUB_ENV
+          "FFMPEG_DIR=$dir" | Add-Content -Path $env:GITHUB_ENV
+          "FFMPEG_VERSION_LINE=$first" | Add-Content -Path $env:GITHUB_ENV
+          "FFMPEG_CONFIG_LINE=$cfg" | Add-Content -Path $env:GITHUB_ENV
+          $dir | Add-Content -Path $env:GITHUB_PATH
 
-      - name: Stage Windows application + real FFmpeg runtime
-        id: package
-        if: always() && steps.build.outcome == 'success' && steps.ffmpeg.outcome == 'success'
+      - name: ffmpeg-generated MP3 fixture suite (genuine FFmpeg first on PATH)
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:PATH = "$env:FFMPEG_DIR;$env:PATH"
+          $env:SCAN_BIN = Join-Path $PWD 'build\mp3scan_cli.exe'
+          python tools\decode_tests\run_mp3_fixture_tests.py build\fixtures *>&1 | Tee-Object logs\fixtures.log
+          if ($LASTEXITCODE -ne 0) { throw "fixture suite failed ($LASTEXITCODE)" }
+
+      - name: Stage application and genuine FFmpeg
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
           if (-not $exe) { throw 'built application executable not found for packaging' }
-          $chocoLib = Join-Path $env:ChocolateyInstall 'lib\ffmpeg'
-          $candidates = @(Get-ChildItem $chocoLib -Recurse -File -Filter 'ffmpeg.exe' |
-            Where-Object { $_.FullName -match '[\\/]tools[\\/]ffmpeg[\\/]bin[\\/]ffmpeg\.exe$' })
-          if ($candidates.Count -ne 1) { throw "Expected one real FFmpeg executable for packaging; found $($candidates.Count)." }
-          $ffmpeg = $candidates[0].FullName
+          if (Test-Path dist) { Remove-Item -Recurse -Force dist }
           $stage = Join-Path $PWD 'dist\CHOOM-MIX-DECK'
           New-Item -ItemType Directory -Force $stage | Out-Null
           Copy-Item $exe.FullName $stage
-          $stagedFfmpeg = Join-Path $stage 'ffmpeg.exe'
-          Copy-Item $ffmpeg $stagedFfmpeg
-          $ffmpegBin = Split-Path $ffmpeg -Parent
-          Get-ChildItem $ffmpegBin -Filter '*.dll' -File | Copy-Item -Destination $stage
-          & $stagedFfmpeg -hide_banner -version *> logs\staged_ffmpeg_check.log
-          if ($LASTEXITCODE -ne 0) { throw 'Packaged ffmpeg.exe failed its post-copy version check.' }
-          @'
-          CHOOM MIX DECK - Windows test build
+          Copy-Item $env:FFMPEG_EXE (Join-Path $stage 'ffmpeg.exe')
+          Get-ChildItem $env:FFMPEG_DIR -Filter '*.dll' -File -ErrorAction SilentlyContinue | Copy-Item -Destination $stage
+          Get-ChildItem $stage | Select-Object Name, Length | Format-Table | Out-String | Tee-Object logs\staged_files.txt
 
-          Run "CHOOM MIX DECK.exe". FFmpeg fallback is enabled for MP3 files that
-          JUCE cannot decode. The real ffmpeg.exe binary and adjacent DLLs are included.
+      - name: Verify runtime dependencies (dumpbin) and add app-local VC++ runtime if imported
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'dist\CHOOM-MIX-DECK'
+          $sys32 = Join-Path $env:windir 'System32'
+          $vcrt = '^(vcruntime140|vcruntime140_1|msvcp140|msvcp140_1|msvcp140_2|concrt140|vcomp140)\.dll$'
+          $problems = @()
+          foreach ($name in @('CHOOM MIX DECK.exe', 'ffmpeg.exe')) {
+            $file = Join-Path $stage $name
+            $dump = & dumpbin /nologo /dependents $file 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin failed for $name" }
+            $deps = @([regex]::Matches($dump, '(?im)^\s+([A-Za-z0-9_.\-]+\.dll)\s*$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+            $report = @("== $name imports ==")
+            foreach ($d in $deps) {
+              $l = $d.ToLower()
+              if (Test-Path (Join-Path $stage $d)) { $report += "$d : bundled"; continue }
+              if ($l -like 'api-ms-win-*' -or $l -like 'ext-ms-win-*') { $report += "$d : API set (OS)"; continue }
+              if ($l -match $vcrt) {
+                if (Test-Path (Join-Path $sys32 $d)) { Copy-Item (Join-Path $sys32 $d) $stage; $report += "$d : copied app-local from System32"; continue }
+                $problems += "$name needs $d which is not available to bundle"; $report += "$d : MISSING"; continue
+              }
+              if (Test-Path (Join-Path $sys32 $d)) { $report += "$d : Windows system DLL"; continue }
+              $problems += "$name imports $d which is neither bundled nor a Windows system DLL"; $report += "$d : MISSING"
+            }
+            $report | Tee-Object -Append logs\dependencies.txt
+          }
+          if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "::error::$_" }; throw 'unresolved runtime dependencies' }
 
-          A track marked [FFMPEG] was decoded through FFmpeg compatibility recovery.
-          Recovered playback does not certify that every original MP3 frame was intact.
-          Check the displayed duration and listen through the entire track.
+      - name: Post-staging launch test (from the final package location)
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $stage = Join-Path $PWD 'dist\CHOOM-MIX-DECK'
+          $out = & (Join-Path $stage 'ffmpeg.exe') -hide_banner -version 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch 'ffmpeg version') { throw "staged ffmpeg.exe failed to launch (exit $LASTEXITCODE): $out" }
+          $out.Split("`n")[0] | Tee-Object logs\staged_ffmpeg_check.log
+          $p = Start-Process -FilePath (Join-Path $stage 'CHOOM MIX DECK.exe') -ArgumentList '--ui-smoke' -Wait -PassThru -NoNewWindow
+          "staged app UI smoke exit code: $($p.ExitCode)" | Tee-Object logs\staged_app_smoke.txt
+          if ($p.ExitCode -ne 0) { throw "staged application UI smoke failed ($($p.ExitCode))" }
 
-          This is a CI-built test package, not a signed installer. Verify device selection
-          and playback on the target Windows machine.
-          '@ | Set-Content (Join-Path $stage 'README.txt') -Encoding UTF8
-          Get-ChildItem $stage -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $($_.Path | Split-Path -Leaf)" } | Set-Content (Join-Path $stage 'SHA256SUMS.txt')
-          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist\CHOOM-MIX-DECK-Windows-x64.zip') -Force
+      - name: Relocation test (copy with spaces, restricted PATH, application's exact FFmpeg arguments)
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $stage = Join-Path $PWD 'dist\CHOOM-MIX-DECK'
+          $base = Join-Path $env:RUNNER_TEMP 'choom reloc test'
+          if (Test-Path $base) { Remove-Item -Recurse -Force $base }
+          $reloc = Join-Path $base 'CHOOM MIX DECK pkg'
+          New-Item -ItemType Directory -Force $reloc | Out-Null
+          Copy-Item (Join-Path $stage '*') $reloc -Recurse
+          $savedPath = $env:PATH
+          $env:PATH = "$env:windir\System32;$env:windir"
+          try {
+            if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { throw 'ffmpeg is still resolvable on PATH; relocation test would be meaningless' }
+            $ff = Join-Path $reloc 'ffmpeg.exe'
+            $mp3 = Join-Path $base 'in put.mp3'
+            $wav = Join-Path $base 'out put.wav'
+            & $ff -hide_banner -loglevel error -nostdin -y -f lavfi -i 'sine=frequency=440:sample_rate=44100:duration=5' -c:a libmp3lame -b:a 128k $mp3
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mp3)) { throw "relocated ffmpeg could not create the test MP3 (exit $LASTEXITCODE)" }
+            & $ff -hide_banner -loglevel error -nostdin -y -err_detect ignore_err -i $mp3 -map 0:a:0 -vn -sn -dn -c:a pcm_f32le -ac 2 -ar 44100 $wav
+            if ($LASTEXITCODE -ne 0) { throw "relocated ffmpeg decode failed (exit $LASTEXITCODE)" }
+            $size = (Get-Item $wav).Length
+            $expected = 5 * 44100 * 2 * 4
+            "relocation decode: $size bytes (expected about $expected + header)" | Tee-Object logs\relocation.txt
+            if ($size -lt ($expected * 0.97) -or $size -gt ($expected * 1.03 + 200)) { throw "relocated decode produced an unexpected size: $size" }
+          } finally { $env:PATH = $savedPath }
+
+      - name: Finalise package (notices, build info, checksums, zip, verify)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'dist\CHOOM-MIX-DECK'
+          $pkg = Join-Path $env:ChocolateyInstall 'lib\ffmpeg'
+          $licDir = Join-Path $stage 'licenses\ffmpeg'
+          New-Item -ItemType Directory -Force $licDir | Out-Null
+          $notices = @(Get-ChildItem $pkg -Recurse -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|VERIFICATION|README)' -or $_.Extension -eq '.nuspec' })
+          if ($notices.Count -eq 0) { throw 'No licence/notice files found in the FFmpeg package; refusing to ship without them.' }
+          foreach ($n in $notices) { $rel = ($n.FullName.Substring($pkg.Length).TrimStart('\') -replace '[\\/]', '__'); Copy-Item $n.FullName (Join-Path $licDir $rel) }
+          @(
+            'THIRD-PARTY NOTICES',
+            '',
+            'ffmpeg.exe (bundled, run as a separate process; not linked into CHOOM MIX DECK)',
+            "  $env:FFMPEG_VERSION_LINE",
+            "  $env:FFMPEG_CONFIG_LINE",
+            '  Obtained from the Chocolatey package ''ffmpeg''; its licence, verification and nuspec files are in licenses\ffmpeg.',
+            '  If the configuration line above contains --enable-gpl or --enable-version3 this build is distributed under GPL terms.',
+            '  FFmpeg source code and licence texts: https://ffmpeg.org/ and the upstream URL given in the bundled nuspec/VERIFICATION files.'
+          ) | Set-Content (Join-Path $stage 'THIRD_PARTY_NOTICES.txt') -Encoding UTF8
+          @(
+            "CHOOM MIX DECK Windows test package",
+            "commit: $env:GITHUB_SHA",
+            "workflow run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID",
+            "ffmpeg: $env:FFMPEG_VERSION_LINE",
+            "build log versions:"
+          ) + (Get-Content logs\versions.txt) | Set-Content (Join-Path $stage 'BUILD_INFO.txt') -Encoding UTF8
+          @(
+            'CHOOM MIX DECK - Windows test build',
+            '',
+            'Run "CHOOM MIX DECK.exe". ffmpeg.exe beside it is used as an MP3 compatibility fallback when JUCE cannot decode a file.',
+            'A track marked [FFMPEG] was decoded through FFmpeg compatibility recovery. Recovered playback does not certify that every original MP3 frame was intact: check the displayed duration and listen through the whole track.',
+            'If the fallback fails, a diagnostic log is written under %APPDATA%\CHOOM MIX DECK\Logs.',
+            'This is a CI-built test package, not a signed installer.'
+          ) | Set-Content (Join-Path $stage 'README.txt') -Encoding UTF8
+          $sums = Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+            "$h  $($_.FullName.Substring($stage.Length).TrimStart('\'))"
+          }
+          $sums | Set-Content (Join-Path $stage 'SHA256SUMS.txt') -Encoding ascii
+          $zip = Join-Path $PWD 'dist\CHOOM-MIX-DECK-Windows-x64.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+          $zh = (Get-FileHash $zip -Algorithm SHA256).Hash
+          "$zh  CHOOM-MIX-DECK-Windows-x64.zip" | Set-Content (Join-Path $PWD 'dist\CHOOM-MIX-DECK-Windows-x64.zip.sha256') -Encoding ascii
+          $verify = Join-Path $env:RUNNER_TEMP 'verify extract'
+          if (Test-Path $verify) { Remove-Item -Recurse -Force $verify }
+          Expand-Archive -Path $zip -DestinationPath $verify
+          $bad = 0
+          foreach ($line in $sums) {
+            $h, $rel = $line -split '  ', 2
+            $f = Join-Path $verify $rel
+            if (-not (Test-Path $f) -or (Get-FileHash $f -Algorithm SHA256).Hash -ne $h) { Write-Host "::error::checksum mismatch or missing file in zip: $rel"; $bad++ }
+          }
+          if ($bad -gt 0) { throw "$bad file(s) failed zip verification" }
+          "zip sha256: $zh" | Tee-Object logs\package_checksum.txt
+          "files in package: $($sums.Count)" | Tee-Object -Append logs\package_checksum.txt
+          "### Windows package", "- commit: $env:GITHUB_SHA", "- $env:FFMPEG_VERSION_LINE", "- zip sha256: $zh" | Add-Content $env:GITHUB_STEP_SUMMARY
 
       - name: Upload Windows application package
-        if: always() && steps.package.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: CHOOM-MIX-DECK-Windows-x64
-          path: dist/CHOOM-MIX-DECK-Windows-x64.zip
+          name: CHOOM-MIX-DECK-Windows-x64-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            dist/CHOOM-MIX-DECK-Windows-x64.zip
+            dist/CHOOM-MIX-DECK-Windows-x64.zip.sha256
           if-no-files-found: error
+          retention-days: 14
 
-      - name: Upload logs and fixtures
+      - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-logs
+          name: windows-logs-${{ github.run_number }}
           path: |
             logs/
             build/fixtures/*.mp3
