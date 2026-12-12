@@ -69,6 +69,10 @@ jobs:
                   # Omit bulky verification screenshots; they are not source.
                   if relative.suffix.lower() in {".png", ".jpg", ".jpeg"}:
                       continue
+                  # Workflow files require a separate GitHub App permission.
+                  # Keep this extraction commit focused on application source.
+                  if relative.parts[:2] == (".github", "workflows"):
+                      continue
                   destination = root.joinpath(*relative.parts)
                   destination.parent.mkdir(parents=True, exist_ok=True)
                   destination.write_bytes(zf.read(info))
