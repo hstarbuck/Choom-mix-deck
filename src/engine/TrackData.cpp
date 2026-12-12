@@ -305,7 +305,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     }
 
     // Independent MP3 evidence: a frame scan of the file bytes.  It does not use JUCE's reported length.
-    const bool isMp3 = rep.formatName.containsIgnoreCase ("mp3") || f.hasFileExtension ("mp3");
+    // isMp3 was classified from the source file extension above.
     if (isMp3 && rep.fileBytes > 0 && rep.fileBytes <= 512ll * 1024 * 1024)
     {
         juce::MemoryBlock mbk;
