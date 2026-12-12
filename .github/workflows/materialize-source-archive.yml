@@ -1,0 +1,93 @@
+name: Materialize original source archive
+
+on:
+  push:
+    branches:
+      - audit/mp3-compat
+    paths:
+      - 'source-archive-b64/**'
+      - '.github/workflows/materialize-source-archive.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  extract-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Verify and extract source archive
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64
+          import hashlib
+          import pathlib
+          import zipfile
+
+          root = pathlib.Path(".")
+          parts_dir = root / "source-archive-b64"
+          expected = [f"part-{i:03d}.txt" for i in range(1, 22)]
+          actual = sorted(p.name for p in parts_dir.glob("part-*.txt"))
+          if actual != expected:
+              raise SystemExit(f"Chunk inventory mismatch. Expected {len(expected)} parts; found: {actual}")
+
+          chunks = [(parts_dir / name).read_text(encoding="ascii").strip() for name in expected]
+          for index, chunk in enumerate(chunks, 1):
+              wanted = 80000 if index <= 20 else 29324
+              if len(chunk) != wanted:
+                  raise SystemExit(f"{expected[index-1]} has {len(chunk)} chars; expected {wanted}")
+
+          encoded = "".join(chunks)
+          archive = base64.b64decode(encoded, validate=True)
+          print(f"Archive bytes: {len(archive)}")
+          print(f"Archive SHA-256: {hashlib.sha256(archive).hexdigest()}")
+
+          temp = pathlib.Path("/tmp/choom-source.zip")
+          temp.write_bytes(archive)
+          with zipfile.ZipFile(temp) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP CRC failure: {bad}")
+              names = zf.namelist()
+              if not names or any(not n.startswith("choom-mix-deck/") for n in names):
+                  raise SystemExit("Unexpected archive layout; refusing extraction")
+
+              written = []
+              for info in zf.infolist():
+                  if info.is_dir():
+                      continue
+                  relative = pathlib.PurePosixPath(info.filename).relative_to("choom-mix-deck")
+                  if ".." in relative.parts or relative.is_absolute():
+                      raise SystemExit(f"Unsafe archive path: {info.filename}")
+                  # Keep source, tests, build files, and text documentation.
+                  # Omit bulky verification screenshots; they are not source.
+                  if relative.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+                      continue
+                  destination = root.joinpath(*relative.parts)
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  destination.write_bytes(zf.read(info))
+                  written.append(str(relative))
+
+          print(f"Extracted {len(written)} files:")
+          for name in written:
+              print(name)
+          PY
+
+      - name: Commit extracted source tree to audit branch
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted source changes to commit."
+            exit 0
+          fi
+          git commit -m "Materialize original source tree for MP3 audit"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
