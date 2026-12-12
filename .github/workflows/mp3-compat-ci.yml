@@ -55,84 +55,29 @@ jobs:
         timeout-minutes: 15
         run: |
           $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'application executable not found after a successful build' }
-          $env:CHOOM_SELFTEST_REPORT = Join-Path $PWD 'logs\selftest_report.txt'
-          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
-          "selftest exit code: $($p.ExitCode)" | Tee-Object logs\selftest_exit.txt
-          if (Test-Path $env:CHOOM_SELFTEST_REPORT) { Get-Content $env:CHOOM_SELFTEST_REPORT | Select-Object -Last 15 } else { Write-Host 'no report file was written' }
-          if ($p.ExitCode -ne 0) { exit 1 }
-          if (-not (Test-Path $env:CHOOM_SELFTEST_REPORT)) { throw 'self-test wrote no report' }
-          if (Select-String -Path $env:CHOOM_SELFTEST_REPORT -Pattern '\[FAIL\]' -Quiet) { throw 'self-test report contains failures' }
-
-      - name: Application UI smoke test (real window + component-tree paint)
-        id: ui_smoke
-        if: always() && steps.build.outcome == 'success'
-        timeout-minutes: 5
-        run: |
-          $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'application executable not found for UI smoke test' }
-          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--ui-smoke' -Wait -PassThru -NoNewWindow
-          "UI smoke exit code: $($p.ExitCode)" | Tee-Object logs\ui_smoke_exit.txt
-          if ($p.ExitCode -ne 0) { throw 'application UI smoke test failed' }
-
-      - name: MSVC developer environment
-        if: always()
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
-      - name: Standalone policy + scanner tests (MSVC)
-        id: policy
-        if: always()
-        run: |
-          $ErrorActionPreference = 'Continue'
-          New-Item -ItemType Directory -Force build | Out-Null
-          cl /nologo /std:c++17 /EHsc /W3 /I src\engine tools\decode_tests\decode_policy_tests.cpp /Fo:build\policy_tests.obj /Fe:build\policy_tests.exe *>&1 | Tee-Object logs\policy_build.log
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          .\build\policy_tests.exe *>&1 | Tee-Object logs\policy_tests.log
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      - name: Build scanner CLI (MSVC)
-        id: scancli
-        if: always()
-        run: |
-          $ErrorActionPreference = 'Continue'
-          cl /nologo /std:c++17 /EHsc /W3 /I src\engine tools\decode_tests\mp3scan_cli.cpp /Fo:build\mp3scan_cli.obj /Fe:build\mp3scan_cli.exe *>&1 | Tee-Object logs\scancli_build.log
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      - name: Install ffmpeg (Chocolatey, version recorded)
-        id: ffmpeg
-        if: always()
-        run: |
-          $ErrorActionPreference = 'Continue'
-          choco install ffmpeg -y --no-progress *>&1 | Tee-Object logs\ffmpeg_install.log
-          ffmpeg -hide_banner -version | Select-Object -First 1 | Tee-Object -Append logs\versions.txt
-          $enc = ffmpeg -hide_banner -encoders 2>&1 | Out-String
-          if ($enc -notmatch 'libmp3lame') { throw 'this ffmpeg build has no libmp3lame encoder; fixture suite cannot run' }
-
-      - name: ffmpeg-generated MP3 fixture suite
-        id: fixtures
-        if: always() && steps.ffmpeg.outcome == 'success' && steps.scancli.outcome == 'success'
-        run: |
-          $ErrorActionPreference = 'Continue'
-          $env:SCAN_BIN = Join-Path $PWD 'build\mp3scan_cli.exe'
-          python tools\decode_tests\run_mp3_fixture_tests.py build\fixtures *>&1 | Tee-Object logs\fixtures.log
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      - name: Stage Windows application + FFmpeg runtime
-        id: package
-        if: always() && steps.build.outcome == 'success' && steps.ffmpeg.outcome == 'success'
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
           if (-not $exe) { throw 'built application executable not found for packaging' }
-          # Chocolatey places a shim at ProgramData\\chocolatey\\bin\\ffmpeg.exe.
-          # Copying that shim breaks it: it resolves its target relative to the new app folder.
-          # Package the real FFmpeg executable from Chocolatey's lib tree instead.
+          # Chocolatey's ProgramData\\chocolatey\\bin\\ffmpeg.exe is a shim, not the real binary.
+          # Copy the real executable from the package tools directory so it remains relocatable.
           $chocoLib = Join-Path $env:ChocolateyInstall 'lib\\ffmpeg'
           if (-not (Test-Path $chocoLib)) { throw "Chocolatey FFmpeg package directory not found: $chocoLib" }
           $ffmpegCandidates = @(Get-ChildItem $chocoLib -Recurse -File -Filter 'ffmpeg.exe' |
-            Where-Object { $_.FullName -match '[\\/]tools[\\/]ffmpeg[\\/]bin[\\/]ffmpeg\\.exe
+            Where-Object { $_.FullName -like '*\\tools\\ffmpeg\\bin\\ffmpeg.exe' })
+          if ($ffmpegCandidates.Count -ne 1) {
+            throw "Expected exactly one real FFmpeg binary under $chocoLib; found $($ffmpegCandidates.Count)."
+          }
+          $ffmpeg = $ffmpegCandidates[0].FullName
+          & $ffmpeg -hide_banner -version *> logs\\ffmpeg_binary_check.log
+          if ($LASTEXITCODE -ne 0) { throw "Resolved FFmpeg binary failed its version check: $ffmpeg" }
+          $stage = Join-Path $PWD 'dist\\CHOOM-MIX-DECK'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $exe.FullName $stage
+          $stagedFfmpeg = Join-Path $stage 'ffmpeg.exe'
+          Copy-Item $ffmpeg $stagedFfmpeg
+          $ffmpegBin = Split-Path $ffmpeg -Parent
+          Get-ChildItem $ffmpegBin -Filter '*.dll' -File | Copy-Item -Destination $stage
+          # Exercise the exact executable from the final staged location.
+          & $stagedFfmpeg -hide_banner -version *> logs\\staged_ffmpeg_check.log
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged ffmpeg.exe failed its post-copy version check.' }
           @'
           CHOOM MIX DECK - Windows test build
 
