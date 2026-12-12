@@ -1,4 +1,5 @@
 #include "TrackData.h"
+#include <limits>
 
 namespace choom
 {
@@ -109,37 +110,206 @@ TrackTags TrackData::readTags (const juce::File& f, juce::AudioFormatManager& fm
     return t;
 }
 
-std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFormatManager& fm,
-                                              juce::String& error, std::function<bool()> shouldAbort)
+// ---------------------------------------------------------------- decode memory budget
+DecodeBudget& TrackData::budget()
 {
+    static DecodeBudget& b = [] () -> DecodeBudget&
+    {
+        auto& inst = DecodeBudget::instance();
+        inst.setBudget (kDefaultBudgetBytes);
+        const juce::int64 mb = juce::SystemStats::getEnvironmentVariable ("CHOOM_DECODE_BUDGET_MB", {}).getLargeIntValue();
+        if (mb >= 256) inst.setBudget ((juce::uint64) mb * 1000000ull);
+        return inst;
+    }();
+    return b;
+}
+
+static const char* outcomeName (DecodeOutcome o)
+{
+    switch (o)
+    {
+        case DecodeOutcome::Complete:           return "Complete";
+        case DecodeOutcome::CompleteUnverified: return "CompleteUnverified";
+        case DecodeOutcome::Partial:            return "Partial";
+        case DecodeOutcome::Failed:             return "Failed";
+        case DecodeOutcome::Cancelled:          return "Cancelled";
+        case DecodeOutcome::BudgetTooLarge:     return "BudgetTooLarge";
+        case DecodeOutcome::BudgetTimeout:      return "BudgetTimeout";
+    }
+    return "?";
+}
+
+juce::String DecodeReport::toString() const
+{
+    juce::String s;
+    s << "[decode] outcome=" << outcomeName (outcome) << " backend=" << backend << " file=" << file << " bytes=" << fileBytes
+      << " format=" << formatName << " sr=" << sampleRate << " ch=" << channels << " readerFrames=" << readerFrames << " recoveredFrames=" << recoveredFrames
+      << " expectedVerified=" << (expectedVerified ? "yes" : "no");
+    if (scanRan) s << " scan{usable=" << (scanUsable ? "yes" : "no") << " expectedFrames=" << scanExpectedFrames << " frames=" << scanAudioFrames << " headerFrames=" << scanHeaderFrames
+                   << " resyncs=" << scanResyncs << " junkBytes=" << scanJunkBytes << " truncatedFinal=" << (scanTruncatedFinal ? "yes" : "no") << " sr=" << scanSampleRate << "}";
+    if (failedRequestStart >= 0) s << " failedRequest{start=" << failedRequestStart << " frames=" << failedRequestFrames << " (request start, not exact failure point)}";
+    if (probeBlocksTried > 0) s << " probe{tried=" << probeBlocksTried << " failed=" << probeBlocksFailed << " firstFailedBlockStart=" << probeFirstFailedBlock << "}";
+    if (budgetRequested > 0) s << " budget{requested=" << (juce::int64) budgetRequested << " inUse=" << (juce::int64) budgetInUse << " limit=" << (juce::int64) budgetLimit << "}";
+    if (missingSeconds > 0) s << " missingSeconds=" << juce::String (missingSeconds, 2);
+    return s;
+}
+
+namespace
+{
+constexpr int kProbeBlock = 1152;       // one MPEG-1 Layer III frame
+constexpr int kProbeMaxBlocks = 64;     // bounds the probe (a 65,536-frame request is 57 blocks)
+
+juce::String secs (juce::int64 frames, double sr) { return juce::String (sr > 0 ? (double) frames / sr : 0.0, 1) + " s"; }
+juce::String mb (juce::uint64 bytes) { return juce::String ((double) bytes / 1.0e6, 0) + " MB"; }
+
+void storeBlock (juce::AudioBuffer<float>& dst, juce::AudioBuffer<float>& tmp, unsigned int sourceChannels, juce::int64 pos, int n)
+{
+    if (sourceChannels == 1) tmp.copyFrom (1, 0, tmp, 0, 0, n);     // mono source: duplicate into the right channel
+    dst.copyFrom (0, (int) pos, tmp, 0, 0, n);
+    dst.copyFrom (1, (int) pos, tmp, 1, 0, n);
+}
+
+/** DIAGNOSTIC ONLY.  Re-reads a failed request in 1152-frame blocks with a SEPARATE reader, so the original reader's state
+    and the decode result are untouched.  Bounded (kProbeMaxBlocks reads) and cancellable.  Its findings go into the
+    report; a failed decode is never turned into a success because some blocks are readable. */
+void probeFailedRegion (juce::AudioFormatManager& fm, const juce::File& f, juce::int64 start, int frames,
+                        const std::function<bool()>& shouldAbort, DecodeReport& rep)
+{
+    std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+    if (r == nullptr) return;
+    juce::AudioBuffer<float> tmp (2, kProbeBlock);
+    int off = 0;
+    for (int i = 0; off < frames && i < kProbeMaxBlocks; ++i, off += kProbeBlock)
+    {
+        if (shouldAbort && shouldAbort()) return;
+        const int n = std::min (kProbeBlock, frames - off);
+        tmp.clear();
+        const bool ok = r->read (&tmp, 0, n, start + off, true, r->numChannels > 1);
+        ++rep.probeBlocksTried;
+        if (! ok) { ++rep.probeBlocksFailed; if (rep.probeFirstFailedBlock < 0) rep.probeFirstFailedBlock = start + off; }
+    }
+}
+}
+
+std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFormatManager& fm, juce::String& error,
+                                              std::function<bool()> shouldAbort, DecodeReport* reportOut, const DecodeOptions& opts)
+{
+    DecodeReport rep; rep.file = f.getFileName(); rep.fileBytes = f.getSize();
+    auto finish = [&] (DecodeOutcome o, const juce::String& msg) -> std::shared_ptr<TrackData>
+    {
+        rep.outcome = o; rep.message = msg; error = msg;
+        juce::Logger::writeToLog (rep.toString());
+        if (reportOut != nullptr) *reportOut = rep;
+        return nullptr;
+    };
+    const auto aborted = [&] { return shouldAbort && shouldAbort(); };
+
     std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
-    if (reader == nullptr) { error = "Unsupported or unreadable file: " + f.getFileName(); return nullptr; }
-    if (reader->lengthInSamples <= 0) { error = "Empty file"; return nullptr; }
+    if (reader == nullptr) return finish (DecodeOutcome::Failed, "Unsupported or unreadable file: " + f.getFileName());
+    rep.formatName = reader->formatName; rep.sampleRate = reader->sampleRate; rep.channels = (int) reader->numChannels; rep.readerFrames = reader->lengthInSamples;
+    if (reader->lengthInSamples <= 0) return finish (DecodeOutcome::Failed, "Empty file");
+    if (reader->numChannels < 1 || reader->sampleRate <= 0) return finish (DecodeOutcome::Failed, "Invalid stream parameters reported by the decoder");
+    if (reader->lengthInSamples > (juce::int64) std::numeric_limits<int>::max())
+        return finish (DecodeOutcome::Failed, "Track has too many frames for an in-memory buffer (" + juce::String (reader->lengthInSamples) + ")");
     const double bytes = (double) reader->lengthInSamples * 2.0 * sizeof (float);
     if (bytes > kMaxBytes)
+        return finish (DecodeOutcome::Failed, "Track too long to decode into memory (" + juce::String (bytes / 1.0e6, 0) + " MB > "
+                                              + juce::String (kMaxBytes / 1.0e6, 0) + " MB limit). Streaming playback is not implemented.");
+
+    // Independent MP3 evidence: a frame scan of the file bytes.  It does not use JUCE's reported length.
+    const bool isMp3 = rep.formatName.containsIgnoreCase ("mp3") || f.hasFileExtension ("mp3");
+    if (isMp3 && rep.fileBytes > 0 && rep.fileBytes <= 512ll * 1024 * 1024)
     {
-        error = "Track too long to decode into memory (" + juce::String (bytes / 1.0e6, 0) + " MB > "
-              + juce::String (kMaxBytes / 1.0e6, 0) + " MB limit). Streaming playback is not implemented.";
-        return nullptr;
+        juce::MemoryBlock mbk;
+        if (f.loadFileAsData (mbk))
+        {
+            const auto s = scanMp3 ((const uint8_t*) mbk.getData(), mbk.getSize());
+            rep.scanRan = true; rep.scanAudioFrames = s.audioFrames; rep.scanResyncs = s.resyncs; rep.scanJunkBytes = s.junkBytes;
+            rep.scanTruncatedFinal = s.truncatedFinalFrame; rep.scanSampleRate = s.sampleRate;
+            rep.scanHeaderFrames = s.headerFrames >= 0 ? s.headerFrames * s.samplesPerFrame : -1;   // header claim is evidence to compare, not truth
+            // Usable only if it describes the same stream the reader decodes (sample rate must agree).
+            if (s.ok && s.audioFrames > 0 && s.sampleRate == (int) reader->sampleRate) { rep.scanUsable = true; rep.scanExpectedFrames = s.expectedSamples; }
+        }
     }
+    if (aborted()) return finish (DecodeOutcome::Cancelled, "Cancelled");
+
+    // Reserve decode memory BEFORE allocating: stereo float audio, peaks, the chunk buffer and any caller scratch.
+    const juce::int64 peakBlocks = (reader->lengthInSamples + kPeakStride - 1) / kPeakStride;
+    const juce::uint64 extra = (juce::uint64) peakBlocks * sizeof (WavePeak) + 65536ull * 2ull * sizeof (float) + (juce::uint64) std::max<juce::int64> (0, opts.extraBytes);
+    const juce::uint64 want = DecodeBudget::safeBytes ((juce::uint64) reader->lengthInSamples, 2, sizeof (float), extra);
+    auto grant = budget().acquire (want, shouldAbort, std::chrono::milliseconds (std::max (1, opts.budgetWaitMs)));
+    rep.budgetRequested = grant.requested; rep.budgetInUse = grant.inUseAtDecision; rep.budgetLimit = grant.budget;
+    if (grant.status == DecodeBudget::Status::TooLargeForBudget)
+        return finish (DecodeOutcome::BudgetTooLarge, "This track needs about " + mb (want) + " of decode memory but the whole decode-memory budget is " + mb (grant.budget) + " (set CHOOM_DECODE_BUDGET_MB to change it).");
+    if (grant.status == DecodeBudget::Status::TimedOut)
+        return finish (DecodeOutcome::BudgetTimeout, "Not enough free decode memory after waiting " + juce::String (opts.budgetWaitMs / 1000) + " s: needs " + mb (want) + ", " + mb (grant.inUseAtDecision) + " of " + mb (grant.budget) + " is in use by loaded or loading tracks. Unload a track and try again.");
+    if (grant.status != DecodeBudget::Status::Granted) return finish (DecodeOutcome::Cancelled, "Cancelled");
+
     auto t = std::make_shared<TrackData>();
+    t->reservation = std::move (grant.reservation);          // freed when this TrackData (and its audio buffer) is destroyed
     t->sampleRate = reader->sampleRate;
     t->numFrames = reader->lengthInSamples;
     t->path = f.getFullPathName();
     t->audio.setSize (2, (int) t->numFrames);
     const int chunk = 65536;
     juce::AudioBuffer<float> tmp (2, chunk);
+    bool failed = false; juce::int64 failPos = 0; int failN = 0;
     for (juce::int64 pos = 0; pos < t->numFrames; pos += chunk)
     {
-        if (shouldAbort && shouldAbort()) { error = "Cancelled"; return nullptr; }
+        if (aborted()) return finish (DecodeOutcome::Cancelled, "Cancelled");
         const int n = (int) std::min<juce::int64> (chunk, t->numFrames - pos);
         tmp.clear();
-        if (! reader->read (&tmp, 0, n, pos, true, reader->numChannels > 1))
-        { error = "Read error at " + juce::String (pos); return nullptr; }
-        if (reader->numChannels == 1) tmp.copyFrom (1, 0, tmp, 0, 0, n);
-        t->audio.copyFrom (0, (int) pos, tmp, 0, 0, n);
-        t->audio.copyFrom (1, (int) pos, tmp, 1, 0, n);
+        if (! reader->read (&tmp, 0, n, pos, true, reader->numChannels > 1)) { failed = true; failPos = pos; failN = n; break; }
+        storeBlock (t->audio, tmp, reader->numChannels, pos, n);
     }
+
+    juce::String note;
+    const double sr = reader->sampleRate;
+    auto scanSummary = [&]
+    {
+        if (! rep.scanRan) return juce::String (" No independent MP3 scan was performed.");
+        if (! rep.scanUsable) return juce::String (" The independent MP3 frame scan could not describe this stream.");
+        return " Independent scan: about " + secs (rep.scanExpectedFrames, sr) + " of audio, " + juce::String (rep.scanResyncs) + " resync(s), " + juce::String (rep.scanJunkBytes)
+               + " junk byte(s), truncated final frame: " + (rep.scanTruncatedFinal ? "yes" : "no") + ".";
+    };
+
+    if (failed)
+    {
+        rep.failedRequestStart = failPos; rep.failedRequestFrames = failN; rep.recoveredFrames = failPos;
+        probeFailedRegion (fm, f, failPos, failN, shouldAbort, rep);
+        juce::String msg = "Read error at " + juce::String (failPos) + " (start of the failed " + juce::String (failN) + "-frame request, not the exact failure point; "
+                         + secs (failPos, sr) + " decoded before it, decoder declared " + secs (rep.readerFrames, sr) + ").";
+        if (rep.probeBlocksTried > 0) msg << " Diagnostic re-read: " << juce::String (rep.probeBlocksFailed) << " of " << juce::String (rep.probeBlocksTried) << " 1152-frame blocks failed";
+        if (rep.probeFirstFailedBlock >= 0) msg << ", first at frame " << juce::String (rep.probeFirstFailedBlock);
+        if (rep.probeBlocksTried > 0) msg << ".";
+        msg << scanSummary();
+        if (rep.scanUsable) { const auto a = assessRecovery (rep.scanExpectedFrames, failPos, sr); rep.missingSeconds = a.missingSeconds; rep.expectedVerified = true; }
+        if (! opts.allowPartial || failPos <= 0) return finish (DecodeOutcome::Failed, msg);     // fail closed: never Complete after a failed read
+        t->audio.setSize (2, (int) failPos, true); t->numFrames = failPos;
+        rep.outcome = DecodeOutcome::Partial; note = msg + " Partial audio kept because the caller allows it.";
+    }
+    else
+    {
+        rep.recoveredFrames = t->numFrames;
+        if (rep.scanUsable)
+        {
+            const auto a = assessRecovery (rep.scanExpectedFrames, rep.recoveredFrames, sr);
+            rep.expectedVerified = true; rep.missingSeconds = a.missingSeconds;
+            if (a.state == RecoveryState::Complete) rep.outcome = DecodeOutcome::Complete;
+            else if (a.state == RecoveryState::Partial)
+            {
+                const juce::String msg = "The decoder returned only " + secs (rep.recoveredFrames, sr) + " but the file contains about " + secs (rep.scanExpectedFrames, sr) + " of audio (about " + juce::String (a.missingSeconds, 1) + " s missing)." + scanSummary();
+                if (! opts.allowPartial) return finish (DecodeOutcome::Partial, msg + " Track not loaded.");
+                rep.outcome = DecodeOutcome::Partial; note = msg;
+            }
+            else { rep.outcome = DecodeOutcome::CompleteUnverified; note = "Decoded length materially exceeds the independent frame count; completeness cannot be verified." + scanSummary(); }
+        }
+        else { rep.outcome = DecodeOutcome::CompleteUnverified; note = "No trustworthy independent length is available; completeness is unverified." + scanSummary(); }
+    }
+    rep.message = note;
+    if (rep.outcome != DecodeOutcome::Complete) juce::Logger::writeToLog (rep.toString());
+    if (reportOut != nullptr) *reportOut = rep;
+
     auto tags = readTags (f, fm);
     t->title = tags.title; t->artist = tags.artist; t->album = tags.album; t->artwork = tags.artwork;
     t->buildPeaks();

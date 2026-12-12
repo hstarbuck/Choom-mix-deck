@@ -152,17 +152,32 @@ void LibraryPanel::newCrate (const juce::StringArray& paths)
     }), true);
 }
 
+// Library analysis lifecycle.  Latest request wins: starting a newer analysis, or destroying the panel (which clears
+// 'alive'), makes cancelled() true.  cancelled() is polled between decode blocks and inside BpmAnalyzer, so it stops
+// the work itself rather than only suppressing the UI update.  The job thread touches only the AudioFormatManager
+// (declared before, so destroyed after, the ThreadPool in MainComponent) and its own TrackData; the panel and Library
+// are used only on the message thread after an 'alive' check, and the panel is destroyed on that same thread.
+// The generation counter is file-scope because the app has a single LibraryPanel.
+static std::atomic<unsigned> g_analysisGen { 0 };
+
 void LibraryPanel::analyseRow (int row)
 {
     if (row < 0 || row >= (int) view.size()) return;
     const juce::File f (view[(size_t) row]->path); auto aliveFlag = alive; auto* fm = &formats; auto* self = this;
+    const unsigned myGen = ++g_analysisGen;
+    const auto cancelled = [aliveFlag, myGen] { return ! aliveFlag->load() || g_analysisGen.load() != myGen; };
     pool.addJob ([=]
     {
-        juce::String err; auto t = TrackData::decode (f, *fm, err); if (! t) return;
-        auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+        if (cancelled()) return;
+        juce::String err;
+        auto t = TrackData::decode (f, *fm, err, cancelled);     // reserves from the shared decode budget; failure is logged by decode()
+        if (! t || cancelled()) return;
+        auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
+        if (cancelled()) return;
         Analysis a; a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec;
         a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
-        juce::MessageManager::callAsync ([=] { if (! aliveFlag->load()) return; self->lib.storeAnalysis (f.getFullPathName(), a, f); self->lib.save(); self->dirtyTick = true; });
+        t.reset();   // free the decoded audio and its budget reservation before queuing UI work
+        juce::MessageManager::callAsync ([=] { if (cancelled()) return; self->lib.storeAnalysis (f.getFullPathName(), a, f); self->lib.save(); self->dirtyTick = true; });
     });
 }
 

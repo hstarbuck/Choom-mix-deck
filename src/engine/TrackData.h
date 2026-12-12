@@ -1,5 +1,8 @@
 #pragma once
 #include "Common.h"
+#include "DecodeBudget.h"
+#include "RecoveryAssess.h"
+#include "Mp3Scan.h"
 #include <juce_graphics/juce_graphics.h>
 
 namespace choom
@@ -18,9 +21,46 @@ struct Analysis
 
 struct TrackTags { juce::String title, artist, album; juce::Image artwork; };
 
+/** Result class of a decode.  Only Complete means the decoded length was independently verified. */
+enum class DecodeOutcome
+{
+    Complete,             // decoded length agrees with an independent frame count
+    CompleteUnverified,   // every read succeeded but no trustworthy independent length exists (or it contradicts the reader)
+    Partial,              // materially less audio than independently expected (track is NOT returned unless allowPartial)
+    Failed,               // decoder error, invalid stream, or read failure
+    Cancelled,
+    BudgetTooLarge,       // request exceeds the whole decode-memory budget
+    BudgetTimeout         // budget full for the whole wait
+};
+
+struct DecodeOptions
+{
+    bool allowPartial = false;        // callers that cannot display a partial track must leave this false (fail closed)
+    int budgetWaitMs = 60000;         // finite wait for decode memory
+    juce::int64 extraBytes = 0;       // caller-estimated scratch memory to reserve on top of the audio buffer
+};
+
+/** Structured diagnostics.  Positions named 'failedRequest*' are the START of a failed read request, not the exact failing frame. */
+struct DecodeReport
+{
+    DecodeOutcome outcome = DecodeOutcome::Failed;
+    juce::String backend { "JUCE" }, file, formatName, message;
+    juce::int64 fileBytes = 0, readerFrames = 0, recoveredFrames = 0;
+    double sampleRate = 0; int channels = 0;
+    bool scanRan = false, scanUsable = false, expectedVerified = false, scanTruncatedFinal = false;
+    juce::int64 scanExpectedFrames = -1, scanAudioFrames = -1, scanHeaderFrames = -1, scanResyncs = 0, scanJunkBytes = 0; int scanSampleRate = 0;
+    juce::int64 failedRequestStart = -1; int failedRequestFrames = 0;
+    juce::int64 probeFirstFailedBlock = -1; int probeBlocksTried = 0, probeBlocksFailed = 0;   // diagnostic only
+    double missingSeconds = 0;
+    juce::uint64 budgetRequested = 0, budgetInUse = 0, budgetLimit = 0;
+    juce::String toString() const;
+};
+
 class TrackData
 {
 public:
+    // Declared first so it is destroyed LAST: the decode-memory reservation outlives the audio buffer it accounts for.
+    DecodeBudget::Reservation reservation;
     juce::AudioBuffer<float> audio;      // always 2 channels, source sample rate
     double sampleRate = 44100.0;
     juce::int64 numFrames = 0;
@@ -33,10 +73,18 @@ public:
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
     void buildPeaks();
 
-    /** Decode a whole file to memory. Returns nullptr and sets error on failure. Runs on a background thread. */
+    /** Decode a whole file to memory. Returns nullptr and sets error on failure. Runs on a background thread.
+        reportOut (optional) receives structured diagnostics for every outcome, including failures. */
     static std::shared_ptr<TrackData> decode (const juce::File& f, juce::AudioFormatManager& fm,
-                                              juce::String& error, std::function<bool()> shouldAbort = {});
+                                              juce::String& error, std::function<bool()> shouldAbort = {},
+                                              DecodeReport* reportOut = nullptr, const DecodeOptions& opts = {});
     static TrackTags readTags (const juce::File& f, juce::AudioFormatManager& fm);
     static constexpr double kMaxBytes = 1.0e9;
+
+    /** Process-wide decode-memory budget.  Default 3 GB (judgement call, NOT a proven safe limit); override with the
+        environment variable CHOOM_DECODE_BUDGET_MB (decimal MB, minimum 256).  Decoded tracks hold their reservation
+        until they are destroyed, so loaded tracks count against it. */
+    static DecodeBudget& budget();
+    static constexpr juce::uint64 kDefaultBudgetBytes = 3000ull * 1000ull * 1000ull;
 };
 }
