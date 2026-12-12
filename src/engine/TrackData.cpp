@@ -239,7 +239,42 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     if (! done) { process.kill(); process.waitForProcessToFinish (2000); drain(); error = "FFmpeg compatibility decode timed out"; return nullptr; }
     const auto detail = diagnostics.toString();
     if (process.getExitCode() != 0 || ! output.file.existsAsFile() || output.file.getSize() <= 44)
-    { error = "FFmpeg could not decode this MP3"; if (detail.isNotEmpty()) error += ": " + detail.substring (0, 500); return nullptr; }
+    {
+        // Preserve the complete bounded FFmpeg stderr: the UI error dialog is deliberately short,
+        // while this log gives us the actual decoder failure without requiring the user to resize it.
+        auto logDir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                          .getChildFile ("CHOOM MIX DECK").getChildFile ("Logs");
+        juce::File logFile;
+        if (logDir.createDirectory().wasOk())
+        {
+            logFile = logDir.getNonexistentChildFile ("mp3-fallback", ".log", false);
+            juce::FileOutputStream log (logFile);
+            if (log.openedOk())
+            {
+                juce::String report;
+                report << "CHOOM MIX DECK MP3 fallback failure\n"
+                       << "Time: " << juce::Time::getCurrentTime().toISO8601 (true) << "\n"
+                       << "Source: " << source.getFullPathName() << "\n"
+                       << "FFmpeg exit code: " << process.getExitCode() << "\n"
+                       << "Output exists: " << (output.file.existsAsFile() ? "yes" : "no") << "\n"
+                       << "Output bytes: " << output.file.getSize() << "\n"
+                       << "Arguments (one per line):\n";
+                for (const auto& arg : args) report << "  " << arg << "\n";
+                report << "\nCaptured FFmpeg stderr (bounded to 8192 bytes):\n"
+                       << (detail.isNotEmpty() ? detail : "(empty)") << "\n";
+                log.writeText (report, false, false, "\n");
+                log.flush();
+            }
+            else logFile = {};
+        }
+
+        error = "FFmpeg could not decode this MP3 (exit code " + juce::String (process.getExitCode()) + ").";
+        if (logFile.existsAsFile())
+            error << " Full diagnostic log: " << logFile.getFullPathName();
+        else if (detail.isNotEmpty())
+            error << " FFmpeg: " << detail.substring (0, 500);
+        return nullptr;
+    }
 
     juce::String wavError;
     auto recovered = TrackData::decode (output.file, fm, wavError, shouldAbort, nullptr, opts);
