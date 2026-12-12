@@ -3,9 +3,12 @@
 A native dual-deck DJ application in C++17 / JUCE 7.0.12 / CMake: real platter scratching, three-band isolator EQ, DJ filter, ten effects,
 beat-grid analysis, cues and loops, library, recording and MIDI mapping. Not a web app, no Electron, no browser.
 
-> **Status in one paragraph.** Everything below was verified on **Linux** (GCC 13 + JUCE 7.0.12; headless engine tests + the real application driven by real mouse input under a virtual display).
-> A Windows x64 `CHOOM MIX DECK.exe` was cross-compiled (mingw-w64 + JUCE 7.0.12) **has been executed**
-> Run `"CHOOM MIX DECK.exe" --selftest` on Windows first (it writes `choom_selftest_report.txt` to the temp folder). See [docs/CHOOM_KNOWN_LIMITATIONS.md](docs/CHOOM_KNOWN_LIMITATIONS.md).
+> **Status in one paragraph.** The engine and UI were verified on **Linux** (GCC 13 + JUCE 7.0.12; headless engine tests + the real application driven by real mouse input under a virtual display).
+> The Windows x64 `CHOOM MIX DECK.exe` (cross-compiled with mingw-w64 + JUCE 7.0.12) **has been run on Windows 11 (AMD Ryzen 7, latest Windows build)**.
+> As a sensible security measure, **run `"CHOOM MIX DECK.exe" --selftest` first** before using any prebuilt executable. It writes `choom_selftest_report.txt` to the temp folder and does not need audio hardware or network access. See [docs/CHOOM_KNOWN_LIMITATIONS.md](docs/CHOOM_KNOWN_LIMITATIONS.md).
+
+## Project history
+CHOOM MIX DECK began as an offline prototype in 2026 and was iterated on privately over roughly the previous 12 months. It was published to GitHub in December 2026, so this repository's commit history reflects publication rather than the full development history.
 
 ## What is implemented and how it was verified
 | Area | Implemented | Verification |
@@ -41,7 +44,7 @@ build\ChoomMixDeck_artefacts\Release\"CHOOM MIX DECK.exe" --selftest
 - KEYS button lists all shortcuts; Settings has audio, jog feel, mixer, MIDI learn, shortcut rebinding.
 
 ## Layout of this repo
-`src/` source - `tests/` self-test + UI test - `docs/` architecture, build, limitations, checklist, **verification evidence** - `packaging/` installer - `.github/workflows/windows.yml` CI.
+`src/` source - `tests/` self-test + UI test - `docs/` architecture, build, limitations, checklist, **verification evidence** - `packaging/` installer - `.github/workflows/windows.yml` CI. (Extract `ChoomMixDeck-source.zip` in the repo root to create these folders; the links above resolve once it is extracted.)
 
 ## Dependencies
-JUCE 8.0.9 (GPLv3 / commercial licence - check JUCE's licence terms before distributing a closed-source build). No other third-party code.
+JUCE 7.0.12 (GPLv3 / commercial licence - check JUCE's licence terms before distributing a closed-source build). No other third-party code.
