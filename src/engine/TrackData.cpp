@@ -206,7 +206,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
 
     std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
     if (reader == nullptr) return finish (DecodeOutcome::Failed, "Unsupported or unreadable file: " + f.getFileName());
-    rep.formatName = reader->formatName; rep.sampleRate = reader->sampleRate; rep.channels = (int) reader->numChannels; rep.readerFrames = reader->lengthInSamples;
+    rep.formatName = reader->getFormatName(); rep.sampleRate = reader->sampleRate; rep.channels = (int) reader->numChannels; rep.readerFrames = reader->lengthInSamples;
     if (reader->lengthInSamples <= 0) return finish (DecodeOutcome::Failed, "Empty file");
     if (reader->numChannels < 1 || reader->sampleRate <= 0) return finish (DecodeOutcome::Failed, "Invalid stream parameters reported by the decoder");
     if (reader->lengthInSamples > (juce::int64) std::numeric_limits<int>::max())
