@@ -1,5 +1,6 @@
 #include "TrackData.h"
 #include <limits>
+#include <set>
 
 namespace choom
 {
@@ -210,6 +211,30 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     auto bundled = appDir.getChildFile ("ffmpeg");
    #endif
     const juce::String executable = bundled.existsAsFile() ? bundled.getFullPathName() : juce::String ("ffmpeg");
+
+    // Failure classes are kept apart: process creation, executable launch, FFmpeg decode, missing output, WAV re-entry.
+    // A package-manager shim, a moved install or a missing DLL fails this launch check before the MP3 is ever opened.
+    // Only success is cached (guarded by fallbackLock), so repairing the install does not need an application restart.
+    static std::set<juce::String> launchVerified;
+    if (launchVerified.count (executable) == 0)
+    {
+        juce::StringArray probeArgs; probeArgs.add (executable); probeArgs.add ("-hide_banner"); probeArgs.add ("-version");
+        juce::ChildProcess probe;
+        if (! probe.start (probeArgs, juce::ChildProcess::wantStdErr | juce::ChildProcess::wantStdOut))
+        { error = "FFmpeg process could not be created: " + executable + ". Place a genuine ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
+        if (! probe.waitForProcessToFinish (10000))
+        { probe.kill(); error = "FFmpeg was started but did not answer '-version' within 10 s: " + executable; return nullptr; }
+        const auto probeText = probe.readAllProcessOutput();
+        const auto probeExit = juce::String ((juce::int64) probe.getExitCode());
+        if (probe.getExitCode() != 0 || ! probeText.containsIgnoreCase ("ffmpeg version"))
+        {
+            error = "FFmpeg executable could not be launched correctly: " + executable + " (exit code " + probeExit + "). Output: "
+                  + probeText.substring (0, 300).replace ("\r", " ").replace ("\n", " ");
+            return nullptr;
+        }
+        launchVerified.insert (executable);
+    }
+
     ScopedFallbackFile output (juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("choom_mp3_fallback", ".wav", false));
     juce::StringArray args; args.add (executable);
     for (const auto* a : { "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-err_detect", "ignore_err", "-i" }) args.add (a);
@@ -272,7 +297,9 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
             else logFile = {};
         }
 
-        error = "FFmpeg could not decode this MP3 (exit code " + exitCodeText + ").";
+        // exit code 0 with no usable output is a different failure from FFmpeg reporting a decode error
+        error = exitCode == 0 ? juce::String ("FFmpeg exited normally but produced no usable WAV output.")
+                              : "FFmpeg could not decode this MP3 (exit code " + exitCodeText + ").";
         if (logFile.existsAsFile())
             error << " Full diagnostic log: " << logFile.getFullPathName();
         else if (detail.isNotEmpty())
