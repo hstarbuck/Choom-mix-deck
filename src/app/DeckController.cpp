@@ -55,7 +55,7 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     for (int i = 0; i < kNumHotCues; ++i) { engine.setHotCue (i, ti.hot[i]); lastHot[i] = ti.hot[i]; }
     lastCue = ti.cue > 0 ? ti.cue : 0.0; (void) cueFrame;
     lib.noteLoaded (path);
-    loadState = 0; statusText = t->title;
+    loadState = 0; statusText = (t->decoderBackend.containsIgnoreCase ("ffmpeg") ? "[FFMPEG] " : "") + t->title;
     lib.saveIfDirty();
     if (onTrackChanged) onTrackChanged();
 }

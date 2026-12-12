@@ -191,6 +191,65 @@ void probeFailedRegion (juce::AudioFormatManager& fm, const juce::File& f, juce:
 }
 }
 
+
+namespace
+{
+struct ScopedFallbackFile { explicit ScopedFallbackFile (juce::File f) : file (std::move (f)) {} ~ScopedFallbackFile() { file.deleteFile(); } juce::File file; };
+
+std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::AudioFormatManager& fm,
+                                               double preferredRate, juce::String& error,
+                                               const std::function<bool()>& shouldAbort, const DecodeOptions& opts)
+{
+    static juce::CriticalSection fallbackLock;
+    const juce::CriticalSection::ScopedLockType lock (fallbackLock);
+    if (shouldAbort && shouldAbort()) { error = "Cancelled"; return nullptr; }
+    auto appDir = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
+   #if JUCE_WINDOWS
+    auto bundled = appDir.getChildFile ("ffmpeg.exe");
+   #else
+    auto bundled = appDir.getChildFile ("ffmpeg");
+   #endif
+    const juce::String executable = bundled.existsAsFile() ? bundled.getFullPathName() : juce::String ("ffmpeg");
+    ScopedFallbackFile output (juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("choom_mp3_fallback", ".wav", false));
+    juce::StringArray args; args.add (executable);
+    for (const auto* a : { "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-err_detect", "ignore_err", "-i" }) args.add (a);
+    args.add (source.getFullPathName());
+    for (const auto* a : { "-map", "0:a:0", "-vn", "-sn", "-dn", "-c:a", "pcm_f32le", "-ac", "2" }) args.add (a);
+    if (preferredRate > 0.0) { args.add ("-ar"); args.add (juce::String ((int) std::round (preferredRate))); }
+    args.add (output.file.getFullPathName());
+    juce::ChildProcess process;
+    if (! process.start (args, juce::ChildProcess::wantStdErr))
+    { error = "FFmpeg not found. Install FFmpeg or place ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
+
+    juce::MemoryOutputStream diagnostics;
+    auto drain = [&]
+    {
+        char b[1024];
+        for (;;) { const int n = process.readProcessOutput (b, (int) sizeof (b)); if (n <= 0) break;
+            constexpr size_t cap = 8192; const size_t room = cap - std::min (cap, diagnostics.getDataSize());
+            if (room) diagnostics.write (b, std::min ((size_t) n, room)); }
+    };
+    bool done = false;
+    for (int i = 0; i < 2400; ++i)
+    {
+        if (shouldAbort && shouldAbort()) { process.kill(); process.waitForProcessToFinish (2000); drain(); error = "Cancelled"; return nullptr; }
+        if (process.waitForProcessToFinish (250)) { done = true; drain(); break; }
+        drain();
+    }
+    if (! done) { process.kill(); process.waitForProcessToFinish (2000); drain(); error = "FFmpeg compatibility decode timed out"; return nullptr; }
+    const auto detail = diagnostics.toString();
+    if (process.getExitCode() != 0 || ! output.file.existsAsFile() || output.file.getSize() <= 44)
+    { error = "FFmpeg could not decode this MP3"; if (detail.isNotEmpty()) error += ": " + detail.substring (0, 500); return nullptr; }
+
+    juce::String wavError;
+    auto recovered = TrackData::decode (output.file, fm, wavError, shouldAbort, nullptr, opts);
+    if (! recovered) { error = "FFmpeg WAV could not be loaded: " + wavError; return nullptr; }
+    recovered->path = source.getFullPathName();
+    recovered->decoderBackend = "FFmpeg compatibility fallback";
+    error.clear(); return recovered;
+}
+}
+
 std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFormatManager& fm, juce::String& error,
                                               std::function<bool()> shouldAbort, DecodeReport* reportOut, const DecodeOptions& opts)
 {
@@ -204,17 +263,46 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     };
     const auto aborted = [&] { return shouldAbort && shouldAbort(); };
 
+    const bool isMp3 = f.hasFileExtension ("mp3");
     std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
-    if (reader == nullptr) return finish (DecodeOutcome::Failed, "Unsupported or unreadable file: " + f.getFileName());
+    if (reader == nullptr)
+    {
+        if (isMp3)
+        {
+            juce::String fallbackError; auto recovered = decodeMp3Fallback (f, fm, 0.0, fallbackError, shouldAbort, opts);
+            if (recovered) { auto tags = readTags (f, fm); recovered->title = tags.title; recovered->artist = tags.artist; recovered->album = tags.album; recovered->artwork = tags.artwork;
+                rep.backend = "FFmpeg"; rep.outcome = DecodeOutcome::CompleteUnverified; rep.recoveredFrames = recovered->numFrames; rep.sampleRate = recovered->sampleRate;
+                rep.message = "JUCE reader unavailable; FFmpeg fallback succeeded; original MP3 completeness remains unverified."; if (reportOut) *reportOut = rep;
+                juce::Logger::writeToLog (rep.toString()); error.clear(); return recovered; }
+            return finish (fallbackError == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, "JUCE reader unavailable; FFmpeg fallback failed: " + fallbackError);
+        }
+        return finish (DecodeOutcome::Failed, "Unsupported or unreadable file: " + f.getFileName());
+    }
     rep.formatName = reader->getFormatName(); rep.sampleRate = reader->sampleRate; rep.channels = (int) reader->numChannels; rep.readerFrames = reader->lengthInSamples;
-    if (reader->lengthInSamples <= 0) return finish (DecodeOutcome::Failed, "Empty file");
+    if (reader->lengthInSamples <= 0)
+    {
+        if (isMp3) { reader.reset(); juce::String e; auto recovered = decodeMp3Fallback (f, fm, 0.0, e, shouldAbort, opts);
+            if (recovered) { auto tags = readTags (f, fm); recovered->title = tags.title; recovered->artist = tags.artist; recovered->album = tags.album; recovered->artwork = tags.artwork; error.clear(); return recovered; }
+            return finish (e == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, "Empty JUCE MP3 stream; FFmpeg fallback failed: " + e); }
+        return finish (DecodeOutcome::Failed, "Empty file");
+    }
     if (reader->numChannels < 1 || reader->sampleRate <= 0) return finish (DecodeOutcome::Failed, "Invalid stream parameters reported by the decoder");
     if (reader->lengthInSamples > (juce::int64) std::numeric_limits<int>::max())
+    {
+        if (isMp3) { const double sr = reader->sampleRate; reader.reset(); juce::String e; auto recovered = decodeMp3Fallback (f, fm, sr, e, shouldAbort, opts);
+            if (recovered) { auto tags = readTags (f, fm); recovered->title = tags.title; recovered->artist = tags.artist; recovered->album = tags.album; recovered->artwork = tags.artwork; error.clear(); return recovered; }
+            return finish (e == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, "JUCE MP3 length exceeds frame limit; FFmpeg fallback failed: " + e); }
         return finish (DecodeOutcome::Failed, "Track has too many frames for an in-memory buffer (" + juce::String (reader->lengthInSamples) + ")");
+    }
     const double bytes = (double) reader->lengthInSamples * 2.0 * sizeof (float);
     if (bytes > kMaxBytes)
-        return finish (DecodeOutcome::Failed, "Track too long to decode into memory (" + juce::String (bytes / 1.0e6, 0) + " MB > "
-                                              + juce::String (kMaxBytes / 1.0e6, 0) + " MB limit). Streaming playback is not implemented.");
+    {
+        const auto sizeError = "Track too long to decode into memory (" + juce::String (bytes / 1.0e6, 0) + " MB > " + juce::String (kMaxBytes / 1.0e6, 0) + " MB limit). Streaming playback is not implemented.";
+        if (isMp3) { const double sr = reader->sampleRate; reader.reset(); juce::String e; auto recovered = decodeMp3Fallback (f, fm, sr, e, shouldAbort, opts);
+            if (recovered) { auto tags = readTags (f, fm); recovered->title = tags.title; recovered->artist = tags.artist; recovered->album = tags.album; recovered->artwork = tags.artwork; error.clear(); return recovered; }
+            return finish (e == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, sizeError + " FFmpeg fallback failed: " + e); }
+        return finish (DecodeOutcome::Failed, sizeError);
+    }
 
     // Independent MP3 evidence: a frame scan of the file bytes.  It does not use JUCE's reported length.
     const bool isMp3 = rep.formatName.containsIgnoreCase ("mp3") || f.hasFileExtension ("mp3");
@@ -250,6 +338,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     t->sampleRate = reader->sampleRate;
     t->numFrames = reader->lengthInSamples;
     t->path = f.getFullPathName();
+    t->decoderBackend = "JUCE";
     t->audio.setSize (2, (int) t->numFrames);
     const int chunk = 65536;
     juce::AudioBuffer<float> tmp (2, chunk);
@@ -284,7 +373,23 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
         if (rep.probeBlocksTried > 0) msg << ".";
         msg << scanSummary();
         if (rep.scanUsable) { const auto a = assessRecovery (rep.scanExpectedFrames, failPos, sr); rep.missingSeconds = a.missingSeconds; rep.expectedVerified = true; }
-        if (! opts.allowPartial || failPos <= 0) return finish (DecodeOutcome::Failed, msg);     // fail closed: never Complete after a failed read
+        if (! opts.allowPartial || failPos <= 0)
+        {
+            if (isMp3 && ! aborted())
+            {
+                const double sr = reader->sampleRate; reader.reset(); t.reset(); // release JUCE reservation before FFmpeg retry
+                juce::String e; auto recovered = decodeMp3Fallback (f, fm, sr, e, shouldAbort, opts);
+                if (recovered)
+                {
+                    auto tags = readTags (f, fm); recovered->title = tags.title; recovered->artist = tags.artist; recovered->album = tags.album; recovered->artwork = tags.artwork;
+                    rep.backend = "FFmpeg"; rep.outcome = DecodeOutcome::CompleteUnverified; rep.recoveredFrames = recovered->numFrames; rep.sampleRate = recovered->sampleRate;
+                    rep.message = msg + " FFmpeg fallback succeeded; completeness remains unverified against the original MP3.";
+                    if (reportOut) *reportOut = rep; juce::Logger::writeToLog (rep.toString()); error.clear(); return recovered;
+                }
+                return finish (e == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, msg + " FFmpeg fallback failed: " + e);
+            }
+            return finish (DecodeOutcome::Failed, msg);
+        }
         t->audio.setSize (2, (int) failPos, true); t->numFrames = failPos;
         rep.outcome = DecodeOutcome::Partial; note = msg + " Partial audio kept because the caller allows it.";
     }

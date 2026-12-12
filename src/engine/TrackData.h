@@ -64,7 +64,7 @@ public:
     juce::AudioBuffer<float> audio;      // always 2 channels, source sample rate
     double sampleRate = 44100.0;
     juce::int64 numFrames = 0;
-    juce::String path, title, artist, album;
+    juce::String path, title, artist, album, decoderBackend;
     juce::Image artwork;
     Analysis analysis;
     std::vector<WavePeak> peaks;
