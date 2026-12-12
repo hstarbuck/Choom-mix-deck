@@ -1,6 +1,10 @@
 // Standalone tests (no JUCE).  Build: g++ -std=c++17 -O1 -pthread -I../../src/engine decode_policy_tests.cpp
 #include "DecodeBudget.h"
 #include "RecoveryAssess.h"
+#include "Mp3Scan.h"
+#include <cstring>
+#include <memory>
+#include <cmath>
 #include <cstdio>
 #include <thread>
 #include <vector>
@@ -46,6 +50,33 @@ int main()
       const std::uint64_t one = (std::uint64_t) (1434.0 * 44100) * 8, two = 2 * one; DecodeBudget b (DecodeBudget::defaultBudget);
       auto a = b.acquire (one), c = b.acquire (one); CHECK (a.status == DecodeBudget::Status::Granted && c.status == DecodeBudget::Status::Granted); CHECK (b.inUse() == two);
       auto d = b.acquire (one, {}, 40ms); CHECK (d.status == DecodeBudget::Status::TimedOut); }
+
+    // ---- DecodeBudget: overflow, boundary, reconfiguration
+    { const auto mx = ~0ull; CHECK (DecodeBudget::safeBytes (mx, 2, 4) == mx); CHECK (DecodeBudget::safeBytes (mx / 2 + 1, 2, 1) == mx); CHECK (DecodeBudget::safeBytes (mx / 8, 2, 4, 100) == mx);
+      CHECK (DecodeBudget::safeBytes (1000, 2, 4, 5) == 8005); CHECK (DecodeBudget::safeBytes (0, 2, 4) == 0); CHECK (DecodeBudget::safeBytes (10, 0, 4, 7) == 7);
+      DecodeBudget b (mx - 1); CHECK (b.acquire (mx).status == DecodeBudget::Status::TooLargeForBudget); }                       // overflow sentinel always rejected
+    { DecodeBudget b (1000); auto r = b.acquire (1000); CHECK (r.status == DecodeBudget::Status::Granted); CHECK (b.acquire (1, {}, 30ms).status == DecodeBudget::Status::TimedOut); }   // exact boundary
+    { DecodeBudget b (1000); auto r = b.acquire (0); CHECK (r.status == DecodeBudget::Status::Granted); }
+    { DecodeBudget b (1000); auto r = b.acquire (800); b.setBudget (500); CHECK (b.inUse() == 800);                                  // shrink below usage: nothing new admitted, nothing revoked
+      CHECK (b.acquire (1, {}, 30ms).status == DecodeBudget::Status::TimedOut); r.reservation.release(); CHECK (b.acquire (500).status == DecodeBudget::Status::Granted); }
+    { DecodeBudget b (1000); auto hold = b.acquire (900); DecodeBudget::Status st {}; std::thread t ([&] { st = b.acquire (500).status; }); std::this_thread::sleep_for (50ms); b.setBudget (2000); t.join(); CHECK (st == DecodeBudget::Status::Granted); }
+    { DecodeBudget b (1000); std::atomic<bool> stop { true }; CHECK (b.acquire (10, [&] { return stop.load(); }).status == DecodeBudget::Status::Cancelled); CHECK (b.inUse() == 0); }   // cancelled before wait: nothing reserved
+    { DecodeBudget b (1000); auto r = b.acquire (400); DecodeBudget::Reservation a = std::move (r.reservation), c; c = std::move (a); CHECK (! a.valid()); CHECK (c.valid()); CHECK (b.inUse() == 400); c = DecodeBudget::Reservation(); CHECK (b.inUse() == 0); }  // move-assign releases target
+
+    // ---- Mp3Scan on hand-built streams (MPEG1 L3, 128 kbps, 44.1 kHz stereo: frame = 417 or 418 bytes)
+    auto frame = [] (std::vector<std::uint8_t>& v, int pad) { const size_t len = 417 + pad, o = v.size(); v.resize (o + len, 0); v[o] = 0xFF; v[o + 1] = 0xFB; v[o + 2] = (std::uint8_t) (0x90 | (0 << 2) | (pad << 1)); v[o + 3] = 0x00; };
+    { std::vector<std::uint8_t> v; for (int i = 0; i < 100; ++i) frame (v, i & 1); auto r = scanMp3 (v.data(), v.size());
+      CHECK (r.ok && r.audioFrames == 100 && r.sampleRate == 44100 && r.channels == 2 && r.samplesPerFrame == 1152 && r.expectedSamples == 115200 && ! r.hasVbrHeader && r.junkBytes == 0 && ! r.truncatedFinalFrame); }
+    { std::vector<std::uint8_t> v; for (int i = 0; i < 100; ++i) frame (v, 0); v.resize (v.size() - 100); auto r = scanMp3 (v.data(), v.size()); CHECK (r.audioFrames == 99 && r.truncatedFinalFrame); }   // truncated tail not counted
+    { std::vector<std::uint8_t> v; for (int i = 0; i < 50; ++i) frame (v, 0); for (int i = 0; i < 300; ++i) v.push_back (0x11); for (int i = 0; i < 50; ++i) frame (v, 0);
+      auto r = scanMp3 (v.data(), v.size()); CHECK (r.audioFrames == 100 && r.resyncs == 1 && r.junkBytes == 300); }                                        // mid-stream junk: resync, loss visible
+    { std::vector<std::uint8_t> v (2000, 0x5a); auto r = scanMp3 (v.data(), v.size()); CHECK (! r.ok && r.audioFrames == 0); }
+    { std::vector<std::uint8_t> v = { 'I', 'D', '3', 3, 0, 0, 0, 0, 0, 4, 1, 2, 3, 4 }; for (int i = 0; i < 10; ++i) frame (v, 0); auto r = scanMp3 (v.data(), v.size()); CHECK (r.ok && r.audioFrames == 10 && r.firstFrameOffset == 14); }   // ID3v2 skipped
+    { std::vector<std::uint8_t> v; for (int i = 0; i < 10; ++i) frame (v, 0); v.push_back ('T'); v.push_back ('A'); v.push_back ('G'); v.resize (v.size() + 125, 0); auto r = scanMp3 (v.data(), v.size()); CHECK (r.audioFrames == 10 && r.junkBytes == 128); }  // ID3v1 trailer
+    { std::vector<std::uint8_t> v; frame (v, 0); std::memcpy (&v[4 + 32], "Xing", 4); v[4 + 32 + 7] = 1; v[4 + 32 + 11] = 99; for (int i = 0; i < 99; ++i) frame (v, 0);
+      auto r = scanMp3 (v.data(), v.size()); CHECK (r.hasVbrHeader && r.headerFrames == 99 && r.audioFrames == 99 && r.headerMatchesScan()); }                 // Xing frame excluded from audio
+    { std::vector<std::uint8_t> v; frame (v, 0); std::memcpy (&v[4 + 32], "Info", 4); v[4 + 32 + 7] = 1; v[4 + 32 + 11] = 120; for (int i = 0; i < 99; ++i) frame (v, 0);
+      auto r = scanMp3 (v.data(), v.size()); CHECK (r.hasVbrHeader && r.headerFrames == 120 && r.audioFrames == 99 && ! r.headerMatchesScan()); }                // header claims more than present
     std::printf ("%d checks, %d failed\n", runs, fails);
     return fails != 0;
 }
