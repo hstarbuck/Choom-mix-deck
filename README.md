@@ -5,7 +5,7 @@ beat-grid analysis, cues and loops, library, recording and MIDI mapping. Not a w
 
 > **Status in one paragraph.** Everything below was verified on **Linux** (GCC 13 + JUCE 7.0.12; headless engine tests + the real application driven by real mouse input under a virtual display).
 > A Windows x64 `CHOOM MIX DECK.exe` was cross-compiled (mingw-w64 + JUCE 7.0.12) **has been executed**
-> Run `"CHOOM MIX DECK.exe" --selftest` on Windows first (it writes `choom_selftest_report.txt` to the temp folder). See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+> Run `"CHOOM MIX DECK.exe" --selftest` on Windows first (it writes `choom_selftest_report.txt` to the temp folder). See [docs/CHOOM_KNOWN_LIMITATIONS.md](docs/CHOOM_KNOWN_LIMITATIONS.md).
 
 ## What is implemented and how it was verified
 | Area | Implemented | Verification |
