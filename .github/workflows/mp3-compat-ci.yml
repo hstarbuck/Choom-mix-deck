@@ -55,46 +55,82 @@ jobs:
         timeout-minutes: 15
         run: |
           $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'application executable not found after a successful build' }
+          $env:CHOOM_SELFTEST_REPORT = Join-Path $PWD 'logs\selftest_report.txt'
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
+          "selftest exit code: $($p.ExitCode)" | Tee-Object logs\selftest_exit.txt
+          if (Test-Path $env:CHOOM_SELFTEST_REPORT) { Get-Content $env:CHOOM_SELFTEST_REPORT | Select-Object -Last 15 } else { Write-Host 'no report file was written' }
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Test-Path $env:CHOOM_SELFTEST_REPORT)) { throw 'self-test wrote no report' }
+          if (Select-String -Path $env:CHOOM_SELFTEST_REPORT -Pattern '\[FAIL\]' -Quiet) { throw 'self-test report contains failures' }
+
+      - name: Application UI smoke test (real window + component-tree paint)
+        id: ui_smoke
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'application executable not found for UI smoke test' }
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--ui-smoke' -Wait -PassThru -NoNewWindow
+          "UI smoke exit code: $($p.ExitCode)" | Tee-Object logs\ui_smoke_exit.txt
+          if ($p.ExitCode -ne 0) { throw 'application UI smoke test failed' }
+
+      - name: Install ffmpeg (Chocolatey, version recorded)
+        id: ffmpeg
+        if: always()
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install ffmpeg -y --no-progress *>&1 | Tee-Object logs\ffmpeg_install.log
+          if ($LASTEXITCODE -ne 0) { throw 'Chocolatey FFmpeg installation failed' }
+          $chocoLib = Join-Path $env:ChocolateyInstall 'lib\ffmpeg'
+          if (-not (Test-Path $chocoLib)) { throw "FFmpeg package directory not found after installation: $chocoLib" }
+          $candidates = @(Get-ChildItem $chocoLib -Recurse -File -Filter 'ffmpeg.exe' |
+            Where-Object { $_.FullName -match '[\\/]tools[\\/]ffmpeg[\\/]bin[\\/]ffmpeg\.exe$' })
+          if ($candidates.Count -ne 1) { throw "Expected one real FFmpeg executable under $chocoLib; found $($candidates.Count)." }
+          $ffmpeg = $candidates[0].FullName
+          & $ffmpeg -hide_banner -version *> logs\ffmpeg_binary_check.log
+          if ($LASTEXITCODE -ne 0) { throw "Real FFmpeg executable failed version check: $ffmpeg" }
+          "FFmpeg binary: $ffmpeg" | Tee-Object -Append logs\versions.txt
+          Get-Content logs\ffmpeg_binary_check.log | Select-Object -First 1 | Tee-Object -Append logs\versions.txt
+          $enc = & $ffmpeg -hide_banner -encoders 2>&1 | Out-String
+          if ($enc -notmatch 'libmp3lame') { throw 'FFmpeg build has no libmp3lame encoder; fixture suite cannot run' }
+
+      - name: Stage Windows application + real FFmpeg runtime
+        id: package
+        if: always() && steps.build.outcome == 'success' && steps.ffmpeg.outcome == 'success'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
           if (-not $exe) { throw 'built application executable not found for packaging' }
-          # Chocolatey's ProgramData\\chocolatey\\bin\\ffmpeg.exe is a shim, not the real binary.
-          # Copy the real executable from the package tools directory so it remains relocatable.
-          $chocoLib = Join-Path $env:ChocolateyInstall 'lib\\ffmpeg'
-          if (-not (Test-Path $chocoLib)) { throw "Chocolatey FFmpeg package directory not found: $chocoLib" }
-          $ffmpegCandidates = @(Get-ChildItem $chocoLib -Recurse -File -Filter 'ffmpeg.exe' |
-            Where-Object { $_.FullName -like '*\\tools\\ffmpeg\\bin\\ffmpeg.exe' })
-          if ($ffmpegCandidates.Count -ne 1) {
-            throw "Expected exactly one real FFmpeg binary under $chocoLib; found $($ffmpegCandidates.Count)."
-          }
-          $ffmpeg = $ffmpegCandidates[0].FullName
-          & $ffmpeg -hide_banner -version *> logs\\ffmpeg_binary_check.log
-          if ($LASTEXITCODE -ne 0) { throw "Resolved FFmpeg binary failed its version check: $ffmpeg" }
-          $stage = Join-Path $PWD 'dist\\CHOOM-MIX-DECK'
+          $chocoLib = Join-Path $env:ChocolateyInstall 'lib\ffmpeg'
+          $candidates = @(Get-ChildItem $chocoLib -Recurse -File -Filter 'ffmpeg.exe' |
+            Where-Object { $_.FullName -match '[\\/]tools[\\/]ffmpeg[\\/]bin[\\/]ffmpeg\.exe$' })
+          if ($candidates.Count -ne 1) { throw "Expected one real FFmpeg executable for packaging; found $($candidates.Count)." }
+          $ffmpeg = $candidates[0].FullName
+          $stage = Join-Path $PWD 'dist\CHOOM-MIX-DECK'
           New-Item -ItemType Directory -Force $stage | Out-Null
           Copy-Item $exe.FullName $stage
           $stagedFfmpeg = Join-Path $stage 'ffmpeg.exe'
           Copy-Item $ffmpeg $stagedFfmpeg
           $ffmpegBin = Split-Path $ffmpeg -Parent
           Get-ChildItem $ffmpegBin -Filter '*.dll' -File | Copy-Item -Destination $stage
-          # Exercise the exact executable from the final staged location.
-          & $stagedFfmpeg -hide_banner -version *> logs\\staged_ffmpeg_check.log
+          & $stagedFfmpeg -hide_banner -version *> logs\staged_ffmpeg_check.log
           if ($LASTEXITCODE -ne 0) { throw 'Packaged ffmpeg.exe failed its post-copy version check.' }
           @'
           CHOOM MIX DECK - Windows test build
 
           Run "CHOOM MIX DECK.exe". FFmpeg fallback is enabled for MP3 files that
-          JUCE cannot decode. ffmpeg.exe is included beside the application so the
-          fallback can locate it without a separate installation.
+          JUCE cannot decode. The real ffmpeg.exe binary and adjacent DLLs are included.
 
           A track marked [FFMPEG] was decoded through FFmpeg compatibility recovery.
           Recovered playback does not certify that every original MP3 frame was intact.
           Check the displayed duration and listen through the entire track.
 
-          This is a CI-built test package, not a signed installer. No physical audio
-          device or MIDI controller was available in CI; verify device selection and
-          playback on the target Windows machine.
+          This is a CI-built test package, not a signed installer. Verify device selection
+          and playback on the target Windows machine.
           '@ | Set-Content (Join-Path $stage 'README.txt') -Encoding UTF8
           Get-ChildItem $stage -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $($_.Path | Split-Path -Leaf)" } | Set-Content (Join-Path $stage 'SHA256SUMS.txt')
-          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist\\CHOOM-MIX-DECK-Windows-x64.zip') -Force
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist\CHOOM-MIX-DECK-Windows-x64.zip') -Force
 
       - name: Upload Windows application package
         if: always() && steps.package.outcome == 'success'
