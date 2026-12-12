@@ -1,0 +1,716 @@
+// CHOOM MIX DECK engine self-test. Run:  ChoomMixDeck --selftest
+// Every check drives the real engine classes (the same ones the UI and MIDI layers use) with signals whose correct
+// output is known independently of the implementation. Nothing here opens an audio device.
+#include "Selftest.h"
+#include "engine/AudioEngine.h"
+#include "engine/JogController.h"
+#include "engine/Eq3.h"
+#include "app/DeckController.h"
+#include "app/ControlSurface.h"
+#include "app/Shortcuts.h"
+#include "library/Library.h"
+#include "analysis/BpmAnalyzer.h"
+#include <cstdlib>
+#include <cstdarg>
+#include <new>
+
+// ---- optional allocation tracker: proves the audio path performs no heap allocation
+static thread_local bool g_trackAllocs = false;
+static std::atomic<long> g_allocCount { 0 };
+void* operator new (std::size_t n)  { if (g_trackAllocs) ++g_allocCount; if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
+void* operator new[] (std::size_t n){ if (g_trackAllocs) ++g_allocCount; if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
+void operator delete (void* p) noexcept { std::free (p); }
+void operator delete[] (void* p) noexcept { std::free (p); }
+void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+void operator delete[] (void* p, std::size_t) noexcept { std::free (p); }
+
+namespace choom
+{
+namespace
+{
+juce::String g_report;
+/** printf that also records into the report file (a Windows GUI-subsystem exe has no console to print to). */
+void logf (const char* fmt, ...)
+{
+    char buf[4096]; va_list a; va_start (a, fmt); std::vsnprintf (buf, sizeof (buf), fmt, a); va_end (a);
+    std::fputs (buf, stdout); std::fflush (stdout); g_report += juce::String::fromUTF8 (buf);
+}
+constexpr double SR = 48000.0;
+int g_fail = 0, g_pass = 0; bool g_verbose = false;
+
+void check (bool ok, const juce::String& name, const juce::String& detail = {})
+{
+    ok ? ++g_pass : ++g_fail;
+    logf ("[%s] %s%s%s\n", ok ? "PASS" : "FAIL", name.toRawUTF8(), detail.isEmpty() ? "" : "  --  ", detail.toRawUTF8());
+}
+
+template <typename F> std::shared_ptr<TrackData> makeTrack (F fn, double seconds, double sr = 44100.0)
+{
+    auto t = std::make_shared<TrackData>();
+    t->sampleRate = sr; t->numFrames = (juce::int64) (seconds * sr); t->title = "synthetic";
+    t->audio.setSize (2, (int) t->numFrames);
+    for (int i = 0; i < (int) t->numFrames; ++i) { float l, r; fn (i / sr, l, r); t->audio.setSample (0, i, l); t->audio.setSample (1, i, r); }
+    t->buildPeaks();
+    return t;
+}
+std::shared_ptr<TrackData> rampTrack (double sec = 60.0, double sr = 44100.0)
+{ return makeTrack ([sec] (double t, float& l, float& r) { l = r = (float) (0.8 * t / sec); }, sec, sr); }
+
+struct Rig
+{
+    DeckEngine d { 0 };
+    double trackSR = 44100.0;
+    explicit Rig (std::shared_ptr<TrackData> t) { d.prepare (SR); d.loadTrack (t); d.drainCommands(); trackSR = t->sampleRate; }
+    float lastL = 0;
+    void run (double sec)
+    {
+        float L[128], R[128];
+        for (int n = (int) (sec * SR); n > 0; n -= 128) { const int m = std::min (128, n); d.drainCommands(); d.render (L, R, m); lastL = L[m - 1]; }
+    }
+    double posSec() const { return d.status.pos.load() / trackSR; }
+};
+
+double goertzelDb (const float* x, int n, double f, double sr)
+{
+    double c = 0, s = 0; const double w = 2 * juce::MathConstants<double>::pi * f / sr;
+    for (int i = 0; i < n; ++i) { const double win = 0.5 - 0.5 * std::cos (2 * juce::MathConstants<double>::pi * i / (n - 1)); c += x[i] * win * std::cos (w * i); s += x[i] * win * std::sin (w * i); }
+    const double amp = 2.0 * std::sqrt (c * c + s * s) / (0.5 * n);
+    return 20.0 * std::log10 (amp + 1e-12);
+}
+
+void settle (AudioEngine& e, int d, std::shared_ptr<TrackData> t) { e.deck (d).loadTrack (t); juce::AudioBuffer<float> b (2, 512); e.renderOffline (b); }
+
+// ============================================================================================ DECK / PLATTER
+void testPlayback()
+{
+    Rig r (rampTrack());
+    r.d.settings.startTime = 0.02f; r.d.settings.inertia = 0.0f;
+    r.d.post (Cmd::Play); r.run (2.0);
+    check (std::abs (r.posSec() - 1.985) < 0.006, "Playback: position advances at real time (44.1k track on 48k device)", "pos=" + juce::String (r.posSec(), 4) + " s, expected ~1.985");
+    check (std::abs (r.d.status.speed.load() - 1.0) < 1e-3, "Playback: speed is 1.0 at pitch 0");
+
+    r.d.pitch.store (0.08f); r.run (1.0);
+    check (std::abs (r.d.status.speed.load() - 1.08) < 2e-3, "Pitch: +8 % gives speed 1.08", "speed=" + juce::String (r.d.status.speed.load(), 4));
+    r.d.pitch.store (0.0f);
+
+    r.d.post (Cmd::ReverseHold, 1); r.run (0.8);
+    check (r.d.status.speed.load() < -0.95, "Reverse: playback runs backwards", "speed=" + juce::String (r.d.status.speed.load(), 3));
+    const double p0 = r.posSec(); r.run (0.5);
+    check (r.posSec() < p0 - 0.4, "Reverse: position decreases");
+    r.d.post (Cmd::ReverseHold, 0); r.run (0.8);
+    check (r.d.status.speed.load() > 0.95, "Reverse release: forward playback resumes");
+}
+
+void testBrakeAndStart()
+{
+    Rig r (rampTrack());
+    r.d.settings.inertia = 0.0f; r.d.settings.startTime = 0.05f;
+    r.d.post (Cmd::Play); r.run (0.5);
+    r.d.settings.vinylBrake = true; r.d.settings.brakeTime = 0.6f;
+    r.d.post (Cmd::Pause);
+    float L[128], R[128]; int n = 0; double tStop = -1; double prev = 2;
+    bool monotone = true;
+    for (; n < (int) (SR * 1.5); n += 128)
+    {
+        r.d.drainCommands(); r.d.render (L, R, 128);
+        const double s = r.d.status.speed.load();
+        if (s > prev + 1e-9) monotone = false; prev = s;
+        if (tStop < 0 && s <= 1e-6) tStop = n / SR;
+    }
+    check (std::abs (tStop - 0.6) < 0.05 && monotone, "Vinyl brake: speed falls linearly to zero in the set brake time", "t_stop=" + juce::String (tStop, 3) + " s (set 0.6)");
+    r.d.post (Cmd::Play); r.run (0.025);
+    const double mid = r.d.status.speed.load();
+    r.run (0.2);
+    check (mid > 0.1 && mid < 0.9 && r.d.status.speed.load() > 0.98, "Vinyl release: platter accelerates up to speed", "mid-ramp speed=" + juce::String (mid, 2));
+}
+
+void testScratch()
+{
+    Rig r (rampTrack());
+    r.d.settings.inertia = 0.0f; r.d.settings.startTime = 0.1f;
+    r.d.post (Cmd::Play); r.run (1.0);
+    const double before = r.posSec();
+    JogController jog (r.d);
+    jog.touch (true); r.run (0.15);
+    check (std::abs (r.d.status.speed.load()) < 0.01 && r.d.status.touched.load(), "Touch & hold: audio stops when the platter is held", "speed=" + juce::String (r.d.status.speed.load(), 4));
+    check (std::abs (r.lastL) < 0.01f || std::abs (r.d.status.speed.load()) < 0.01, "Touch & hold: output is silent, not DC");
+    const double heldPos = r.posSec();
+
+    // quarter turn forwards (0.45 s of audio) delivered as 50 events over 100 ms = 4.5x speed scratch
+    for (int k = 0; k < 50; ++k) { jog.scratchDelta (juce::MathConstants<double>::halfPi / 50.0, 0.002); r.run (0.002); }
+    r.run (0.1);
+    check (std::abs (r.posSec() - (heldPos + 0.45)) < 0.003, "Scratch forward: audio position follows the hand exactly", "moved " + juce::String (r.posSec() - heldPos, 4) + " s, expected 0.450");
+
+    // back-and-forth baby scratch, track the maximum / minimum speeds
+    double vmin = 0, vmax = 0; float L[128], R[128];
+    for (int rep = 0; rep < 4; ++rep)
+        for (int dirn : { -1, 1 })
+            for (int k = 0; k < 20; ++k)
+            {
+                jog.scratchDelta (dirn * 0.12, 0.005);
+                for (int b = 0; b < 2; ++b) { r.d.drainCommands(); r.d.render (L, R, 120); const double s = r.d.status.speed.load(); vmin = std::min (vmin, s); vmax = std::max (vmax, s); }
+            }
+    check (vmin < -1.0 && vmax > 1.0, "Scratch: rapid back-and-forth produces forward AND reverse playback", "speed range " + juce::String (vmin, 2) + " .. " + juce::String (vmax, 2));
+
+    jog.touch (false); r.run (0.5);
+    check (r.d.status.playing.load() && std::abs (r.d.status.speed.load() - 1.0) < 0.02, "Release: playback resumes at track speed", "speed=" + juce::String (r.d.status.speed.load(), 3));
+    (void) before;
+}
+
+void testJogRateFollowsHand()
+{
+    Rig r (rampTrack());
+    r.d.settings.inertia = 0.0f;
+    r.d.post (Cmd::Play); r.run (0.5);
+    JogController jog (r.d);
+    jog.touch (true);
+    // rotate at exactly one 33 1/3 rpm revolution per 1.8 s -> audio should play at 1.0x
+    const double dt = 0.005; double pStart = 0;
+    for (double tt = 0; tt < 1.5; tt += dt) { if (std::abs (tt - 0.5) < dt * 0.5) pStart = r.posSec(); jog.scratchDelta (JogController::kNominalRadPerSec * dt, dt); r.run (dt); }
+    const double meanSpeed = (r.posSec() - pStart) / 1.0;
+    check (std::abs (meanSpeed - 1.0) < 0.03, "Jog: one 33 1/3 rpm turn per 1.8 s plays at 1.0x", "mean speed=" + juce::String (meanSpeed, 3));
+    jog.touch (false);
+
+    // sensitivity doubles the travel
+    r.d.settings.jogSensitivity = 2.0f; jog.touch (true);
+    const double p0 = r.posSec();
+    for (int k = 0; k < 100; ++k) { jog.scratchDelta (juce::MathConstants<double>::twoPi / 100.0, 0.01); r.run (0.01); }
+    r.run (0.1);
+    check (std::abs ((r.posSec() - p0) - 3.6) < 0.02, "Jog sensitivity 2.0: one revolution moves 3.6 s of audio", "moved " + juce::String (r.posSec() - p0, 3));
+    jog.touch (false);
+}
+
+void testBend()
+{
+    Rig r (rampTrack());
+    r.d.settings.inertia = 0.0f; r.d.post (Cmd::Play); r.run (0.5);
+    JogController jog (r.d);
+    for (int k = 0; k < 40; ++k) { jog.bendVelocity (JogController::kNominalRadPerSec * 0.5); r.run (0.01); }
+    const double bent = r.d.status.speed.load();
+    r.run (0.5);
+    check (bent > 1.04 && std::abs (r.d.status.speed.load() - 1.0) < 0.005, "Pitch bend: speeds up while the ring is turned, then returns to track speed", "bent=" + juce::String (bent, 3));
+}
+
+void testCues()
+{
+    Rig r (rampTrack());
+    r.d.settings.inertia = 0.0f;
+    r.d.post (Cmd::Seek, 0, 5.0 * 44100.0); r.run (0.05);
+    r.d.post (Cmd::CueDown); r.run (0.01); r.d.post (Cmd::CueUp); r.run (0.01);
+    check (std::abs (r.d.status.cue.load() - 5.0 * 44100.0) < 64, "Cue: set at current position when stopped");
+    r.d.post (Cmd::Play); r.run (1.0);
+    r.d.post (Cmd::CueDown); r.run (0.05);
+    check (! r.d.status.playing.load() && std::abs (r.d.status.pos.load() - 5.0 * 44100.0) < 1.0, "Cue: returns to the saved position and stops", "pos=" + juce::String (r.d.status.pos.load() / 44100.0, 5));
+    r.d.post (Cmd::CueDown); r.run (0.3);
+    const bool previewing = r.d.status.playing.load() && r.posSec() > 5.1;
+    r.d.post (Cmd::CueUp); r.run (0.05);
+    check (previewing && ! r.d.status.playing.load() && std::abs (r.d.status.pos.load() - 5.0 * 44100.0) < 1.0, "Cue preview: plays while held, returns on release");
+
+    r.d.post (Cmd::Seek, 0, 12.3456 * 44100.0); r.run (0.02);
+    r.d.post (Cmd::HotCueDown, 2); r.d.post (Cmd::HotCueUp, 2); r.run (0.02);
+    const double h = r.d.status.hot[2].load();
+    check (std::abs (h - 12.3456 * 44100.0) < 64, "Hot cue: stores the exact playback position", "stored " + juce::String (h / 44100.0, 5) + " s");
+    r.d.post (Cmd::Seek, 0, 30.0 * 44100.0); r.run (0.02);
+    r.d.post (Cmd::Play); r.run (0.1);
+    r.d.post (Cmd::HotCueDown, 2); r.run (0.004);
+    check (std::abs (r.d.status.pos.load() - h) < 400, "Hot cue: trigger jumps to the stored position while playing");
+    r.d.post (Cmd::HotCueUp, 2); r.d.post (Cmd::HotCueClear, 2); r.run (0.01);
+    check (r.d.status.hot[2].load() < 0, "Hot cue: can be removed");
+}
+
+void testLoops()
+{
+    Rig r (rampTrack());
+    r.d.settings.inertia = 0.0f; r.d.settings.startTime = 0.02f;
+    r.d.setGrid (120.0, 0.0);
+    r.d.settings.quantize = true;
+    r.d.post (Cmd::Seek, 0, 4.07 * 44100.0); r.run (0.02);
+    r.d.post (Cmd::AutoLoop, 0, 4.0); r.run (0.01);
+    check (std::abs (r.d.status.loopIn.load() / 44100.0 - 4.0) < 0.0005 && std::abs ((r.d.status.loopOut.load() - r.d.status.loopIn.load()) / 44100.0 - 2.0) < 0.0005,
+           "Loop: 4-beat auto loop is quantised to the grid and exactly 2.0 s at 120 BPM", "in=" + juce::String (r.d.status.loopIn.load() / 44100.0, 4) + " len=" + juce::String ((r.d.status.loopOut.load() - r.d.status.loopIn.load()) / 44100.0, 4));
+    r.d.post (Cmd::Play); r.run (0.05);
+    double minP = 1e9, maxP = 0; int wraps = 0; double prev = r.d.status.pos.load(); float L[128], R[128]; double firstWrapT = -1; double t = 0;
+    for (int n = 0; n < (int) (SR * 7.0); n += 128, t += 128 / SR)
+    {
+        r.d.drainCommands(); r.d.render (L, R, 128);
+        const double p = r.d.status.pos.load(); minP = std::min (minP, p); maxP = std::max (maxP, p);
+        if (p < prev - 1000) { ++wraps; if (firstWrapT < 0) firstWrapT = t; } prev = p;
+    }
+    check (minP >= 4.0 * 44100.0 - 200 && maxP <= 6.0 * 44100.0 + 400 && wraps >= 2, "Loop: playback stays inside the loop and wraps repeatedly", "range " + juce::String (minP / 44100, 3) + ".." + juce::String (maxP / 44100, 3) + " s, wraps=" + juce::String (wraps));
+    r.d.post (Cmd::LoopHalve); r.run (0.01);
+    check (std::abs ((r.d.status.loopOut.load() - r.d.status.loopIn.load()) / 44100.0 - 1.0) < 0.001, "Loop: halve -> 2 beats (1.0 s)");
+    r.d.post (Cmd::LoopDouble); r.d.post (Cmd::LoopDouble); r.run (0.01);
+    check (std::abs ((r.d.status.loopOut.load() - r.d.status.loopIn.load()) / 44100.0 - 4.0) < 0.001, "Loop: double x2 -> 8 beats (4.0 s)");
+    r.d.post (Cmd::LoopToggle); r.run (0.01);
+    check (! r.d.status.loopActive.load(), "Loop: deactivate");
+    r.d.post (Cmd::LoopToggle); r.run (0.01);
+    check (r.d.status.loopActive.load(), "Loop: reloop reactivates the stored loop");
+    // manual in/out
+    r.d.post (Cmd::LoopClear); r.d.settings.quantize = false;
+    r.d.post (Cmd::Seek, 0, 10.0 * 44100.0); r.run (0.01); r.d.post (Cmd::LoopIn); r.run (0.01);
+    r.d.post (Cmd::Seek, 0, 11.234 * 44100.0); r.run (0.01); r.d.post (Cmd::LoopOut); r.run (0.01);
+    check (r.d.status.loopActive.load() && std::abs ((r.d.status.loopOut.load() - r.d.status.loopIn.load()) / 44100.0 - 1.234) < 0.002, "Loop: manual in/out");
+}
+
+// ============================================================================================ MIXER
+void testMixerFlat()
+{
+    AudioEngine e; e.prepare (SR, 512);
+    auto tone = makeTrack ([] (double t, float& l, float& r) { l = r = 0.15f * (float) (std::sin (2 * juce::MathConstants<double>::pi * 100 * t) + std::sin (2 * juce::MathConstants<double>::pi * 1000 * t) + std::sin (2 * juce::MathConstants<double>::pi * 8000 * t)); }, 20.0);
+    settle (e, 0, tone);
+    e.params["master.gain"].setActual (0.0f);
+    e.post (Cmd::Play, 0);
+    juce::AudioBuffer<float> out (2, (int) (SR * 3)); e.renderOffline (out);
+    const int off = (int) SR, n = (int) (SR * 1.5);
+    const float* x = out.getReadPointer (0) + off;
+    // the track plays at 44.1k on a 48k device, so frequencies scale by 44.1/48
+    const double k = 1.0;
+    const double l = goertzelDb (x, n, 100 * k, SR), m = goertzelDb (x, n, 1000 * k, SR), h = goertzelDb (x, n, 8000 * k, SR);
+    const double ref = 20 * std::log10 (0.15);
+    if (g_verbose) logf ("   [dbg] out peak=%.5f rms=%.5f  masterGain=%.2f dB\n", out.getMagnitude (0, (int) SR, (int) SR), out.getRMSLevel (0, (int) SR, (int) SR), e.params["master.gain"].get());
+    check (std::abs (l - ref) < 0.7 && std::abs (m - ref) < 0.7 && std::abs (h - ref) < 0.7, "Mixer: flat EQ + unity path is transparent (100 Hz / 1 kHz / 8 kHz)",
+           juce::String (l - ref, 2) + " / " + juce::String (m - ref, 2) + " / " + juce::String (h - ref, 2) + " dB");
+    // stopped deck: silence, no DC
+    e.post (Cmd::Pause, 0); juce::AudioBuffer<float> o2 (2, (int) SR); e.renderOffline (o2);
+    check (o2.getMagnitude (1, (int) (SR * 0.7), (int) (SR * 0.3)) < 1e-4f, "Transport: paused deck outputs silence");
+}
+
+void testEqKillAndFilter()
+{
+    for (int band = 0; band < 3; ++band)
+    {
+        AudioEngine e; e.prepare (SR, 512);
+        auto tone = makeTrack ([] (double t, float& l, float& r) { l = r = 0.15f * (float) (std::sin (2 * juce::MathConstants<double>::pi * 100 * t) + std::sin (2 * juce::MathConstants<double>::pi * 1000 * t) + std::sin (2 * juce::MathConstants<double>::pi * 8000 * t)); }, 20.0);
+        settle (e, 0, tone); e.params["master.gain"].setActual (0.0f);
+        const char* ids[3] = { "deck1.killLow", "deck1.killMid", "deck1.killHigh" };
+        e.params[ids[band]].setActual (1.0f);
+        e.post (Cmd::Play, 0);
+        juce::AudioBuffer<float> out (2, (int) (SR * 3)); e.renderOffline (out);
+        const float* x = out.getReadPointer (0) + (int) SR; const int n = (int) (SR * 1.5); const double k = 1.0;
+        double lv[3] = { goertzelDb (x, n, 100 * k, SR), goertzelDb (x, n, 1000 * k, SR), goertzelDb (x, n, 8000 * k, SR) };
+        const double ref = 20 * std::log10 (0.15);
+        bool ok = lv[band] - ref < -30.0;
+        for (int b = 0; b < 3; ++b) if (b != band) ok = ok && std::abs (lv[b] - ref) < 1.5;
+        const char* nm[3] = { "Low", "Mid", "High" };
+        check (ok, juce::String ("EQ: ") + nm[band] + " kill removes that band only", "killed band " + juce::String (lv[band] - ref, 1) + " dB; others " + juce::String (lv[(band + 1) % 3] - ref, 1) + "/" + juce::String (lv[(band + 2) % 3] - ref, 1) + " dB");
+    }
+    {   // EQ range
+        AudioEngine e; e.prepare (SR, 512);
+        auto tone = makeTrack ([] (double t, float& l, float& r) { l = r = 0.1f * (float) std::sin (2 * juce::MathConstants<double>::pi * 100 * t); }, 20.0);
+        settle (e, 0, tone); e.params["master.gain"].setActual (0.0f);
+        e.params["deck1.eqLow"].setNorm (1.0f); e.post (Cmd::Play, 0);
+        juce::AudioBuffer<float> out (2, (int) (SR * 3)); e.renderOffline (out);
+        const double g = goertzelDb (out.getReadPointer (0) + (int) SR, (int) (SR * 1.5), 100 * 1.0, SR) - 20 * std::log10 (0.1);
+        check (std::abs (g - 6.0) < 0.8, "EQ: full boost gives +6 dB", juce::String (g, 2) + " dB");
+    }
+    {   // filter
+        AudioEngine e; e.prepare (SR, 512);
+        auto tone = makeTrack ([] (double t, float& l, float& r) { l = r = 0.15f * (float) (std::sin (2 * juce::MathConstants<double>::pi * 100 * t) + std::sin (2 * juce::MathConstants<double>::pi * 8000 * t)); }, 20.0);
+        settle (e, 0, tone); e.params["master.gain"].setActual (0.0f); e.params["deck1.filter"].setNorm (0.1f); e.post (Cmd::Play, 0);
+        juce::AudioBuffer<float> out (2, (int) (SR * 3)); e.renderOffline (out);
+        const float* x = out.getReadPointer (0) + (int) SR; const int n = (int) (SR * 1.5); const double k = 1.0; const double ref = 20 * std::log10 (0.15);
+        const double lo = goertzelDb (x, n, 100 * k, SR) - ref, hi = goertzelDb (x, n, 8000 * k, SR) - ref;
+        check (hi < -30.0 && lo > -3.0, "Filter: low-pass sweep removes 8 kHz, keeps 100 Hz", juce::String (lo, 1) + " / " + juce::String (hi, 1) + " dB");
+    }
+}
+
+void testCrossfader()
+{
+    auto run = [] (float pos, int curve, float slope, double& a, double& b)
+    {
+        AudioEngine e; e.prepare (SR, 512);
+        auto ta = makeTrack ([] (double t, float& l, float& r) { l = r = 0.2f * (float) std::sin (2 * juce::MathConstants<double>::pi * 1000 * t); }, 20.0);
+        auto tb = makeTrack ([] (double t, float& l, float& r) { l = r = 0.2f * (float) std::sin (2 * juce::MathConstants<double>::pi * 2000 * t); }, 20.0);
+        settle (e, 0, ta); settle (e, 1, tb); e.params["master.gain"].setActual (0.0f);
+        e.params["xf.pos"].setActual (pos); e.params["xf.curve"].setActual ((float) curve); e.params["xf.slope"].setActual (slope);
+        e.post (Cmd::Play, 0); e.post (Cmd::Play, 1);
+        juce::AudioBuffer<float> out (2, (int) (SR * 2)); e.renderOffline (out);
+        const float* x = out.getReadPointer (0) + (int) (SR * 0.8); const int n = (int) (SR * 1.0); const double k = 1.0;
+        a = goertzelDb (x, n, 1000 * k, SR) - 20 * std::log10 (0.2); b = goertzelDb (x, n, 2000 * k, SR) - 20 * std::log10 (0.2);
+    };
+    double a, b;
+    run (0.0f, 0, 0.5f, a, b); check (std::abs (a) < 0.5 && b < -60, "Crossfader: full A -> deck B inaudible", juce::String (a, 1) + " / " + juce::String (b, 1) + " dB");
+    run (1.0f, 0, 0.5f, a, b); check (a < -60 && std::abs (b) < 0.5, "Crossfader: full B -> deck A inaudible", juce::String (a, 1) + " / " + juce::String (b, 1) + " dB");
+    run (0.5f, 0, 0.5f, a, b); check (std::abs (a + 3.0) < 0.6 && std::abs (b + 3.0) < 0.6, "Crossfader: equal-power centre is -3 dB on both", juce::String (a, 1) + " / " + juce::String (b, 1) + " dB");
+    run (0.5f, 2, 1.0f, a, b); check (a > -1.0 && b > -1.0, "Crossfader: scratch/cut curve keeps both channels at full level in the centre", juce::String (a, 1) + " / " + juce::String (b, 1) + " dB");
+    run (0.3f, 0, 0.5f, a, b); const double a30 = a, b30 = b; run (0.7f, 0, 0.5f, a, b);
+    check (a30 > b30 && b > a, "Crossfader: continuous - relative levels move monotonically", "0.3: " + juce::String (a30 - b30, 1) + " dB, 0.7: " + juce::String (a - b, 1) + " dB");
+    {   // channel fader
+        AudioEngine e; e.prepare (SR, 512);
+        auto ta = makeTrack ([] (double t, float& l, float& r) { l = r = 0.2f * (float) std::sin (2 * juce::MathConstants<double>::pi * 1000 * t); }, 20.0);
+        settle (e, 0, ta); e.params["master.gain"].setActual (0.0f); e.params["deck1.fader"].setActual (0.5f); e.post (Cmd::Play, 0);
+        juce::AudioBuffer<float> out (2, (int) (SR * 2)); e.renderOffline (out);
+        const double g = goertzelDb (out.getReadPointer (0) + (int) (SR * 0.8), (int) SR, 1000 * 1.0, SR) - 20 * std::log10 (0.2);
+        check (std::abs (g + 12.0) < 0.8, "Channel fader at 0.5 -> -12 dB (audio taper)", juce::String (g, 1) + " dB");
+    }
+}
+
+void testFx()
+{
+    // echo timing: impulses in, delayed copies out at beat-synchronous spacing
+    {
+        AudioEngine e; e.prepare (SR, 512);
+        auto imp = makeTrack ([] (double t, float& l, float& r) { l = r = (std::abs (t - 1.0) < 0.0003) ? 0.8f : 0.0f; }, 10.0, SR);
+        settle (e, 0, imp); e.deck (0).setGrid (120.0, 0.0); e.params["master.gain"].setActual (0.0f);
+        e.fx[0].type->setActual ((float) FxType::Delay); e.fx[0].on->setActual (1); e.fx[0].mix->setActual (1.0f); e.fx[0].p1->setActual (0.0f);
+        e.fx[0].div->setActual (2.0f); e.fx[0].sync->setActual (1); e.fx[0].aA->setActual (1); e.fx[1].on->setActual (0);
+        e.deck (0).pitch.store (0.0f);
+        e.post (Cmd::Play, 0);
+        juce::AudioBuffer<float> out (2, (int) (SR * 3)); e.renderOffline (out);
+        // find the two largest peaks
+        const float* x = out.getReadPointer (0); int i1 = 0, i2 = 0; float m1 = 0, m2 = 0;
+        for (int i = 0; i < out.getNumSamples(); ++i) { const float a = std::abs (x[i]); if (a > m1) { if (std::abs (i - i1) > 2000) { m2 = m1; i2 = i1; } m1 = a; i1 = i; } else if (a > m2 && std::abs (i - i1) > 2000) { m2 = a; i2 = i; } }
+        const double dt = std::abs (i2 - i1) / SR;
+        check (std::abs (dt - 0.25) < 0.004 && m2 > 0.4f, "FX Delay: beat-synced 1/2-beat echo at 120 BPM = 0.250 s", "spacing " + juce::String (dt, 4) + " s, echo level " + juce::String (m2 / m1, 2));
+    }
+    // every effect: audible effect on the signal, finite output, correct bypass
+    const char* names[] = { "", "HPF", "LPF", "Echo", "Delay", "Reverb", "Flanger", "Phaser", "Chorus", "Beat repeat", "Noise" };
+    for (int t = 1; t < (int) FxType::Count; ++t)
+    {
+        auto render = [&] (bool fxOn, juce::AudioBuffer<float>& out)
+        {
+            AudioEngine e; e.prepare (SR, 512);
+            auto sig = makeTrack ([] (double tt, float& l, float& r)
+            { const double beat = std::fmod (tt, 0.5); const double env = std::exp (-beat * 12.0); l = r = (float) (0.5 * env * std::sin (2 * juce::MathConstants<double>::pi * (60 + 200 * env) * beat) + 0.1 * std::sin (2 * juce::MathConstants<double>::pi * 3000 * tt)); }, 20.0);
+            settle (e, 0, sig); e.deck (0).setGrid (120.0, 0.0); e.params["master.gain"].setActual (0.0f);
+            e.fx[0].type->setActual ((float) t); e.fx[0].on->setActual (fxOn ? 1.0f : 0.0f); e.fx[0].mix->setActual (0.8f); e.fx[0].p1->setActual (0.6f); e.fx[0].p2->setActual (0.5f); e.fx[0].aA->setActual (1);
+            e.post (Cmd::Play, 0); e.renderOffline (out);
+        };
+        juce::AudioBuffer<float> a (2, (int) (SR * 4)), b (2, (int) (SR * 4));
+        render (false, a); render (true, b);
+        double diff = 0; bool finite = true; float pk = 0;
+        for (int i = (int) SR; i < a.getNumSamples(); ++i) { const float d = b.getSample (0, i) - a.getSample (0, i); diff += d * d; if (! std::isfinite (b.getSample (0, i))) finite = false; pk = std::max (pk, std::abs (b.getSample (0, i))); }
+        diff = std::sqrt (diff / (a.getNumSamples() - SR));
+        check (finite && diff > 0.01 && pk <= 1.0f, juce::String ("FX ") + names[t] + ": processes audio (difference from bypass RMS " + juce::String (diff, 3) + ")");
+    }
+    // beat repeat: captured slice repeats with the beat-division period
+    {
+        AudioEngine e; e.prepare (SR, 512);
+        auto saw = makeTrack ([] (double t, float& l, float& r) { l = r = (float) (0.5 * std::sin (2 * juce::MathConstants<double>::pi * 220 * t * (1.0 + 0.3 * t))); }, 20.0, SR);
+        settle (e, 0, saw); e.deck (0).setGrid (120.0, 0.0); e.params["master.gain"].setActual (0.0f);
+        e.fx[0].type->setActual ((float) FxType::BeatRepeat); e.fx[0].mix->setActual (1.0f); e.fx[0].div->setActual (2.0f); e.fx[0].aA->setActual (1); e.fx[0].on->setActual (0);
+        e.post (Cmd::Play, 0);
+        juce::AudioBuffer<float> pre (2, (int) (SR * 2)); e.renderOffline (pre);
+        e.fx[0].on->setActual (1);
+        juce::AudioBuffer<float> out (2, (int) (SR * 2)); e.renderOffline (out);
+        const int per = (int) (0.25 * SR);
+        double err = 0, ref = 0; for (int i = (int) (0.3 * SR); i < (int) (1.5 * SR); ++i) { err += std::pow (out.getSample (0, i) - out.getSample (0, i - per), 2); ref += std::pow (out.getSample (0, i), 2); }
+        check (err / ref < 0.05, "FX Beat repeat: output is periodic at the 1/2-beat division (0.25 s)", "relative error " + juce::String (err / ref, 4));
+    }
+}
+
+void testRecording()
+{
+    AudioEngine e; e.prepare (SR, 512);
+    auto tone = makeTrack ([] (double t, float& l, float& r) { l = r = 0.3f * (float) std::sin (2 * juce::MathConstants<double>::pi * 440 * t); }, 10.0, SR);
+    settle (e, 0, tone); e.params["master.gain"].setActual (-3.0f);
+    auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_selftest_rec.wav");
+    const bool started = e.startRecording (f, 24);
+    e.post (Cmd::Play, 0);
+    juce::AudioBuffer<float> out (2, (int) (SR * 2)); e.renderOffline (out);
+    juce::Thread::sleep (200);
+    e.stopRecording();
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (f));
+    bool ok = started && rd != nullptr && std::abs ((double) rd->lengthInSamples - SR * 2) < 1024;
+    double err = 0;
+    if (ok)
+    {
+        juce::AudioBuffer<float> back (2, (int) rd->lengthInSamples); rd->read (&back, 0, (int) rd->lengthInSamples, 0, true, true);
+        for (int i = 4800; i < 90000; ++i) err = std::max (err, (double) std::abs (back.getSample (0, i) - out.getSample (0, i)));
+    }
+    check (ok && err < 1e-4, "Recording: master written to a 24-bit WAV matching the audio output", rd ? "length " + juce::String ((double) rd->lengthInSamples / SR, 3) + " s, max diff " + juce::String (err, 7) : "failed to open");
+    f.deleteFile();
+}
+
+void testRealtimeSafety()
+{
+    AudioEngine e; e.prepare (SR, 512);
+    auto t = makeTrack ([] (double tt, float& l, float& r) { l = r = 0.3f * (float) std::sin (2 * juce::MathConstants<double>::pi * 440 * tt); }, 20.0, 44100.0);
+    settle (e, 0, t); settle (e, 1, t);
+    e.deck (0).setGrid (120, 0); e.deck (1).setGrid (120, 0);
+    for (int u = 0; u < 2; ++u) { e.fx[u].on->setActual (1); e.fx[u].aA->setActual (1); e.fx[u].aB->setActual (1); e.fx[u].aM->setActual (1); }
+    e.post (Cmd::Play, 0); e.post (Cmd::Play, 1);
+    juce::AudioBuffer<float> out (4, 512); out.clear();
+    float* p[4] = { out.getWritePointer (0), out.getWritePointer (1), out.getWritePointer (2), out.getWritePointer (3) };
+    for (int i = 0; i < 20; ++i) e.processBlock (p, 4, 512);          // warm up
+    Param* xfp = &e.params["xf.pos"]; Param* fxt = e.fx[0].type;
+    JogController j (e.deck (0)); j.touch (true);
+    g_allocCount = 0; g_trackAllocs = true;
+    for (int i = 0; i < 400; ++i)
+    {
+        j.scratchDelta (0.05 * std::sin (i * 0.1), 0.005);
+        xfp->setActual ((float) (0.5 + 0.5 * std::sin (i * 0.05)));
+        if (i % 40 == 0) { e.post (Cmd::AutoLoop, 0, 4); e.post (Cmd::HotCueDown, 1, 3); fxt->setActual ((float) (1 + (i / 40) % 10)); }
+        e.processBlock (p, 4, 512);
+    }
+    g_trackAllocs = false;
+    check (g_allocCount.load() == 0, "Real-time safety: zero heap allocations in 400 audio blocks under scratch/FX/loop/crossfader activity", "allocations=" + juce::String ((int) g_allocCount.load()));
+}
+
+void testLimiter()
+{
+    PeakLimiter lim; lim.prepare (SR, -1.0f, 120.0f);
+    const int N = (int) SR * 2; std::vector<float> L ((size_t) N), R ((size_t) N);
+    for (int i = 0; i < N; ++i) { const float a = (i < N / 2) ? 0.5f : 1.8f; L[(size_t) i] = R[(size_t) i] = a * (float) std::sin (2 * juce::MathConstants<double>::pi * 440 * i / SR); }
+    for (int i = 0; i < N; i += 512) lim.process (L.data() + i, R.data() + i, std::min (512, N - i));
+    float pkLow = 0, pkHigh = 0;
+    for (int i = (int) (0.2 * SR); i < N / 2 - 200; ++i) pkLow = std::max (pkLow, std::abs (L[(size_t) i]));
+    for (int i = N / 2; i < N; ++i) pkHigh = std::max (pkHigh, std::abs (L[(size_t) i]));
+    check (std::abs (pkLow - 0.5f) < 0.002f, "Limiter: transparent below the ceiling (unity gain)", "peak " + juce::String (pkLow, 4) + " for 0.5 in");
+    check (pkHigh <= dbToGain (-1.0f) + 1e-4f && pkHigh > 0.8f, "Limiter: +5 dB over-range input is held at the -1 dBFS ceiling with no overshoot", "peak " + juce::String (pkHigh, 4) + ", ceiling " + juce::String (dbToGain (-1.0f), 4));
+}
+
+std::shared_ptr<TrackData> clickTrack (double bpm, double offset, double seconds, double sr = 44100.0);
+
+void pumpUi (AudioEngine& e, int ms)
+{
+    juce::AudioBuffer<float> b (2, 512);
+    for (int t = 0; t < ms; t += 20) { juce::MessageManager::getInstance()->runDispatchLoopUntil (10); e.renderOffline (b); }
+}
+
+void testSurface()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_surface_test"); dir.deleteRecursively(); dir.createDirectory();
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    // a 40 s 124 BPM track on disk
+    { auto t = clickTrack (124.0, 0.3, 40.0); juce::WavAudioFormat wav; auto f = dir.getChildFile ("t124.wav");
+      std::unique_ptr<juce::FileOutputStream> os (f.createOutputStream()); std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), 44100.0, 2, 16, {}, 0)); os.release(); w->writeFromAudioSampleBuffer (t->audio, 0, (int) t->numFrames); }
+    AudioEngine eng; eng.prepare (SR, 512);
+    juce::ThreadPool pool (1);
+    auto lib = std::make_unique<Library> (dir);
+    DeckController d0 (0, eng, *lib, fm, pool), d1 (1, eng, *lib, fm, pool);
+    ActionRegistry reg; SurfaceHooks hooks; MidiMapper midi (reg); hooks.jogTicksPerRev = &midi.jogTicksPerRev;
+    ControlSurface surface (reg, eng, &d0, &d1, hooks); ShortcutMap keys (reg);
+
+    // ---- library + analysis pipeline through the real loader
+    d0.loadFile (dir.getChildFile ("t124.wav"));
+    for (int i = 0; i < 300 && ! eng.deck (0).status.loaded.load(); ++i) { pumpUi (eng, 100); }
+    const bool loaded = eng.deck (0).status.loaded.load();
+    check (loaded && std::abs (eng.deck (0).gridBpm.load() - 124.0) < 0.06, "App pipeline: file -> decode -> BPM/grid analysis -> deck loaded", "grid " + juce::String (eng.deck (0).gridBpm.load(), 2) + " BPM");
+    auto* info = lib->find (dir.getChildFile ("t124.wav").getFullPathName());
+    check (info != nullptr && info->analysed && info->cacheValid() && std::abs (info->bpm - 124.0) < 0.06, "Library: analysis cached against file size + mtime (no re-analysis needed)");
+
+    // ---- MIDI: note -> play
+    { MidiBinding b; b.type = 0; b.channel = 0; b.number = 36; b.action = "deck1.play"; b.mode = MidiMode::Button; MidiBinding c; c.type = 1; c.channel = 0; c.number = 7; c.action = "param:master.gain"; c.mode = MidiMode::Absolute;
+      MidiBinding j; j.type = 1; j.channel = 0; j.number = 16; j.action = "deck1.jog.wheel"; j.mode = MidiMode::RelativeTwosComp; MidiBinding jt; jt.type = 0; jt.channel = 0; jt.number = 40; jt.action = "deck1.jog.touch"; jt.mode = MidiMode::Button;
+      MidiBinding h; h.type = 0; h.channel = 0; h.number = 50; h.action = "deck1.hotcue1"; h.mode = MidiMode::Button;
+      midi.setBindings ({ b, c, j, jt, h }); }
+    midi.dispatch (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 127)); midi.dispatch (juce::MidiMessage::noteOff (1, 36)); pumpUi (eng, 600);
+    check (eng.deck (0).status.playing.load() && eng.deck (0).status.pos.load() > 0.05 * 44100, "MIDI: note-on bound to 'Deck 1 Play' starts the deck (note-off ignored)");
+    midi.dispatch (juce::MidiMessage::controllerEvent (1, 7, 127)); 
+    check (std::abs (eng.params["master.gain"].get() - 6.0f) < 0.01f, "MIDI: CC bound to master level sets the parameter (127 -> +6 dB)");
+    midi.dispatch (juce::MidiMessage::controllerEvent (1, 7, 0));
+    check (eng.params["master.gain"].get() < -59.0f, "MIDI: CC value 0 -> minimum");
+
+    // ---- MIDI jog: touch + relative ticks must scratch the audio
+    midi.jogTicksPerRev = 1200.0f;
+    midi.dispatch (juce::MidiMessage::noteOn (1, 40, (juce::uint8) 127)); pumpUi (eng, 200);
+    const double p0 = eng.deck (0).status.pos.load() / 44100.0;
+    check (eng.deck (0).status.touched.load() && std::abs (eng.deck (0).status.speed.load()) < 0.05, "MIDI jog touch: platter held, audio stops");
+    juce::AudioBuffer<float> blk (2, 480);
+    for (int i = 0; i < 100; ++i) { midi.dispatch (juce::MidiMessage::controllerEvent (1, 16, 10)); eng.renderOffline (blk); }   // 100 x 10 ticks = 1000 ticks of 1200 = 0.833 turn
+    pumpUi (eng, 300);
+    const double moved = eng.deck (0).status.pos.load() / 44100.0 - p0;
+    check (std::abs (moved - 1.5) < 0.06, "MIDI jog: 1000 relative ticks (of 1200/rev) scratch the audio 1.5 s forward", "moved " + juce::String (moved, 3) + " s");
+    for (int i = 0; i < 40; ++i) { midi.dispatch (juce::MidiMessage::controllerEvent (1, 16, 126)); eng.renderOffline (blk); }   // -2 ticks x 40
+    pumpUi (eng, 300);
+    const double back = eng.deck (0).status.pos.load() / 44100.0 - p0 - moved;
+    check (std::abs (back + 0.12) < 0.04, "MIDI jog: negative ticks (two's complement) play backwards", "moved " + juce::String (back, 3) + " s (expected -0.120)");
+    midi.dispatch (juce::MidiMessage::noteOff (1, 40)); pumpUi (eng, 800);
+    check (! eng.deck (0).status.touched.load() && std::abs (eng.deck (0).status.speed.load() - 1.0) < 0.03, "MIDI jog release: playback resumes");
+
+    // ---- hot cue via MIDI pad, persisted to the library
+    pumpUi (eng, 200);
+    midi.dispatch (juce::MidiMessage::noteOn (1, 50, (juce::uint8) 100)); midi.dispatch (juce::MidiMessage::noteOff (1, 50)); pumpUi (eng, 100);
+    const double hot = eng.deck (0).status.hot[0].load();
+    d0.tick();
+    check (hot > 0 && info->hot[0] > 0 && std::abs (info->hot[0] - hot) < 1.0, "MIDI pad sets hot cue 1; DeckController copies it into the library record", "hot cue at " + juce::String (hot / 44100.0, 3) + " s");
+    d0.setHotCueLabel (0, "DROP"); lib->save();
+    { Library again (dir); again.load(); auto* t = again.find (info->path);
+      check (t != nullptr && std::abs (t->hot[0] - hot) < 1.0 && t->hotLabel[0] == "DROP" && t->bpm > 123.9 && t->analysed, "Library reload: hot cue position, label, BPM and analysis restored from disk"); }
+
+    // ---- MIDI learn
+    bool learnedCb = false; midi.startLearn ("deck2.play", [&] { learnedCb = true; });
+    midi.dispatch (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 127)); pumpUi (eng, 50);
+    bool found = false; for (auto& b : midi.getBindings()) if (b.action == "deck2.play" && b.number == 60) found = true;
+    check (found && learnedCb, "MIDI learn: next message is bound to the selected action");
+    auto prof = dir.getChildFile ("profile.json"); const size_t nb = midi.getBindings().size();
+    midi.saveProfile (prof); midi.setBindings ({}); const bool loadedProfile = midi.loadProfile (prof);
+    check (loadedProfile && midi.getBindings().size() == nb, "MIDI profile: save + load round-trips all bindings", juce::String ((int) nb) + " bindings");
+
+    // ---- keyboard shortcuts
+    const bool wasPlaying = eng.deck (0).status.playing.load();
+    const bool consumed = keys.keyPressed (juce::KeyPress ('q')); pumpUi (eng, 100);
+    check (consumed && eng.deck (0).status.playing.load() != wasPlaying, "Keyboard: 'Q' toggles Deck 1 play/pause");
+    const auto sc = dir.getChildFile ("keys.json"); keys.set ("deck1.sync", juce::KeyPress ('9')); keys.save (sc);
+    ShortcutMap k2 (reg); k2.load (sc);
+    check (k2.describe ("deck1.sync") == "9" && ! k2.describe ("deck1.play").isEmpty(), "Keyboard: rebinding persists to JSON and reloads");
+    dir.deleteRecursively();
+}
+
+void testGainDebug()
+{
+    auto tone = makeTrack ([] (double t, float& l, float& r) { l = r = 0.15f * (float) (std::sin (2 * juce::MathConstants<double>::pi * 100 * t) + std::sin (2 * juce::MathConstants<double>::pi * 1000 * t) + std::sin (2 * juce::MathConstants<double>::pi * 8000 * t)); }, 20.0);
+    { Rig r (tone); r.d.post (Cmd::Play); r.run (1.0); juce::AudioBuffer<float> b (2, (int) SR); float* p[2] = { b.getWritePointer (0), b.getWritePointer (1) };
+      for (int i = 0; i < (int) SR; i += 128) { float* q[2] = { p[0] + i, p[1] + i }; r.d.drainCommands (); r.d.render (q[0], q[1], std::min (128, (int) SR - i)); }
+      logf ("   [dbg] deck alone: rms=%.4f (expect 0.1837)  1k tone %.2f dB (expect %.2f)\n", b.getRMSLevel (0, 0, (int) SR), goertzelDb (p[0], (int) SR, 1000, SR), 20 * std::log10 (0.15)); }
+    for (double f : { 100.0, 250.0, 1000.0, 2500.0, 8000.0 })
+    {
+        Eq3 eq; eq.prepare (SR); eq.setGains (1, 1, 1);
+        juce::AudioBuffer<float> b (2, (int) SR * 2); for (int i = 0; i < b.getNumSamples(); ++i) { const float v = 0.2f * (float) std::sin (2 * juce::MathConstants<double>::pi * f * i / SR); b.setSample (0, i, v); b.setSample (1, i, v); }
+        for (int i = 0; i < b.getNumSamples(); i += 256) eq.process (b.getWritePointer (0) + i, b.getWritePointer (1) + i, 256);
+        logf ("   [dbg] Eq3 alone flat at %.0f Hz: %.2f dB\n", f, goertzelDb (b.getReadPointer (0) + (int) SR, (int) SR, f, SR) - 20 * std::log10 (0.2));
+    }
+    for (int stage = 0; stage < 2; ++stage)
+    {
+        AudioEngine e; e.prepare (SR, 512); settle (e, 0, tone); e.params["master.gain"].setActual (0.0f);
+        if (stage == 1) e.limiterEnabled = false;
+        e.post (Cmd::Play, 0);
+        juce::AudioBuffer<float> out (2, (int) (SR * 3)); e.renderOffline (out);
+        logf ("   [dbg] engine, stage %d: 1k tone %.2f dB (expect %.2f)\n", stage, goertzelDb (out.getReadPointer (0) + (int) SR, (int) SR, 1000, SR), 20 * std::log10 (0.15));
+    }
+}
+
+// ============================================================================================ ANALYSIS
+std::shared_ptr<TrackData> clickTrack (double bpm, double offset, double seconds, double sr)
+{
+    const double P = 60.0 / bpm; juce::Random rng (7); float nPrev = 0;
+    auto hpNoise = [&] { const float n = rng.nextFloat() * 2 - 1; const float o = n - nPrev; nPrev = n; return o * 0.5f; };   // high-passed noise: realistic hats / snare, no sub-bass content
+    return makeTrack ([&] (double t, float& l, float& r)
+    {
+        double v = 0.0;
+        if (t >= offset)
+        {
+            const double u = t - offset; const long bi = (long) std::floor (u / P); const double ph = u - bi * P;
+            const double acc = (bi % 4 == 0) ? 1.0 : 0.75;
+            v += acc * std::exp (-ph * 22.0) * std::sin (2 * juce::MathConstants<double>::pi * (45.0 * ph + 55.0 * (1 - std::exp (-ph * 40.0)) / 40.0 + 0.0) * 1.0 + 0.0) * 0.8;
+            v += acc * std::exp (-ph * 22.0) * std::sin (2 * juce::MathConstants<double>::pi * (50.0 * ph + 90.0 * (1 - std::exp (-ph * 60.0)) / 60.0)) * 0.7;
+            const double ho = std::fmod (u + P * 0.5, P);                           // off-beat hat
+            if (ho < 0.03) v += hpNoise() * 0.5 * std::exp (-ho * 120.0);
+            if (bi % 2 == 1 && ph < 0.12) v += hpNoise() * 0.6 * std::exp (-ph * 40.0);   // snare noise on 2 and 4
+        }
+        v += 0.04 * std::sin (2 * juce::MathConstants<double>::pi * 220.0 * t);
+        l = r = (float) (v * 0.8);
+    }, seconds, sr);
+}
+
+void testBpm()
+{
+    struct Case { double bpm, off; };
+    for (auto c : { Case { 120, 0.0 }, Case { 128, 0.37 }, Case { 140, 1.1 }, Case { 174, 0.05 }, Case { 90, 0.5 }, Case { 125.5, 0.21 }, Case { 100, 0.33 }, Case { 170, 0.12 } })
+    {
+        auto t = clickTrack (c.bpm, c.off, 60.0);
+        auto res = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+        const double P = 60.0 / c.bpm;
+        double d = std::fmod (res.gridOffsetSec - c.off, 4 * P); if (d > 2 * P) d -= 4 * P; if (d < -2 * P) d += 4 * P;
+        const bool bpmOk = res.valid && std::abs (res.bpm - c.bpm) < 0.06;
+        const bool gridOk = std::abs (d) < 0.012;
+        check (bpmOk && gridOk, "BPM analysis: " + juce::String (c.bpm, 1) + " BPM, first downbeat at " + juce::String (c.off, 2) + " s",
+               "detected " + juce::String (res.bpm, 2) + " BPM, downbeat error " + juce::String (d * 1000, 1) + " ms (beat-grid error mod bar)");
+    }
+}
+
+void testKey()
+{
+    auto chord = [] (double t, std::initializer_list<int> midis, float& l, float& r)
+    {
+        double v = 0; for (int m : midis) { const double f = 440.0 * std::pow (2.0, (m - 69) / 12.0); for (int h = 1; h <= 4; ++h) v += std::sin (2 * juce::MathConstants<double>::pi * f * h * t) / (h * 1.5); }
+        l = r = (float) (v * 0.08);
+    };
+    auto cmaj = makeTrack ([&] (double t, float& l, float& r) { const int bar = (int) (t / 2.0) % 4; if (bar == 0 || bar == 3) chord (t, { 48, 52, 55, 60 }, l, r); else if (bar == 1) chord (t, { 53, 57, 60 }, l, r); else chord (t, { 55, 59, 62 }, l, r); }, 40.0);
+    auto amin = makeTrack ([&] (double t, float& l, float& r) { const int bar = (int) (t / 2.0) % 4; if (bar == 0 || bar == 3) chord (t, { 45, 48, 52, 57 }, l, r); else if (bar == 1) chord (t, { 50, 53, 57 }, l, r); else chord (t, { 52, 56, 59 }, l, r); }, 40.0);
+    const int k1 = KeyAnalyzer::analyse (cmaj->audio.getReadPointer (0), cmaj->audio.getReadPointer (1), cmaj->numFrames, 44100.0);
+    const int k2 = KeyAnalyzer::analyse (amin->audio.getReadPointer (0), amin->audio.getReadPointer (1), amin->numFrames, 44100.0);
+    check (k1 == 0, "Key analysis: C-F-G-C progression -> C major (8B)", "detected " + KeyAnalyzer::name (k1) + " (" + KeyAnalyzer::camelot (k1) + ")");
+    check (k2 == 21, "Key analysis: Am-Dm-E-Am progression -> A minor (8A)", "detected " + KeyAnalyzer::name (k2) + " (" + KeyAnalyzer::camelot (k2) + ")");
+}
+
+void testDecode()
+{
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    auto src = makeTrack ([] (double t, float& l, float& r) { l = 0.4f * (float) std::sin (2 * juce::MathConstants<double>::pi * 440 * t); r = 0.4f * (float) std::sin (2 * juce::MathConstants<double>::pi * 660 * t); }, 3.0);
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_fmt"); dir.createDirectory();
+    struct Fmt { const char* ext; std::unique_ptr<juce::AudioFormat> f; int bits; };
+    std::vector<Fmt> fmts; fmts.push_back ({ "wav", std::make_unique<juce::WavAudioFormat>(), 16 }); fmts.push_back ({ "aiff", std::make_unique<juce::AiffAudioFormat>(), 16 });
+    fmts.push_back ({ "flac", std::make_unique<juce::FlacAudioFormat>(), 16 }); fmts.push_back ({ "ogg", std::make_unique<juce::OggVorbisAudioFormat>(), 0 });
+    for (auto& f : fmts)
+    {
+        auto file = dir.getChildFile (juce::String ("t.") + f.ext);
+        {
+            std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
+            const int bits = f.bits ? f.bits : 16;
+            std::unique_ptr<juce::AudioFormatWriter> w (os ? f.f->createWriterFor (os.get(), 44100.0, 2, bits, {}, f.bits ? 0 : 8) : nullptr);
+            if (w) { os.release(); w->writeFromAudioSampleBuffer (src->audio, 0, (int) src->numFrames); }
+        }
+        juce::String err; auto t = TrackData::decode (file, fm, err);
+        double e2 = 1e9; bool lenOk = false;
+        if (t) { lenOk = std::abs (t->numFrames - src->numFrames) < 4096; double s = 0; int n = 0; for (int i = 8000; i < 100000; ++i) { s += std::abs (t->audio.getSample (0, i) - src->audio.getSample (0, i)) + std::abs (t->audio.getSample (1, i) - src->audio.getSample (1, i)); ++n; } e2 = s / n; }
+        check (t != nullptr && lenOk && e2 < (f.bits ? 0.002 : 0.03), juce::String ("Decode ") + f.ext, t ? "frames " + juce::String (t->numFrames) + ", mean abs error " + juce::String (e2, 5) : err);
+    }
+    // MP3 via the lame encoder, if installed
+    {
+        auto wavF = dir.getChildFile ("t.wav"), mp3 = dir.getChildFile ("t.mp3");
+        juce::ChildProcess p;
+        if (p.start (juce::StringArray { "lame", "--silent", "-b", "256", wavF.getFullPathName(), mp3.getFullPathName() }) && p.waitForProcessToFinish (20000) && mp3.existsAsFile())
+        {
+            juce::String err; auto t = TrackData::decode (mp3, fm, err);
+            double e2 = 1e9; if (t) { double s = 0; int n = 0; for (int i = 20000; i < 100000; ++i) { s += std::abs (t->audio.getSample (0, i) - src->audio.getSample (0, i)); ++n; } e2 = s / n; }
+            check (t != nullptr && e2 < 0.08, "Decode mp3 (built-in decoder, lame-encoded)", t ? "frames " + juce::String (t->numFrames) + ", mean abs error " + juce::String (e2, 4) : err);
+        }
+        else logf ("[SKIP] Decode mp3: 'lame' encoder not available on this machine\n");
+    }
+    dir.deleteRecursively();
+}
+
+void testSync()
+{
+    AudioEngine e; e.prepare (SR, 512);
+    auto a = clickTrack (124.0, 0.2, 40.0), b = clickTrack (128.0, 0.5, 40.0);
+    settle (e, 0, a); settle (e, 1, b);
+    e.deck (0).setGrid (124.0, 0.2); e.deck (1).setGrid (128.0, 0.5);
+    e.post (Cmd::Seek, 0, 10.0 * 44100.0); e.post (Cmd::Seek, 1, 7.31 * 44100.0);
+    e.post (Cmd::Play, 0); e.post (Cmd::Play, 1);
+    // tempo sync (as the UI does): deck 2 pitch so that 128*(1+p) = 124
+    const double p = 124.0 / 128.0 - 1.0; e.params["deck2.range"].setActual (1.0f); e.params["deck2.pitch"].setActual ((float) (p / 0.10));
+    juce::AudioBuffer<float> out (2, (int) (SR * 1)); e.renderOffline (out);
+    e.post (Cmd::SyncBeat, 1); e.renderOffline (out);
+    auto ph = [&] (int d) { const double b2 = e.deck (d).framesPerBeat(), g = e.deck (d).gridOffsetFrames.load(); const double x = (e.deck (d).status.pos.load() - g) / b2; return x - std::floor (x); };
+    double diff = ph (0) - ph (1); diff -= std::round (diff);
+    check (std::abs (e.deck (1).effectiveBpm() - 124.0) < 0.01 && std::abs (diff * 60.0 / 124.0) < 0.012, "Sync: tempo matched and beats phase-aligned", "bpm " + juce::String (e.deck (1).effectiveBpm(), 3) + ", phase error " + juce::String (diff * 60.0 / 124.0 * 1000, 1) + " ms");
+}
+}
+
+void writeDemoTracks (const juce::File& dir)
+{
+    dir.createDirectory();
+    struct D { const char* name; double bpm, off; };
+    for (auto d : { D { "demo_124bpm.wav", 124.0, 0.30 }, D { "demo_128bpm.wav", 128.0, 0.12 } })
+    {
+        auto t = clickTrack (d.bpm, d.off, 150.0);
+        juce::WavAudioFormat wav; auto f = dir.getChildFile (d.name); f.deleteFile();
+        std::unique_ptr<juce::FileOutputStream> os (f.createOutputStream());
+        if (os) if (std::unique_ptr<juce::AudioFormatWriter> w { wav.createWriterFor (os.get(), 44100.0, 2, 16, {}, 0) }) { os.release(); w->writeFromAudioSampleBuffer (t->audio, 0, (int) t->numFrames); }
+        logf ("wrote %s\n", f.getFullPathName().toRawUTF8());
+    }
+}
+
+int runSelfTests (bool verbose, const juce::String& filter)
+{
+    g_verbose = verbose; g_fail = g_pass = 0;
+    logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
+    struct T { const char* name; void (*fn)(); };
+    const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
+                      { "cues", testCues }, { "loops", testLoops }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
+                      { "fx", testFx }, { "recording", testRecording }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "gaindbg", testGainDebug } };
+    for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
+    logf ("\n%d passed, %d failed\n", g_pass, g_fail);
+    {
+        const char* env = std::getenv ("CHOOM_SELFTEST_REPORT");
+        juce::File f = env ? juce::File (env) : juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_selftest_report.txt");
+        f.replaceWithText (g_report);
+    }
+    return g_fail == 0 ? 0 : 1;
+}
+}

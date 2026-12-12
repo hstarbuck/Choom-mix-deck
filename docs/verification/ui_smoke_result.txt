@@ -1,0 +1,23 @@
+[PASS] App starts; both decks decode + analyse (BPM/grid) and load  --  deck BPMs 124.00 / 128.00
+[PASS] Mouse click on PLAY starts Deck A; position advances in real time  --  1.49 s of audio in 1.5 s
+[PASS] Playback speed is 1.0x  --  spd=1.0
+[PASS] Mouse down on platter: touched, audio STOPS while held  --  touch=1 spd=-0.0
+[PASS] Holding the platter keeps position fixed  --  drift 0.0 ms
+[PASS] Dragging the platter one turn clockwise moves audio exactly 1.8 s forward  --  moved 1.800 s (expected 1.800)
+[PASS] Scratch speed follows hand speed  --  peak speed 2.82x
+[PASS] Dragging counter-clockwise plays audio in REVERSE  --  moved -0.892 s (expected -0.900), min speed -3.58x
+[PASS] Release: platter lets go and playback resumes at full speed  --  touch=0 spd=1.0
+[PASS] Outer ring = pitch bend (speeds up while turned, returns to track speed)  --  peak 1.227x
+[PASS] Hot cue 1 pad: click stores the playback position  --  hot0=6.218s
+[PASS] Hot cue 1 pad: trigger jumps back to the stored position  --  pos after trigger 6.538s (cue 6.218s)
+[PASS] Loop 4 button: beat loop engages
+[PASS] Playhead stays inside the 4-beat loop (1.935 s) while playing  --  range 1.867 s
+[PASS] Loop 4 button again: loop exits
+[PASS] Dragging the crossfader cap to the right sets crossfader ~100% B  --  xf=0.98
+[PASS] ...and back to the left returns to deck A  --  xf=0.008
+[PASS] FX 1 ON button engages the effect
+[PASS] Deck B starts independently while Deck A keeps playing
+[PASS] REC button starts and stops recording
+[PASS] A WAV recording was written  --  /root/Music/CHOOM Recordings/CHOOM_2026-12-02_22-30-37.wav (518504 bytes)
+
+21 passed, 0 failed

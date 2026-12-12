@@ -1,0 +1,77 @@
+#pragma once
+#include <juce_audio_devices/juce_audio_devices.h>
+#include "../engine/AudioEngine.h"
+#include "DeckController.h"
+#include "ControlSurface.h"
+#include "Shortcuts.h"
+#include "../ui/LookAndFeel.h"
+#include "../ui/DeckPanel.h"
+#include "../ui/MixerPanel.h"
+#include "../ui/FxPanel.h"
+#include "../ui/LibraryPanel.h"
+#include "../ui/WaveformView.h"
+#include "../ui/SettingsPanel.h"
+#include "../util/AppPaths.h"
+
+namespace choom
+{
+class MainComponent : public juce::Component, public juce::DragAndDropContainer, private juce::AudioIODeviceCallback, private juce::Timer
+{
+public:
+    MainComponent();
+    ~MainComponent() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool isDown) override;
+    void saveState();
+    std::function<juce::String()> getWindowState; std::function<void (const juce::String&)> setWindowState;
+    void restoreWindow();
+
+private:
+    void audioDeviceAboutToStart (juce::AudioIODevice*) override;
+    void audioDeviceStopped() override {}
+    void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* out, int nOut, int n, const juce::AudioIODeviceCallbackContext&) override;
+    void timerCallback() override;
+    void loadToDeck (int deck, const juce::File& f);
+    void toggleRecord();
+    void openSettings();
+    void showShortcuts();
+    void loadState();
+    void persist() { stateDirty = true; }
+    struct SilentClock : public juce::HighResolutionTimer
+    {
+        AudioEngine* e = nullptr; juce::AudioBuffer<float> buf { 4, 480 };
+        void hiResTimerCallback() override { float* p[4] = { buf.getWritePointer (0), buf.getWritePointer (1), buf.getWritePointer (2), buf.getWritePointer (3) }; e->processBlock (p, 4, 480); }
+    };
+
+    ui::ChoomLookAndFeel laf;
+    juce::AudioFormatManager formats;
+    AudioEngine engine;
+    juce::ThreadPool pool { 2 };
+    Library library { appDataDir() };
+    std::unique_ptr<DeckController> decks[kNumDecks];
+    ActionRegistry actions;
+    MidiMapper midi { actions };
+    ShortcutMap shortcuts { actions };
+    std::unique_ptr<ControlSurface> surface;
+    juce::AudioDeviceManager deviceManager;
+    SilentClock silent;
+
+    std::unique_ptr<ui::DeckPanel> deckPanels[kNumDecks];
+    std::unique_ptr<ui::WaveformView> waves[kNumDecks];
+    std::unique_ptr<ui::OverviewView> overviews[kNumDecks];
+    std::unique_ptr<ui::MixerPanel> mixer;
+    std::unique_ptr<ui::FxPanel> fxPanel;
+    std::unique_ptr<ui::LibraryPanel> libraryPanel;
+    juce::Label statusLabel, recTime, midiLabel, toast;
+    juce::TextButton recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
+    juce::StringArray midiDevices;
+    juce::File recDir { juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("CHOOM Recordings") };
+    bool stateDirty = false; int stateTicks = 0, toastTicks = 0; std::unique_ptr<juce::FileChooser> chooser;
+    juce::Component::SafePointer<juce::DialogWindow> settingsWin;
+    juce::String pendingWindowState;
+    std::unique_ptr<juce::FileOutputStream> debugLog; int debugTick = 0;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
+};
+}

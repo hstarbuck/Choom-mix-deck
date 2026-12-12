@@ -1,0 +1,68 @@
+#pragma once
+#include "Controls.h"
+#include "../library/Library.h"
+#include "../analysis/BpmAnalyzer.h"
+
+namespace choom::ui
+{
+class LibraryPanel : public juce::Component, public juce::TableListBoxModel, private juce::TextEditor::Listener,
+                     public juce::FileDragAndDropTarget, private juce::Timer
+{
+public:
+    LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::ThreadPool& pool);
+    ~LibraryPanel() override { alive->store (false); }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh();
+    juce::String selectedPath() const { const int r = table.getSelectedRow(); return (r >= 0 && r < (int) view.size()) ? view[(size_t) r]->path : juce::String(); }
+    std::function<void (int, const juce::File&)> onLoad;
+
+    // TableListBoxModel
+    int getNumRows() override { return (int) view.size(); }
+    void paintRowBackground (juce::Graphics&, int row, int w, int h, bool selected) override;
+    void paintCell (juce::Graphics&, int row, int col, int w, int h, bool selected) override;
+    void sortOrderChanged (int col, bool fwd) override { sortCol = col; sortFwd = fwd; refresh(); }
+    juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
+    void cellDoubleClicked (int row, int, const juce::MouseEvent&) override { loadRow (row, -1); }
+    void cellClicked (int row, int, const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { table.selectRow (row); rowMenu (row); } }
+    void selectedRowsChanged (int) override { updateArtwork(); }
+    // files from the OS
+    bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
+    void filesDropped (const juce::StringArray& f, int, int) override;
+
+private:
+    // crate list model (nested to avoid ambiguous overrides)
+    int getNumRows_crates() const { return 2 + (int) lib.crates.size(); }
+    void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool sel);
+    void listBoxItemClicked (int row, const juce::MouseEvent& e);
+    struct CrateModel : public juce::ListBoxModel
+    {
+        LibraryPanel& o; explicit CrateModel (LibraryPanel& p) : o (p) {}
+        int getNumRows() override { return o.getNumRows_crates(); }
+        void paintListBoxItem (int r, juce::Graphics& g, int w, int h, bool s) override { o.paintListBoxItem (r, g, w, h, s); }
+        void listBoxItemClicked (int r, const juce::MouseEvent& e) override { o.listBoxItemClicked (r, e); }
+    } crateModel { *this };
+    void textEditorTextChanged (juce::TextEditor&) override { refresh(); }
+    void timerCallback() override { if (dirtyTick) { dirtyTick = false; refresh(); } }
+    void loadRow (int row, int deck);
+    void rowMenu (int row);
+    void crateMenu (int row);
+    void addToCrate (const juce::String& crate, int row);
+    void newCrate (const juce::StringArray& paths = {});
+    void analyseRow (int row);
+    void updateArtwork();
+    void import (const juce::Array<juce::File>& files, bool folder);
+
+    Library& lib; juce::AudioFormatManager& formats; juce::ThreadPool& pool;
+    juce::TableListBox table;
+    juce::ListBox crateList;
+    juce::TextEditor search;
+    juce::TextButton addFiles { "+ FILES" }, addFolder { "+ FOLDER" }, loadA { "LOAD A" }, loadB { "LOAD B" }, newCrateBtn { "+ CRATE" };
+    std::vector<TrackInfo*> view;
+    int sortCol = 1; bool sortFwd = true; int crateSel = 0;   // 0 all, 1 recent, 2.. crates
+    juce::Image artwork; juce::String artFor;
+    std::unique_ptr<juce::FileChooser> chooser;
+    std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
+    bool dirtyTick = false;
+};
+}

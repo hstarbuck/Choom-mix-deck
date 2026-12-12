@@ -1,0 +1,93 @@
+CHOOM MIX DECK self-test (JUCE JUCE v8.0.9)
+
+[PASS] Playback: position advances at real time (44.1k track on 48k device)  --  pos=1.9896 s, expected ~1.985
+[PASS] Playback: speed is 1.0 at pitch 0
+[PASS] Pitch: +8 % gives speed 1.08  --  speed=1.0800
+[PASS] Reverse: playback runs backwards  --  speed=-1.000
+[PASS] Reverse: position decreases
+[PASS] Reverse release: forward playback resumes
+[PASS] Vinyl brake: speed falls linearly to zero in the set brake time  --  t_stop=0.597 s (set 0.6)
+[PASS] Vinyl release: platter accelerates up to speed  --  mid-ramp speed=0.50
+[PASS] Touch & hold: audio stops when the platter is held  --  speed=-0.0000
+[PASS] Touch & hold: output is silent, not DC
+[PASS] Scratch forward: audio position follows the hand exactly  --  moved 0.4500 s, expected 0.450
+[PASS] Scratch: rapid back-and-forth produces forward AND reverse playback  --  speed range -9.02 .. 6.88
+[PASS] Release: playback resumes at track speed  --  speed=1.000
+[PASS] Jog: one 33 1/3 rpm turn per 1.8 s plays at 1.0x  --  mean speed=1.005
+[PASS] Jog sensitivity 2.0: one revolution moves 3.6 s of audio  --  moved 3.600
+[PASS] Pitch bend: speeds up while the ring is turned, then returns to track speed  --  bent=1.060
+[PASS] Cue: set at current position when stopped
+[PASS] Cue: returns to the saved position and stops  --  pos=5.00000
+[PASS] Cue preview: plays while held, returns on release
+[PASS] Hot cue: stores the exact playback position  --  stored 12.34560 s
+[PASS] Hot cue: trigger jumps to the stored position while playing
+[PASS] Hot cue: can be removed
+[PASS] Loop: 4-beat auto loop is quantised to the grid and exactly 2.0 s at 120 BPM  --  in=4.0000 len=2.0000
+[PASS] Loop: playback stays inside the loop and wraps repeatedly  --  range 4.000..5.998 s, wraps=3
+[PASS] Loop: halve -> 2 beats (1.0 s)
+[PASS] Loop: double x2 -> 8 beats (4.0 s)
+[PASS] Loop: deactivate
+[PASS] Loop: reloop reactivates the stored loop
+[PASS] Loop: manual in/out
+[PASS] Mixer: flat EQ + unity path is transparent (100 Hz / 1 kHz / 8 kHz)  --  -0.00 / -0.00 / -0.16 dB
+[PASS] Transport: paused deck outputs silence
+[PASS] EQ: Low kill removes that band only  --  killed band -32.1 dB; others -0.0/-0.2 dB
+[PASS] EQ: Mid kill removes that band only  --  killed band -31.1 dB; others -0.2/-0.2 dB
+[PASS] EQ: High kill removes that band only  --  killed band -43.7 dB; others -0.0/-0.2 dB
+[PASS] EQ: full boost gives +6 dB  --  5.89 dB
+[PASS] Filter: low-pass sweep removes 8 kHz, keeps 100 Hz  --  0.6 / -72.3 dB
+[PASS] Crossfader: full A -> deck B inaudible  --  -0.0 / -156.7 dB
+[PASS] Crossfader: full B -> deck A inaudible  --  -143.4 / -0.0 dB
+[PASS] Crossfader: equal-power centre is -3 dB on both  --  -3.0 / -3.0 dB
+[PASS] Crossfader: scratch/cut curve keeps both channels at full level in the centre  --  -0.0 / -0.0 dB
+[PASS] Crossfader: continuous - relative levels move monotonically  --  0.3: 5.9 dB, 0.7: -5.9 dB
+[PASS] Channel fader at 0.5 -> -12 dB (audio taper)  --  -12.0 dB
+[PASS] FX Delay: beat-synced 1/2-beat echo at 120 BPM = 0.250 s  --  spacing 0.2500 s, echo level 1.00
+[PASS] FX HPF: processes audio (difference from bypass RMS 0.085)
+[PASS] FX LPF: processes audio (difference from bypass RMS 0.060)
+[PASS] FX Echo: processes audio (difference from bypass RMS 0.147)
+[PASS] FX Delay: processes audio (difference from bypass RMS 0.166)
+[PASS] FX Reverb: processes audio (difference from bypass RMS 0.169)
+[PASS] FX Flanger: processes audio (difference from bypass RMS 0.102)
+[PASS] FX Phaser: processes audio (difference from bypass RMS 0.078)
+[PASS] FX Chorus: processes audio (difference from bypass RMS 0.049)
+[PASS] FX Beat repeat: processes audio (difference from bypass RMS 0.099)
+[PASS] FX Noise: processes audio (difference from bypass RMS 0.246)
+[PASS] FX Beat repeat: output is periodic at the 1/2-beat division (0.25 s)  --  relative error 0.0000
+[PASS] Recording: master written to a 24-bit WAV matching the audio output  --  length 2.000 s, max diff 0.0000001
+[PASS] Real-time safety: zero heap allocations in 400 audio blocks under scratch/FX/loop/crossfader activity  --  allocations=0
+[PASS] BPM analysis: 120.0 BPM, first downbeat at 0.00 s  --  detected 120.00 BPM, downbeat error 1.5 ms (beat-grid error mod bar)
+[PASS] BPM analysis: 128.0 BPM, first downbeat at 0.37 s  --  detected 128.00 BPM, downbeat error 1.4 ms (beat-grid error mod bar)
+[PASS] BPM analysis: 140.0 BPM, first downbeat at 1.10 s  --  detected 140.00 BPM, downbeat error 2.3 ms (beat-grid error mod bar)
+[PASS] BPM analysis: 174.0 BPM, first downbeat at 0.05 s  --  detected 174.00 BPM, downbeat error 1.5 ms (beat-grid error mod bar)
+[PASS] BPM analysis: 90.0 BPM, first downbeat at 0.50 s  --  detected 90.00 BPM, downbeat error 1.5 ms (beat-grid error mod bar)
+[PASS] BPM analysis: 125.5 BPM, first downbeat at 0.21 s  --  detected 125.50 BPM, downbeat error 1.4 ms (beat-grid error mod bar)
+[PASS] BPM analysis: 100.0 BPM, first downbeat at 0.33 s  --  detected 100.00 BPM, downbeat error 2.3 ms (beat-grid error mod bar)
+[PASS] BPM analysis: 170.0 BPM, first downbeat at 0.12 s  --  detected 170.00 BPM, downbeat error 1.5 ms (beat-grid error mod bar)
+[PASS] Key analysis: C-F-G-C progression -> C major (8B)  --  detected C (8B)
+[PASS] Key analysis: Am-Dm-E-Am progression -> A minor (8A)  --  detected Am (8A)
+[PASS] Decode wav  --  frames 132300, mean abs error 0.00003
+[PASS] Decode aiff  --  frames 132300, mean abs error 0.00003
+[PASS] Decode flac  --  frames 132300, mean abs error 0.00003
+[PASS] Decode ogg  --  frames 132300, mean abs error 0.00462
+[PASS] Decode mp3 (built-in decoder, lame-encoded)  --  frames 133632, mean abs error 0.0399
+[PASS] Sync: tempo matched and beats phase-aligned  --  bpm 124.000, phase error -0.0 ms
+[PASS] App pipeline: file -> decode -> BPM/grid analysis -> deck loaded  --  grid 124.00 BPM
+[PASS] Library: analysis cached against file size + mtime (no re-analysis needed)
+[PASS] MIDI: note-on bound to 'Deck 1 Play' starts the deck (note-off ignored)
+[PASS] MIDI: CC bound to master level sets the parameter (127 -> +6 dB)
+[PASS] MIDI: CC value 0 -> minimum
+[PASS] MIDI jog touch: platter held, audio stops
+[PASS] MIDI jog: 1000 relative ticks (of 1200/rev) scratch the audio 1.5 s forward  --  moved 1.500 s
+[PASS] MIDI jog: negative ticks (two's complement) play backwards  --  moved -0.120 s (expected -0.120)
+[PASS] MIDI jog release: playback resumes
+[PASS] MIDI pad sets hot cue 1; DeckController copies it into the library record  --  hot cue at 2.060 s
+[PASS] Library reload: hot cue position, label, BPM and analysis restored from disk
+[PASS] MIDI learn: next message is bound to the selected action
+[PASS] MIDI profile: save + load round-trips all bindings  --  6 bindings
+[PASS] Keyboard: 'Q' toggles Deck 1 play/pause
+[PASS] Keyboard: rebinding persists to JSON and reloads
+[PASS] Limiter: transparent below the ceiling (unity gain)  --  peak 0.5000 for 0.5 in
+[PASS] Limiter: +5 dB over-range input is held at the -1 dBFS ceiling with no overshoot  --  peak 0.8913, ceiling 0.8913
+
+89 passed, 0 failed

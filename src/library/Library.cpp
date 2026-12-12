@@ -1,0 +1,139 @@
+#include "Library.h"
+
+namespace choom
+{
+Library::Library (juce::File dataDir) : file (dataDir.getChildFile ("library.xml")) {}
+
+bool Library::isAudioFile (const juce::File& f)
+{
+    static const juce::StringArray exts { ".wav", ".aif", ".aiff", ".mp3", ".flac", ".ogg", ".oga" };
+    return f.existsAsFile() && exts.contains (f.getFileExtension().toLowerCase());
+}
+
+TrackInfo* Library::find (const juce::String& path) const
+{
+    for (auto& t : items) if (t->path == path) return t.get();
+    return nullptr;
+}
+
+TrackInfo& Library::addOrUpdate (const juce::File& f, juce::AudioFormatManager& fm)
+{
+    TrackInfo* t = find (f.getFullPathName());
+    if (t == nullptr) { items.push_back (std::make_unique<TrackInfo>()); t = items.back().get(); t->path = f.getFullPathName(); }
+    const bool changed = (t->size != f.getSize() || t->mtime != f.getLastModificationTime().toMilliseconds());
+    if (changed || t->title.isEmpty())
+    {
+        auto tags = TrackData::readTags (f, fm);
+        t->title = tags.title; t->artist = tags.artist; t->album = tags.album;
+        if (std::unique_ptr<juce::AudioFormatReader> r { fm.createReaderFor (f) })
+        { t->sampleRate = r->sampleRate; t->duration = r->sampleRate > 0 ? (double) r->lengthInSamples / r->sampleRate : 0.0; }
+        if (changed) { t->analysed = false; t->bpm = 0; t->key = -1; }
+        t->size = f.getSize(); t->mtime = f.getLastModificationTime().toMilliseconds();
+    }
+    dirty = true;
+    return *t;
+}
+
+int Library::importFiles (const juce::Array<juce::File>& files, juce::AudioFormatManager& fm)
+{
+    int n = 0;
+    for (auto& f : files) if (isAudioFile (f)) { addOrUpdate (f, fm); ++n; }
+    save();
+    return n;
+}
+
+int Library::importFolder (const juce::File& dir, juce::AudioFormatManager& fm, bool recursive)
+{
+    juce::Array<juce::File> found;
+    dir.findChildFiles (found, juce::File::findFiles, recursive, "*");
+    return importFiles (found, fm);
+}
+
+void Library::remove (const juce::String& path)
+{
+    items.erase (std::remove_if (items.begin(), items.end(), [&] (auto& t) { return t->path == path; }), items.end());
+    for (auto& c : crates) c.paths.removeString (path);
+    dirty = true;
+}
+
+void Library::storeAnalysis (const juce::String& path, const Analysis& a, const juce::File& f)
+{
+    if (auto* t = find (path))
+    {
+        t->analysed = a.valid; t->bpm = a.bpm; t->gridOffset = a.gridOffsetSec; t->key = a.key;
+        t->size = f.getSize(); t->mtime = f.getLastModificationTime().toMilliseconds();
+        dirty = true;
+    }
+}
+
+Crate* Library::findCrate (const juce::String& name)
+{
+    for (auto& c : crates) if (c.name == name) return &c;
+    return nullptr;
+}
+
+void Library::noteLoaded (const juce::String& path)
+{
+    recent.removeString (path); recent.insert (0, path);
+    while (recent.size() > 30) recent.remove (recent.size() - 1);
+    if (auto* t = find (path)) t->lastLoaded = juce::Time::getCurrentTime();
+    dirty = true;
+}
+
+void Library::save()
+{
+    juce::XmlElement root ("ChoomLibrary");
+    root.setAttribute ("version", 1);
+    for (auto& t : items)
+    {
+        auto* e = root.createNewChildElement ("Track");
+        e->setAttribute ("path", t->path); e->setAttribute ("title", t->title); e->setAttribute ("artist", t->artist); e->setAttribute ("album", t->album);
+        e->setAttribute ("duration", t->duration); e->setAttribute ("sr", t->sampleRate);
+        e->setAttribute ("size", (juce::String) t->size); e->setAttribute ("mtime", (juce::String) t->mtime);
+        e->setAttribute ("analysed", t->analysed ? 1 : 0); e->setAttribute ("bpm", t->bpm); e->setAttribute ("grid", t->gridOffset); e->setAttribute ("key", t->key);
+        e->setAttribute ("cue", t->cue);
+        for (int i = 0; i < kNumHotCues; ++i)
+            if (t->hot[i] >= 0) { auto* h = e->createNewChildElement ("HotCue"); h->setAttribute ("i", i); h->setAttribute ("pos", t->hot[i]); h->setAttribute ("label", t->hotLabel[i]); h->setAttribute ("colour", (int) t->hotColour[i]); }
+        for (auto& m : t->mem) { auto* h = e->createNewChildElement ("MemCue"); h->setAttribute ("pos", m.frame); h->setAttribute ("label", m.label); }
+    }
+    for (auto& c : crates)
+    {
+        auto* e = root.createNewChildElement ("Crate"); e->setAttribute ("name", c.name);
+        for (auto& p : c.paths) e->createNewChildElement ("Item")->setAttribute ("path", p);
+    }
+    for (auto& r : recent) root.createNewChildElement ("Recent")->setAttribute ("path", r);
+    file.getParentDirectory().createDirectory();
+    root.writeTo (file);
+    dirty = false;
+}
+
+void Library::load()
+{
+    items.clear(); crates.clear(); recent.clear();
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName ("ChoomLibrary")) return;
+    for (auto* e : xml->getChildIterator())
+    {
+        if (e->hasTagName ("Track"))
+        {
+            auto t = std::make_unique<TrackInfo>();
+            t->path = e->getStringAttribute ("path"); t->title = e->getStringAttribute ("title"); t->artist = e->getStringAttribute ("artist"); t->album = e->getStringAttribute ("album");
+            t->duration = e->getDoubleAttribute ("duration"); t->sampleRate = e->getDoubleAttribute ("sr", 44100.0);
+            t->size = e->getStringAttribute ("size").getLargeIntValue(); t->mtime = e->getStringAttribute ("mtime").getLargeIntValue();
+            t->analysed = e->getBoolAttribute ("analysed"); t->bpm = e->getDoubleAttribute ("bpm"); t->gridOffset = e->getDoubleAttribute ("grid"); t->key = e->getIntAttribute ("key", -1);
+            t->cue = e->getDoubleAttribute ("cue");
+            for (auto* h : e->getChildWithTagNameIterator ("HotCue"))
+            { const int i = h->getIntAttribute ("i"); if (i >= 0 && i < kNumHotCues) { t->hot[i] = h->getDoubleAttribute ("pos", -1); t->hotLabel[i] = h->getStringAttribute ("label"); t->hotColour[i] = (juce::uint32) h->getIntAttribute ("colour"); } }
+            for (auto* h : e->getChildWithTagNameIterator ("MemCue")) t->mem.push_back ({ h->getDoubleAttribute ("pos"), h->getStringAttribute ("label") });
+            items.push_back (std::move (t));
+        }
+        else if (e->hasTagName ("Crate"))
+        {
+            Crate c; c.name = e->getStringAttribute ("name");
+            for (auto* i : e->getChildWithTagNameIterator ("Item")) c.paths.add (i->getStringAttribute ("path"));
+            crates.push_back (std::move (c));
+        }
+        else if (e->hasTagName ("Recent")) recent.add (e->getStringAttribute ("path"));
+    }
+}
+}

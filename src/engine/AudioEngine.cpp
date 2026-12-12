@@ -1,0 +1,271 @@
+#include "AudioEngine.h"
+
+namespace choom
+{
+static const float kPitchRanges[4] = { 0.06f, 0.10f, 0.16f, 0.50f };
+float pitchRangeFor (float idx) { return kPitchRanges[clampv ((int) std::lround (idx), 0, 3)]; }
+
+AudioEngine::AudioEngine()
+{
+    for (int d = 0; d < kNumDecks; ++d) { decks[(size_t) d] = std::make_unique<DeckEngine> (d); chPeak[d].store (0); }
+    for (int d = 0; d < kNumDecks; ++d)
+    {
+        const juce::String p = "deck" + juce::String (d + 1) + ".", n = "Deck " + juce::String (d + 1) + " ";
+        auto& q = dp[d];
+        q.trim = &params.add (p + "trim", n + "Trim", -24.0f, 24.0f, 0.0f);
+        q.eqHigh = &params.add (p + "eqHigh", n + "EQ High", 0.0f, 1.0f, 0.5f);
+        q.eqMid  = &params.add (p + "eqMid",  n + "EQ Mid",  0.0f, 1.0f, 0.5f);
+        q.eqLow  = &params.add (p + "eqLow",  n + "EQ Low",  0.0f, 1.0f, 0.5f);
+        q.killHigh = &params.add (p + "killHigh", n + "Kill High", 0, 1, 0);
+        q.killMid  = &params.add (p + "killMid",  n + "Kill Mid", 0, 1, 0);
+        q.killLow  = &params.add (p + "killLow",  n + "Kill Low", 0, 1, 0);
+        q.filter = &params.add (p + "filter", n + "Filter", 0.0f, 1.0f, 0.5f);
+        q.fader = &params.add (p + "fader", n + "Channel Fader", 0.0f, 1.0f, 1.0f);
+        q.cue = &params.add (p + "cue", n + "Cue (PFL)", 0, 1, 0);
+        q.xassign = &params.add (p + "xassign", n + "Crossfader Assign (0 A, 1 Thru, 2 B)", 0, 2, d == 0 ? 0.0f : 2.0f);
+        q.pitch = &params.add (p + "pitch", n + "Pitch Fader", -1.0f, 1.0f, 0.0f);
+        q.range = &params.add (p + "range", n + "Pitch Range (0..3 = 6/10/16/50 %)", 0, 3, 1);
+    }
+    pXfPos = &params.add ("xf.pos", "Crossfader", 0.0f, 1.0f, 0.0f);
+    pXfCurve = &params.add ("xf.curve", "Crossfader Curve (0 equal-power, 1 linear, 2 cut)", 0, 2, 0);
+    pXfSlope = &params.add ("xf.slope", "Crossfader Cut Width", 0.0f, 1.0f, 0.5f);
+    pXfRev = &params.add ("xf.reverse", "Crossfader Reverse", 0, 1, 0);
+    pMasterGain = &params.add ("master.gain", "Master Level (dB)", -60.0f, 6.0f, -6.0f, -18.0f);
+    pHpVol = &params.add ("hp.vol", "Headphone Level (dB)", -60.0f, 6.0f, -6.0f, -18.0f);
+    pHpMix = &params.add ("hp.mix", "Headphone Cue/Master", 0.0f, 1.0f, 0.5f);
+    pEqLoHz = &params.add ("eq.lowHz", "EQ Low/Mid Crossover (Hz)", 60.0f, 500.0f, 250.0f, 200.0f);
+    pEqHiHz = &params.add ("eq.highHz", "EQ Mid/High Crossover (Hz)", 1000.0f, 8000.0f, 2500.0f, 2500.0f);
+    pFilterRes = &params.add ("filter.res", "Filter Resonance", 0.5f, 4.0f, 0.9f);
+    for (int u = 0; u < 2; ++u)
+    {
+        const juce::String p = "fx" + juce::String (u + 1) + ".", n = "FX " + juce::String (u + 1) + " ";
+        fx[u].type = &params.add (p + "type", n + "Type", 0, (float) FxType::Count - 1, u == 0 ? (float) FxType::Echo : (float) FxType::Reverb);
+        fx[u].on   = &params.add (p + "on", n + "On", 0, 1, 0);
+        fx[u].mix  = &params.add (p + "mix", n + "Wet/Dry", 0, 1, 0.5f);
+        fx[u].p1   = &params.add (p + "p1", n + "Param 1", 0, 1, 0.5f);
+        fx[u].p2   = &params.add (p + "p2", n + "Param 2", 0, 1, 0.5f);
+        fx[u].div  = &params.add (p + "div", n + "Beat Division", 0, 6, 2);
+        fx[u].sync = &params.add (p + "sync", n + "Beat Sync", 0, 1, 1);
+        fx[u].aA   = &params.add (p + "assignA", n + "Assign Deck 1", 0, 1, u == 0 ? 1.0f : 0.0f);
+        fx[u].aB   = &params.add (p + "assignB", n + "Assign Deck 2", 0, 1, u == 0 ? 1.0f : 0.0f);
+        fx[u].aM   = &params.add (p + "assignM", n + "Assign Master", 0, 1, u == 1 ? 1.0f : 0.0f);
+    }
+    masterPeakL.store (0); masterPeakR.store (0); hpPeak.store (0);
+}
+
+AudioEngine::~AudioEngine() { stopRecording(); writerThread.stopThread (2000); }
+
+void AudioEngine::prepare (double sr, int)
+{
+    sampleRate = sr;
+    for (auto& d : decks) d->prepare (sr);
+    for (auto& s : strips)
+    {
+        s.eq.prepare (sr); s.filt.prepare (sr);
+        for (auto& f : s.fxp) f.prepare (sr);
+        s.trim.reset (sr, 0.02); s.trim.setCurrentAndTargetValue (1.0f);
+        s.gain.reset (sr, 0.002); s.gain.setCurrentAndTargetValue (0.0f);
+    }
+    for (auto& f : masterFx) f.prepare (sr);
+    masterGain.reset (sr, 0.02); masterGain.setCurrentAndTargetValue (dbToGain (-6.0f));
+    hpGain.reset (sr, 0.02); hpGain.setCurrentAndTargetValue (dbToGain (-6.0f));
+    limiter.prepare (sr, -1.0f, 120.0f);
+    for (auto& b : buf) b.setSize (2, kMaxBlock);
+    cueBus.setSize (2, kMaxBlock); masterBus.setSize (2, kMaxBlock); hpBus.setSize (2, kMaxBlock);
+}
+
+void AudioEngine::crossGains (float p, int curve, float slope, bool reverse, float& gA, float& gB) noexcept
+{
+    if (reverse) p = 1.0f - p;
+    constexpr float hp = juce::MathConstants<float>::halfPi;
+    switch (curve)
+    {
+        case 0:  gA = std::cos (p * hp); gB = std::sin (p * hp); break;                         // equal power
+        case 1:  gA = std::min (1.0f, 2.0f * (1.0f - p)); gB = std::min (1.0f, 2.0f * p); break; // constant-gain blend
+        default: { const float w = 0.5f - 0.47f * slope; gA = clampv ((1.0f - p) / w, 0.0f, 1.0f); gB = clampv (p / w, 0.0f, 1.0f); break; }   // scratch cut
+    }
+}
+
+FxSnapshot AudioEngine::snapshot (int u, int bit, double bpm) const
+{
+    FxSnapshot s;
+    s.type = (FxType) clampv ((int) std::lround (fx[u].type->get()), 0, (int) FxType::Count - 1);
+    const bool assigned = (bit == 0 ? fx[u].aA : bit == 1 ? fx[u].aB : fx[u].aM)->get() > 0.5f;
+    s.on = fx[u].on->get() > 0.5f && assigned;
+    s.mix = fx[u].mix->get(); s.p1 = fx[u].p1->get(); s.p2 = fx[u].p2->get();
+    s.div = (int) std::lround (fx[u].div->get()); s.sync = fx[u].sync->get() > 0.5f;
+    s.beatSec = bpm > 20.0 ? 60.0 / bpm : 0.5;
+    return s;
+}
+
+void AudioEngine::alignBeat (int d)
+{
+    const int o = 1 - d;
+    const double po = decks[(size_t) o]->beatPhase(), pd = decks[(size_t) d]->beatPhase();
+    if (po < 0 || pd < 0) return;
+    double diff = po - pd; diff -= std::round (diff);
+    decks[(size_t) d]->jumpBy (diff * decks[(size_t) d]->framesPerBeat());
+}
+
+void AudioEngine::processBlock (float* const* outs, int numOuts, int n)
+{
+    const auto t0 = juce::Time::getHighResolutionTicks();
+    int done = 0;
+    while (done < n)
+    {
+        const int m = std::min (kMaxBlock, n - done);
+        float* chunk[64]; const int nc = std::min (numOuts, 64);
+        for (int c = 0; c < nc; ++c) chunk[c] = outs[c] + done;
+        processChunk (chunk, nc, m);
+        done += m;
+    }
+    const double used = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
+    cpuLoadPermille.store ((int) (1000.0 * used / ((double) n / sampleRate)));
+}
+
+void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
+{
+    for (int c = 0; c < numOuts; ++c) juce::FloatVectorOperations::clear (outs[c], n);
+
+    for (auto& d : decks) d->drainCommands();
+    for (int d = 0; d < kNumDecks; ++d) if (decks[(size_t) d]->takeSyncRequest()) alignBeat (d);
+
+    const float loHz = pEqLoHz->get(), hiHz = pEqHiHz->get(), res = pFilterRes->get();
+    float gA, gB;
+    crossGains (pXfPos->get(), (int) std::lround (pXfCurve->get()), pXfSlope->get(), pXfRev->get() > 0.5f, gA, gB);
+
+    cueBus.clear (0, n); masterBus.clear (0, n);
+    double tempoMaster = 0.0;
+    for (int d = 0; d < kNumDecks; ++d)
+    {
+        const auto& q = dp[d];
+        auto& dk = *decks[(size_t) d];
+        dk.pitch.store (q.pitch->get() * pitchRangeFor (q.range->get()));
+        float* L = buf[d].getWritePointer (0); float* R = buf[d].getWritePointer (1);
+        dk.render (L, R, n);
+        if (tempoMaster <= 0.0 && dk.status.playing.load() && dk.effectiveBpm() > 20.0) tempoMaster = dk.effectiveBpm();
+
+        auto& s = strips[d];
+        s.trim.setTargetValue (dbToGain (q.trim->get()));
+        for (int i = 0; i < n; ++i) { const float g = s.trim.getNextValue(); L[i] *= g; R[i] *= g; }
+
+        s.eq.setCrossovers (loHz, hiHz);
+        s.eq.setGains (eqKnobToGain (q.eqLow->get(),  q.killLow->get()  > 0.5f),
+                       eqKnobToGain (q.eqMid->get(),  q.killMid->get()  > 0.5f),
+                       eqKnobToGain (q.eqHigh->get(), q.killHigh->get() > 0.5f));
+        s.eq.process (L, R, n);
+        s.filt.setResonance (res); s.filt.setPosition (q.filter->get()); s.filt.process (L, R, n);
+
+        const double bpm = dk.effectiveBpm();
+        for (int u = 0; u < 2; ++u) s.fxp[u].process (L, R, n, snapshot (u, d, bpm));
+
+        float pk = 0;                                         // channel meter: post-EQ / pre-fader
+        for (int i = 0; i < n; ++i) pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));
+        chPeak[d].store (std::max (chPeak[d].load(), pk));
+
+        if (q.cue->get() > 0.5f)
+        { juce::FloatVectorOperations::add (cueBus.getWritePointer (0), L, n); juce::FloatVectorOperations::add (cueBus.getWritePointer (1), R, n); }
+
+        const int assign = (int) std::lround (q.xassign->get());
+        const float xg = assign == 0 ? gA : assign == 2 ? gB : 1.0f;
+        const float f = q.fader->get();
+        s.gain.setTargetValue (xg * f * f);
+        float* mL = masterBus.getWritePointer (0); float* mR = masterBus.getWritePointer (1);
+        for (int i = 0; i < n; ++i) { const float g = s.gain.getNextValue(); mL[i] += L[i] * g; mR[i] += R[i] * g; }
+    }
+
+    float* mL = masterBus.getWritePointer (0); float* mR = masterBus.getWritePointer (1);
+    for (int u = 0; u < 2; ++u) masterFx[u].process (mL, mR, n, snapshot (u, 2, tempoMaster));
+    masterGain.setTargetValue (dbToGain (pMasterGain->get()));
+    for (int i = 0; i < n; ++i) { const float g = masterGain.getNextValue(); mL[i] *= g; mR[i] *= g; }
+
+    if (limiterEnabled.load (std::memory_order_relaxed)) limiter.process (mL, mR, n);
+    float pl = 0, pr = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        mL[i] = clampv (mL[i], -1.0f, 1.0f); mR[i] = clampv (mR[i], -1.0f, 1.0f);
+        pl = std::max (pl, std::abs (mL[i])); pr = std::max (pr, std::abs (mR[i]));
+    }
+    masterPeakL.store (std::max (masterPeakL.load(), pl)); masterPeakR.store (std::max (masterPeakR.load(), pr));
+
+    // ---- recording (post-limiter master) - non-blocking hand-off to the writer thread
+    if (recording.load (std::memory_order_relaxed))
+    {
+        const juce::SpinLock::ScopedTryLockType tl (writerLock);
+        if (tl.isLocked() && threadedWriter != nullptr) { const float* src[2] = { mL, mR }; threadedWriter->write (src, n); recordedFrames.fetch_add (n); }
+    }
+
+    // ---- headphones
+    const int routing = hpRouting.load();
+    const int mp = masterPair.load() * 2, hpp = hpPair.load() * 2;
+    if (mp + 1 < numOuts) { juce::FloatVectorOperations::copy (outs[mp], mL, n); juce::FloatVectorOperations::copy (outs[mp + 1], mR, n); }
+    if (routing != 0)
+    {
+        hpGain.setTargetValue (dbToGain (pHpVol->get()));
+        const float mix = pHpMix->get();
+        float* cL = cueBus.getWritePointer (0); float* cR = cueBus.getWritePointer (1);
+        float hpk = 0;
+        if (routing == 1 && hpp + 1 < numOuts && hpp != mp)
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                const float g = hpGain.getNextValue();
+                const float a = (cL[i] * (1.0f - mix) + mL[i] * mix) * g, b = (cR[i] * (1.0f - mix) + mR[i] * mix) * g;
+                outs[hpp][i] = clampv (a, -1.0f, 1.0f); outs[hpp + 1][i] = clampv (b, -1.0f, 1.0f); hpk = std::max (hpk, std::max (std::abs (a), std::abs (b)));
+            }
+        }
+        else if (routing == 2 && mp + 1 < numOuts)
+        {   // single stereo output: L = headphone (cue/master blend, mono), R = master (mono)
+            for (int i = 0; i < n; ++i)
+            {
+                const float g = hpGain.getNextValue();
+                const float h = (0.5f * (cL[i] + cR[i]) * (1.0f - mix) + 0.5f * (mL[i] + mR[i]) * mix) * g;
+                outs[mp][i] = clampv (h, -1.0f, 1.0f); outs[mp + 1][i] = 0.5f * (mL[i] + mR[i]); hpk = std::max (hpk, std::abs (h));
+            }
+        }
+        hpPeak.store (std::max (hpPeak.load(), hpk));
+    }
+}
+
+void AudioEngine::renderOffline (juce::AudioBuffer<float>& out)
+{
+    const int total = out.getNumSamples();
+    for (int pos = 0; pos < total; pos += 512)
+    {
+        const int m = std::min (512, total - pos);
+        float* ptrs[64]; const int nc = std::min (out.getNumChannels(), 64);
+        for (int c = 0; c < nc; ++c) ptrs[c] = out.getWritePointer (c) + pos;
+        processBlock (ptrs, nc, m);
+    }
+}
+
+bool AudioEngine::startRecording (const juce::File& f, int bits)
+{
+    stopRecording();
+    f.deleteFile();
+    std::unique_ptr<juce::FileOutputStream> fos (f.createOutputStream());
+    if (fos == nullptr) return false;
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (fos.get(), sampleRate, 2, bits, {}, 0));
+    if (w == nullptr) return false;
+    fos.release();
+    #if JUCE_MAJOR_VERSION >= 8
+    writerThread.startThread (juce::Thread::Priority::normal);
+#else
+    writerThread.startThread();
+#endif
+    auto tw = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (w.release(), writerThread, (int) sampleRate * 2);
+    recordedFrames.store (0); recordingFile = f;
+    { const juce::SpinLock::ScopedLockType sl (writerLock); threadedWriter = std::move (tw); }
+    recording.store (true);
+    return true;
+}
+
+void AudioEngine::stopRecording()
+{
+    recording.store (false);
+    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> tw;
+    { const juce::SpinLock::ScopedLockType sl (writerLock); tw = std::move (threadedWriter); }
+    tw.reset();                    // flushes and closes the file on the calling (non-audio) thread
+}
+}
