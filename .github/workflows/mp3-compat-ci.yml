@@ -1,0 +1,143 @@
+name: mp3-compat-ci
+
+# Builds the real application target with MSVC on Windows and runs the standalone MP3 policy/scanner tests and the
+# ffmpeg-generated fixture suite.  A green run proves only: this commit compiled with the toolchain/JUCE resolved in the
+# logs, the application self-test exited cleanly on a headless runner, and the standalone suites passed.  It does not
+# prove playback, audio-device behaviour, or that the user's original MP3 files now load.
+on:
+  push:
+    branches: [ audit/mp3-compat ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record toolchain and commit
+        run: |
+          New-Item -ItemType Directory -Force logs | Out-Null
+          "commit: $(git rev-parse HEAD)" | Tee-Object logs\versions.txt
+          "runner image: $env:ImageOS $env:ImageVersion" | Tee-Object -Append logs\versions.txt
+          cmake --version | Select-Object -First 1 | Tee-Object -Append logs\versions.txt
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property displayName | Tee-Object -Append logs\versions.txt
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationVersion | Tee-Object -Append logs\versions.txt
+          python --version | Tee-Object -Append logs\versions.txt
+
+      - name: Configure (declared project configuration, JUCE from CMakeLists)
+        id: configure
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 *>&1 | Tee-Object logs\configure.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $j = Get-ChildItem build\_deps -Recurse -Filter CMakeLists.txt -Depth 2 | Where-Object { $_.FullName -match 'juce-src' } | Select-Object -First 1
+          if ($j) { Select-String -Path $j.FullName -Pattern '^\s*project\s*\(\s*JUCE\s+VERSION' | Select-Object -First 1 | ForEach-Object { $_.Line } | Tee-Object -Append logs\versions.txt }
+          Select-String -Path logs\configure.log -Pattern 'The CXX compiler identification' | Select-Object -First 1 | ForEach-Object { $_.Line } | Tee-Object -Append logs\versions.txt
+
+      - name: Build application target ChoomMixDeck (Release)
+        id: build
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cmake --build build --config Release --target ChoomMixDeck --parallel 2>&1 | Tee-Object logs\build.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Existing application self-test (headless runner)
+        id: selftest
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 15
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'application executable not found after a successful build' }
+          $env:CHOOM_SELFTEST_REPORT = Join-Path $PWD 'logs\selftest_report.txt'
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
+          "selftest exit code: $($p.ExitCode)" | Tee-Object logs\selftest_exit.txt
+          if (Test-Path $env:CHOOM_SELFTEST_REPORT) { Get-Content $env:CHOOM_SELFTEST_REPORT | Select-Object -Last 15 } else { Write-Host 'no report file was written' }
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Test-Path $env:CHOOM_SELFTEST_REPORT)) { throw 'self-test wrote no report' }
+          if (Select-String -Path $env:CHOOM_SELFTEST_REPORT -Pattern '\[FAIL\]' -Quiet) { throw 'self-test report contains failures' }
+
+      - name: MSVC developer environment
+        if: always()
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Standalone policy + scanner tests (MSVC)
+        id: policy
+        if: always()
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force build | Out-Null
+          cl /nologo /std:c++17 /EHsc /W3 /I src\engine tools\decode_tests\decode_policy_tests.cpp /Fo:build\policy_tests.obj /Fe:build\policy_tests.exe *>&1 | Tee-Object logs\policy_build.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\build\policy_tests.exe *>&1 | Tee-Object logs\policy_tests.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Build scanner CLI (MSVC)
+        id: scancli
+        if: always()
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cl /nologo /std:c++17 /EHsc /W3 /I src\engine tools\decode_tests\mp3scan_cli.cpp /Fo:build\mp3scan_cli.obj /Fe:build\mp3scan_cli.exe *>&1 | Tee-Object logs\scancli_build.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Install ffmpeg (Chocolatey, version recorded)
+        id: ffmpeg
+        if: always()
+        run: |
+          $ErrorActionPreference = 'Continue'
+          choco install ffmpeg -y --no-progress *>&1 | Tee-Object logs\ffmpeg_install.log
+          ffmpeg -hide_banner -version | Select-Object -First 1 | Tee-Object -Append logs\versions.txt
+          $enc = ffmpeg -hide_banner -encoders 2>&1 | Out-String
+          if ($enc -notmatch 'libmp3lame') { throw 'this ffmpeg build has no libmp3lame encoder; fixture suite cannot run' }
+
+      - name: ffmpeg-generated MP3 fixture suite
+        id: fixtures
+        if: always() && steps.ffmpeg.outcome == 'success' && steps.scancli.outcome == 'success'
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:SCAN_BIN = Join-Path $PWD 'build\mp3scan_cli.exe'
+          python tools\decode_tests\run_mp3_fixture_tests.py build\fixtures *>&1 | Tee-Object logs\fixtures.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Upload logs and fixtures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-logs
+          path: |
+            logs/
+            build/fixtures/*.mp3
+          if-no-files-found: warn
+
+  linux-standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg g++ python3
+      - name: Standalone tests (plain, ThreadSanitizer, ASan+UBSan)
+        run: |
+          mkdir -p logs build
+          { g++ --version | head -1; ffmpeg -version | head -1; } | tee logs/versions.txt
+          cd tools/decode_tests
+          g++ -std=c++17 -O1 -Wall -Wextra -pthread -I../../src/engine decode_policy_tests.cpp -o ../../build/t_plain && ../../build/t_plain | tee ../../logs/policy_plain.log
+          g++ -std=c++17 -O1 -g -fsanitize=thread -pthread -I../../src/engine decode_policy_tests.cpp -o ../../build/t_tsan && ../../build/t_tsan | tee ../../logs/policy_tsan.log
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -pthread -I../../src/engine decode_policy_tests.cpp -o ../../build/t_asan && ../../build/t_asan | tee ../../logs/policy_asan.log
+      - name: ffmpeg-generated MP3 fixture suite
+        run: python3 tools/decode_tests/run_mp3_fixture_tests.py build/fixtures | tee logs/fixtures.log
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-logs
+          path: logs/

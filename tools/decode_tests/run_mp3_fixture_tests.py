@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Generates deterministic MP3 fixtures with ffmpeg/libmp3lame, then compares the std-only frame scanner (Mp3Scan.h)
 against an independent oracle: ffmpeg's own full decode sample count.  This does NOT test JUCE's MP3 reader.
-Requires: ffmpeg with libmp3lame, g++.  Usage: python3 run_mp3_fixture_tests.py [workdir]"""
+Requires: ffmpeg with libmp3lame, g++ (or SCAN_BIN pointing at a prebuilt mp3scan_cli).  Usage: python3 run_mp3_fixture_tests.py [workdir]"""
 import os, subprocess, sys, struct
 W = sys.argv[1] if len(sys.argv) > 1 else "fixtures"; os.makedirs(W, exist_ok=True)
 HERE = os.path.dirname(os.path.abspath(__file__))
 def sh(c): return subprocess.run(c, shell=True, capture_output=True, text=True)
-assert sh(f"g++ -std=c++17 -O1 -I{HERE}/../../src/engine {HERE}/mp3scan_cli.cpp -o {W}/scan").returncode == 0
+SCAN = os.environ.get("SCAN_BIN")   # prebuilt scanner CLI (CI builds it with MSVC on Windows); otherwise compile with g++
+if not SCAN:
+    SCAN = os.path.join(W, "scan")
+    assert sh(f"g++ -std=c++17 -O1 -I{HERE}/../../src/engine {HERE}/mp3scan_cli.cpp -o {SCAN}").returncode == 0
 def gen(name, secs, sr, ch, enc, extra=""):
     out = f"{W}/{name}.mp3"
     src = f"sine=frequency=440:sample_rate={sr}:duration={secs}"
@@ -35,7 +38,7 @@ def liar(d):
 cases.append(("misleading_xing_2x", patch(base, "misleading_xing_2x", liar), 2, "liar"))
 fails = 0; rows = []
 for name, path, ch, kind in cases:
-    o = oracle(path, ch); out = sh(f"{W}/scan {path} {o}").stdout.strip(); kv = dict(x.split("=") for x in out.split())
+    o = oracle(path, ch); out = subprocess.run([SCAN, path, str(o)], capture_output=True, text=True).stdout.strip(); kv = dict(x.split("=") for x in out.split())
     ok = kv["ok"] == "1"
     if kind == "clean": ok = ok and kv["state"] == "Complete" and kv["resyncs"] == "0" and (kv["hdrframes"] in ("-1", kv["frames"]))
     elif kind == "short": ok = ok and kv["state"] == "Complete" and (kv["truncfinal"] == "1" or kv["hdrframes"] != kv["frames"])   # physical scan agrees with decoder; header exposes the loss
