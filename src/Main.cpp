@@ -1,5 +1,8 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "app/MainComponent.h"
+#include "ui/LookAndFeel.h"
+#include <cmath>
+#include <cstdio>
 #include "../tests/Selftest.h"
 
 class ChoomApplication : public juce::JUCEApplication, private juce::Timer
@@ -74,6 +77,7 @@ public:
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
     };
 private:
+    bool uiSmoke = false;
     std::unique_ptr<MainWindow> window;
 };
 
