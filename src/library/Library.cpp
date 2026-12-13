@@ -115,7 +115,7 @@ bool Library::save()
     const bool flushed = stream->flush();
     stream.reset();
 
-    if (! wrote || ! flushed || ! file.replaceWithFile (temp))
+    if (! wrote || ! flushed || ! temp.replaceFileIn (file))
     {
         temp.deleteFile();
         return false;
