@@ -2,6 +2,10 @@
 
 A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. CHOOM MIX DECK is a real desktop application—not a browser mock-up or Electron wrapper—with a native audio engine, hands-on platter control, mixer, effects, track library, recording and MIDI mapping.
 
+## Versioning
+
+The canonical project version is stored in [`VERSION`](VERSION) and currently reads `0.1.0`. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a `v*` release tag that does not exactly match it. The project is in the `0.y.z` development phase; `1.0.0` will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release asset.
+
 ## Current status
 
 **Status: Windows application CI passing; Linux standalone test suite passing.**
