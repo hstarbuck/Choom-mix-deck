@@ -22,22 +22,26 @@ The current `main` branch has a successful Windows application build/test/packag
 
 [View the CI workflow and its latest runs](https://github.com/hstarbuck/Choom-mix-deck/actions/workflows/mp3-compat-ci.yml) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
 
+### A note on the Git history
+
+This is my first project where I've had to keep a full application moving in Git, so I'm still getting my head around the workflow. The simple version I'm working with is: a **commit** is a saved checkpoint, **`main`** is where the latest working code lives, and a **release tag** such as `v0.1.0` marks a fixed snapshot that people can download. That means `main` can contain fixes that aren't in the latest published release. I'm learning as I go, and trying to keep that distinction clear.
+
 ### Hands-on testing
 
 The current Windows build has also been run manually by the project maintainer. Testing has included loading both original long-form MP3 files that exposed the compatibility problem, playing one through to the end, and exercising playback, scratching, effects, brake/release behaviour and WAV recording.
 
 That is meaningful end-to-end evidence, but it is not a claim that every audio interface, MIDI controller, Windows configuration or track in every format has been tested.
 
-## Post-v0.1.0 main-branch fixes
+## Post-v0.1.0 fixes on `main`
 
-The current `main` branch includes additional library and recording safeguards that were merged **after** the published v0.1.0 Windows package was built. The implementation was validated on commit [`5d71099`](https://github.com/hstarbuck/Choom-mix-deck/commit/5d71099725154d2e92e51829f0c95d7d25d1d7f4) ([run #35](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49087954129)). The latest `main` commit, including these documentation updates, was then re-tested in [run #37](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49103720930), with both Windows and Linux jobs passing:
+The library-save and recording-integrity fixes below are on `main`, after the published v0.1.0 release. The code and regression tests were built and checked together on commit [`c1c14ed`](https://github.com/hstarbuck/Choom-mix-deck/commit/c1c14ed4580a604d1ba43e1ae50f29ebfddb465b). [CI run #45](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49175108497) completed successfully: the Windows application build and package checks passed, the headless self-test reported **115 passed, 0 failed**, and the Windows UI smoke test and Linux standalone suite passed.
 
-- **Library recovery:** malformed library XML is preserved in a timestamped backup and the user is warned; if recovery cannot preserve the damaged file, saving is blocked rather than overwriting it.
-- **Safer library saves:** XML is written to a temporary sibling file and replaces the existing library only after the write succeeds. Failed saves leave the library dirty so a later save can retry.
-- **Recording sample-rate changes:** an audio-device restart at a different sample rate stops the active recording instead of continuing to write at the old WAV rate. Elapsed duration remains based on the recording's original sample rate.
-- **Recording dropouts:** failed audio-buffer writes are counted, excluded from the accepted-frame duration, and surfaced to the user, including a warning when the recording is closed.
+- **Library recovery:** malformed `library.xml` is copied to a timestamped backup before recovery. If that backup cannot be created, saving is blocked so the damaged original is not overwritten.
+- **Safer library saves:** XML is written to a temporary sibling file, flushed and checked for stream errors, then replaced using JUCE's platform file-replacement operation. If writing or replacement fails, the existing library remains in place and the dirty state is retained so a later save can retry.
+- **Recording sample-rate changes:** an audio-device restart at a different sample rate stops the active recording rather than continuing to write into a WAV with the wrong rate. Elapsed duration remains based on the recording's original sample rate.
+- **Recording dropouts:** failed writer-buffer submissions are counted and excluded from the accepted-frame duration. The audio thread rechecks recording state after writer-lock contention so normal shutdown is not reported as a dropout. Regression tests force a constrained writer queue and verify the dropout accounting.
 
-These are **current `main`-branch improvements, not contents of the previously published v0.1.0 ZIP**. The v0.1.0 release remains unchanged.
+These are **`main`-branch improvements, not contents of the published v0.1.0 ZIP**. No version bump or new release was made for this work; v0.1.0 remains unchanged.
 
 ## Features
 
