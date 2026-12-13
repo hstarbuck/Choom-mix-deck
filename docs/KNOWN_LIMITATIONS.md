@@ -1,29 +1,42 @@
-# Known limitations and unverified items
+# Known limitations and verification status
 
-Read this before trusting the project.
+This file is the canonical record of what has and has not been verified. The root-level `CHOOM_KNOWN_LIMITATIONS.md` points here; do not maintain a second, conflicting status table.
 
-## Not verified (could not be done in the build environment)
+## Verified
+
+| Area | Evidence and boundary |
+|---|---|
+| **Current Windows application** | Built by Windows CI using Visual Studio 2022/MSVC and JUCE 8.0.9. CI runs the application self-test, a real-window UI smoke test, staged-package launch checks and relocation checks. The maintainer has also launched and manually exercised this current Windows build on Windows 11, including loading both original long-form MP3 test tracks, playing one through to the end, scratching, effects, brake/release behaviour and WAV recording. This does not certify every Windows configuration or audio device. |
+| **MP3 compatibility** | Windows CI runs generated-MP3 fixture tests and verifies the bundled genuine FFmpeg executable, its runtime dependencies and relocated fallback decode. The maintainer manually confirmed that the two original problem MP3s load in the current app and that one plays through to the end. These tests do not guarantee recovery of every damaged or unusual MP3. |
+| **Linux** | CI runs standalone decoder/policy tests in plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer configurations, plus generated-MP3 fixture tests. **CI does not build or launch the JUCE desktop application on Linux.** No Linux GUI, audio-device or desktop playback claim is made. |
+| **Application self-test** | Runs without an audio device. The Windows CI job requires a zero exit code and a report without `[FAIL]` entries. |
+
+## Not yet verified / limited hardware coverage
+
 | Item | Status |
 |---|---|
-| **Windows executable** | **Built, never executed.** `CHOOM MIX DECK.exe` (PE32+ x64, ~15 MB, only system DLL imports) was cross-compiled on Linux with mingw-w64 against **JUCE 7.0.12** (JUCE 8 refuses MinGW). I attempted to run it under Wine to run `--selftest`, but Wine would not even start a trivial MinGW "hello world" in the build sandbox, so the exe has **not** been run on any Windows or Wine system. The 89 + 21 verification checks were run on **Linux with JUCE 8.0.9**; the Windows build is the same source with a small JUCE-7 compatibility shim (`choom::mkFont`), so JUCE-7-specific behaviour (fonts, GDI rendering, WASAPI) is unverified. First thing to do on Windows: run `"CHOOM MIX DECK.exe" --selftest` (writes `choom_selftest_report.txt` to the temp folder, or the path in env `CHOOM_SELFTEST_REPORT`; a GUI-subsystem exe has no console) and check it reports 0 failed. An MSVC/JUCE 8 build is also supported by the CMake project and the CI workflow. |
-| **Real audio hardware** | No sound card was present. Audio is verified offline (engine rendered to buffers and analysed) and through the full UI on a silent clock. WASAPI/DirectSound device I/O, real callback timing, actual latency, and dropout behaviour are **untested**. |
-| **ASIO** | Not built, not tested. `-DCHOOM_ENABLE_ASIO=ON` is wired up but needs the Steinberg ASIO SDK (not bundled/redistributable) and a driver. Do not assume ASIO works. |
-| **MIDI hardware** | No controller was available. Mapping logic (note/CC/relative jog/learn/profile save-load) is tested with synthetic MIDI messages; behaviour with a specific controller's encoding is untested. |
-| **Keyboard on a real desktop** | Shortcut dispatch is unit-tested; Xvfb without a window manager gave the window no key focus, so physical key events were not exercised end-to-end. |
-| **Installer** | The Inno Setup script and CI packaging are written but unbuilt. |
+| **Real audio hardware** | Windows CI performs UI and packaged-app smoke tests, not physical audio playback. Device-specific WASAPI/DirectSound behaviour, real callback timing, latency and dropout performance need broader testing. |
+| **ASIO** | Not built or tested. `-DCHOOM_ENABLE_ASIO=ON` requires the separate Steinberg ASIO SDK and a compatible driver. Do not assume ASIO works. |
+| **MIDI hardware** | Mapping logic (note/CC/relative jog/learn/profile save-load) is tested with synthetic MIDI messages; individual controller encodings and device behaviour need testing. |
+| **Physical keyboard interaction** | Shortcut dispatch is unit-tested. Linux Xvfb testing did not exercise physical key events end-to-end. |
+| **Installer** | The Inno Setup script exists, but a signed or verified installer has not been published. The current CI distribution is a ZIP package. |
 
 ## Not implemented
-- **Key-lock / master tempo.** Tempo and pitch are coupled (like a turntable). No time-stretching.
-- **Streaming playback.** Tracks are decoded fully into RAM as 32-bit float stereo; tracks over ~1 GB decoded (~45 min at 44.1 kHz) are refused with an error.
-- **Continuous phase-lock sync.** SYNC = tempo match + one-shot beat alignment.
-- Slip mode, sampler, stems, video, streaming services, cloud sync, track-gain auto-normalisation.
-- Quantise affects cue/loop *placement* (and auto-loop snapping); it does not delay hot-cue *triggering* to the next beat.
-- Artwork is read from MP3 ID3v2 only (FLAC/OGG artwork not parsed). MP3 tags other than ID3v2.3/2.4 are not read.
+- **Key-lock / master tempo:** tempo and pitch are coupled; there is no time-stretching.
+- **Streaming playback:** tracks are decoded fully into RAM as 32-bit float stereo; very large decoded tracks can be refused by the memory limit.
+- **Continuous phase-lock sync:** SYNC performs tempo matching and one-shot beat alignment.
+- Slip mode, sampler, stems, video, streaming services, cloud sync and track-gain auto-normalisation.
+- Quantise affects cue/loop placement (and auto-loop snapping); it does not delay hot-cue triggering to the next beat.
+- Artwork is read from MP3 ID3v2 only (FLAC/OGG artwork is not parsed). MP3 tags other than ID3v2.3/2.4 are not read.
 
 ## Partial / heuristic
-- **BPM / beat grid / downbeat / key analysis** is an original algorithm validated **only on synthetic signals** (8 tempos incl. fractional, offsets recovered to ~2 ms; two synthetic chord progressions for key). Real music has swing, tempo drift, sparse kicks, etc.: expect misses, especially half/double-time ambiguity (results are folded into 75-175 BPM), tracks without a kick, live-played material and variable tempo. Always check the grid; use GRID/nudge/x2 / 2 / TAP tools.
-- **Scratch quality** at extreme speeds: playback uses 4-point cubic interpolation without an anti-alias filter, so very fast scratches (>~3x) alias. Click-free jumps use a short cross-fade.
-- The limiter adds ~1.5 ms of latency to the master output (recording included).
-- Library has no folder watching; imports are explicit (+FILES / +FOLDER / drag-drop).
-- Separate cue/master buses need a >=4-output device; otherwise use "split" headphone mode (L = cue, R = master).
-- Settings changes made while the settings window is open are applied immediately; there is no "cancel".
+- **BPM / beat-grid / downbeat / key analysis** has been validated on synthetic signals, not a representative corpus of real music. Expect misses with swing, tempo drift, sparse kicks, live-played material and variable tempo; half/double-time ambiguity remains. Always check the grid.
+- **Scratch quality at extreme speeds:** playback uses 4-point cubic interpolation without a dedicated anti-alias filter, so very fast scratches can alias. Click-free jumps use a short cross-fade.
+- The limiter adds approximately 1.5 ms of latency to the master output (recording included).
+- The library has no folder watching; imports are explicit.
+- Separate cue/master buses need a device with at least four outputs; otherwise use split headphone mode (left = cue, right = master).
+- Settings changes made while the settings window is open are applied immediately; there is no cancel operation.
+
+## Historical note
+
+A previous executable was cross-compiled on Linux with MinGW against JUCE 7.0.12 and was not run in its original build environment. That binary is obsolete and is not the current application. Do not use its old verification status to describe the current MSVC/JUCE 8 Windows build.
