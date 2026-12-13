@@ -1,47 +1,129 @@
 # CHOOM MIX DECK
 
-A native dual-deck DJ application in C++17 / JUCE 8 / CMake: real platter scratching, three-band isolator EQ, DJ filter, ten effects,
-beat-grid analysis, cues and loops, library, recording and MIDI mapping. Not a web app, no Electron, no browser.
+A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. CHOOM MIX DECK is a real desktop application—not a browser mock-up or Electron wrapper—with a native audio engine, hands-on platter control, mixer, effects, track library, recording and MIDI mapping.
 
-> **Status in one paragraph.** Everything below was verified on **Linux** (GCC 13 + JUCE 8; headless engine tests + the real application driven by real mouse input under a virtual display).
-> A Windows x64 `CHOOM MIX DECK.exe` was cross-compiled (mingw-w64 + JUCE 7.0.12) but **has never been executed** - Wine would not run in the build sandbox - and no real audio device or MIDI controller was available.
-> Run `"CHOOM MIX DECK.exe" --selftest` on Windows first (it writes `choom_selftest_report.txt` to the temp folder). See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+<image alt="CHOOM MIX DECK application screenshot" />
 
-## What is implemented and how it was verified
-| Area | Implemented | Verification |
-|---|---|---|
-| Platter / jog | Touch-to-stop, position-following scratch (hold = silence, drag = audio at hand speed, backwards = reverse), outer-ring pitch bend, wheel nudge, adjustable sensitivity / response curve / inertia / spin-up / vinyl-brake time, brake & release acceleration | Engine tests (exact position, speed, reverse, brake time); **real mouse drag on the on-screen platter moves audio exactly 1.800 s per turn** |
-| Decks | 2 independent decks, play/pause, CUE (set/return/preview), pitch +-6/10/16/50 %, bend, reverse (hold), 8 hot cues (label, colour, delete, persisted), memory cues, loops (1/2-16 beats, manual in/out, halve/double, reloop, quantised) | Engine + end-to-end UI tests |
-| Mixer | Trim, 3-band EQ with kill, bipolar DJ filter, channel fader, meters, PFL cue, crossfader (smooth / linear / cut, width, reverse, A/Thru/B assign), master + look-ahead limiter, headphone level & cue/master blend | Level-accuracy tests (flat EQ 0.0 dB, kill >30 dB, crossfader levels, -3 dB centre, limiter ceiling) |
-| Effects | HPF, LPF, Echo, Delay, Reverb, Flanger, Phaser, Chorus, Beat repeat, Noise; wet/dry, 2 params, beat-synced timing, 2 units, per-deck / master routing | Every effect changes the signal and stays finite; echo spacing = 0.250 s at 120 BPM 1/2 beat; beat-repeat periodicity |
-| Analysis | BPM, beat grid, downbeat, key (Camelot) | Synthetic signals only (8 tempos, grid within ~2 ms). Heuristic on real music - see limitations |
-| Waveform | Scrolling frequency-coloured waveform, overview, beat/bar grid, cues, loops, drag-to-scratch, zoom | Visual (screenshots) |
-| Library | Import files/folders, search, sort, crates/playlists, recent, artwork (MP3 ID3), drag to deck, analysis cache, cues saved per track | Round-trip test |
-| Audio | Device selection, sample rate, buffer, latency readout, master/headphone routing (separate pair or split) | **UI renders; no device I/O tested** |
-| Recording | 24-bit WAV, non-blocking writer thread | Output matches recording exactly |
-| MIDI | Device list, learn, buttons/knobs/relative jog, profiles | Synthetic MIDI messages only |
-| Keyboard | Default shortcuts, rebind UI, in-app list (KEYS button) | Logic tested; physical keys not |
-| Formats | WAV, AIFF, FLAC, OGG, MP3 (built-in decoder) | Encode/decode round-trip tests for all five |
-| Real-time safety | No allocation / locks / file I/O in the audio callback | `operator new` hook: 0 allocations over 400 blocks of heavy activity |
+## Current status
 
-## Build
-See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md). Short version (Visual Studio 2022):
-```bat
+<badge>Windows and Linux CI passing</badge>
+
+The current `main` branch has been built and tested by GitHub Actions on both Windows and Linux. The latest run completed successfully:
+
+- **Windows x64:** MSVC / Visual Studio 2022 build, application self-test, real-window UI smoke test, MP3 compatibility tests, packaged-app launch, dependency checks and relocation test.
+- **Linux:** native build and test suites, including AddressSanitizer/UndefinedBehaviorSanitizer and ThreadSanitizer coverage.
+- **Package:** the Windows job produces a ZIP containing the application and its runtime files, including the FFmpeg executable used for MP3 compatibility fallback. It is a CI test package, not a signed installer or formal GitHub release.
+
+[View the latest successful CI run](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49062827136) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
+
+### Hands-on testing
+
+The current Windows build has also been run manually by the project maintainer. Testing has included loading both original long-form MP3 files that exposed the compatibility problem, playing one through to the end, and exercising playback, scratching, effects, brake/release behaviour and WAV recording.
+
+That is meaningful end-to-end evidence, but it is not a claim that every audio interface, MIDI controller, Windows configuration or track in every format has been tested.
+
+## Features
+
+| Area | Capabilities |
+|---|---|
+| Decks | Two independent decks; play/pause, cue set/return/preview, pitch control, pitch bend, reverse, brake, hot cues and memory cues |
+| Platter | Touch-to-stop, position-following scratch, reverse movement, pitch bend, fine nudge and adjustable response/inertia |
+| Loops | Beat-based and manual loops, halve/double, reloop and quantised placement |
+| Mixer | Trim, three-band isolator EQ with kill, bipolar DJ filter, channel faders, crossfader modes/routing, PFL cue and master limiter |
+| Effects | HPF, LPF, echo, delay, reverb, flanger, phaser, chorus, beat repeat and noise; two effect units with routing and beat-synced timing |
+| Analysis | BPM, beat grid, downbeat and musical-key estimates |
+| Waveforms | Scrolling multicolour waveform, overview, beat/bar grid, cue/loop markers, zoom and drag-to-scratch |
+| Library | File/folder import, search, sorting, crates/playlists, recent tracks, artwork, analysis cache and per-track cue persistence |
+| Recording | 24-bit WAV recording using a non-blocking writer |
+| MIDI | Device discovery, learn mode, button/knob/relative-jog mappings and profiles |
+| Keyboard | Shortcuts, shortcut rebinding and an in-app shortcut reference |
+
+## Audio formats and MP3 compatibility
+
+The application uses JUCE's audio readers for supported formats, including **WAV, AIFF, FLAC, OGG and MP3**. MP3 loading has an additional compatibility path:
+
+1. The application first attempts its normal JUCE decode path.
+2. If that path cannot decode the MP3 successfully, it can invoke **FFmpeg as a separate process** to decode the source to a temporary WAV.
+3. The temporary file is passed back through the normal track-loading path and cleaned up afterwards.
+
+The Windows CI package places a genuine `ffmpeg.exe` beside the application so the fallback is available without relying on a system-wide FFmpeg installation. If you are running a self-built copy and need the fallback, install FFmpeg or place a compatible FFmpeg executable beside CHOOM MIX DECK.
+
+A deck marked `[FFMPEG]` used the compatibility fallback. Check the reported duration and listen through the track when validating a recovered file: successful fallback playback is not proof that every frame in the original source was intact. If fallback decoding fails, the application writes diagnostic information under the user's application-data directory in `CHOOM MIX DECK/Logs`.
+
+## Getting the Windows build
+
+1. Open the [latest successful Actions run](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49062827136).
+2. Scroll to **Artifacts**.
+3. Download the Windows x64 ZIP and extract the complete folder.
+4. Run `CHOOM MIX DECK.exe`.
+
+Keep the executable and its accompanying files together—particularly `ffmpeg.exe` and the bundled third-party notices. The package is currently distributed as a CI artifact; no signed installer or formal release is published yet.
+
+## Build from source
+
+### Requirements
+
+- Windows 10/11 x64
+- Visual Studio 2022 with **Desktop development with C++** (MSVC v143)
+- CMake 3.22 or later
+- Git
+- JUCE 8.0.9 (fetched automatically by CMake, or supplied locally)
+
+### Windows build
+
+From a Visual Studio Developer PowerShell or a terminal with the MSVC toolchain available:
+
+```powershell
+git clone https://github.com/hstarbuck/Choom-mix-deck.git
+cd Choom-mix-deck
+
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-build\ChoomMixDeck_artefacts\Release\"CHOOM MIX DECK.exe" --selftest
+cmake --build build --config Release --parallel
+
+& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe"
 ```
 
-## Using it
-- Drag a track from the library (or LOAD A/B, double-click, or drop a file) onto a deck.
-- **Platter:** press inside = touch (stops audio), drag in circles = scratch, outer chrome ring = pitch bend, mouse wheel = fine nudge. Drag the waveform to scratch too.
-- **CUE** (hold to preview), **PLAY**, **SYNC** (tempo match + beat align), **QUANT** (snap cues/loops to grid), **REV**/**BRAKE** (hold), pitch fader + range button.
-- Hot-cue pads: click to set/trigger, shift- or right-click clears, double-click renames, ctrl-click cycles colour.
-- Click the big BPM readout to tap tempo; GRID sets beat 1 here, `<` `>` nudge the grid 5 ms, `/2` `x2` fix octave errors.
-- KEYS button lists all shortcuts; Settings has audio, jog feel, mixer, MIDI learn, shortcut rebinding.
+Run the application self-test with:
 
-## Layout of this repo
-`src/` source - `tests/` self-test + UI test - `docs/` architecture, build, limitations, checklist, **verification evidence** - `packaging/` installer - `.github/workflows/windows.yml` CI.
+```powershell
+& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --selftest
+```
 
-## Dependencies
-JUCE 8.0.9 (GPLv3 / commercial licence - check JUCE's licence terms before distributing a closed-source build). No other third-party code.
+The self-test does not require an audio device. See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for additional build options and platform notes.
+
+### Linux
+
+The project also builds and runs its Linux test suite in CI. Linux dependencies and the test command are documented in [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md).
+
+## First steps in the app
+
+- Load a track by dragging it from the library to a deck, using LOAD A/B, or dropping a file onto a deck.
+- Press **PLAY** to start playback. Press and hold **CUE** to preview from the cue point.
+- Touch the platter to stop the audio at the contact point; drag around it to scratch. The outer ring controls pitch bend.
+- Use the hot-cue pads to set and trigger cue points. Shift/right-click clears a pad; double-click renames it.
+- Use the BPM readout to tap tempo. GRID sets the beat-one position; the nudge controls adjust the beat grid.
+- Open **KEYS** for the shortcut list. Settings contains audio, jog, mixer, MIDI and shortcut configuration.
+
+## Important limitations
+
+- **No key-lock/time-stretching:** pitch and tempo are coupled, as on a traditional turntable.
+- **Tracks are decoded into memory:** this is not streaming playback; very large decoded tracks can be refused by the memory limit.
+- **SYNC is one-shot:** it matches tempo and aligns the beat position; it is not continuous phase locking.
+- **Analysis is heuristic:** BPM, beat-grid, downbeat and key estimates have been validated on synthetic material. Always check analysis against the actual track, especially for live, variable-tempo or rhythmically unusual music.
+- **Extreme scratch speeds can alias:** the current interpolation does not include a dedicated anti-alias filter.
+- **Hardware coverage is not exhaustive:** audio-device behaviour, latency/dropouts and individual MIDI controller mappings still need broader testing. ASIO requires the separate Steinberg SDK and is not enabled by default.
+- Slip mode, sampler, stems, streaming services and cloud sync are not implemented.
+
+## Repository map
+
+- `src/` — application and audio-engine source
+- `tests/` — application self-tests and UI tests
+- `tools/` — build and test support
+- `docs/` — architecture, build notes, test checklist and MP3 investigation
+- `.github/workflows/` — automated Windows and Linux verification
+
+## Dependencies and licensing
+
+The application uses **JUCE 8.0.9**. Review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistributing builds, particularly for closed-source distribution.
+
+The Windows CI package also includes FFmpeg as a separate executable, together with its third-party licence and notice files. Review those notices and the applicable FFmpeg licence terms before redistributing that package.
