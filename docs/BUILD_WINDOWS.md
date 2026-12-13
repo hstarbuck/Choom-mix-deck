@@ -19,6 +19,12 @@ cmake --build build --config Release --parallel
 & ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe"
 ```
 
+Check the version embedded in the executable:
+
+```powershell
+& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe" --version
+```
+
 Run the application self-test (no audio device required):
 
 ```powershell
