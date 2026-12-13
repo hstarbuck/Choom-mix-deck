@@ -2,19 +2,23 @@
 
 A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. CHOOM MIX DECK is a real desktop application—not a browser mock-up or Electron wrapper—with a native audio engine, hands-on platter control, mixer, effects, track library, recording and MIDI mapping.
 
+![CHOOM MIX DECK application screenshot showing the dual-deck interface](screenshot.gif)
+
 ## Versioning
 
-The canonical project version is stored in [`VERSION`](VERSION) and currently reads `0.1.0`. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a `v*` release tag that does not exactly match it. The project is in the `0.y.z` development phase; `1.0.0` will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release asset.
+The canonical project version is stored in [`VERSION`](VERSION) and currently reads `0.1.0`. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a `v*` release tag that does not exactly match it. The project is in the `0.y.z` development phase; `1.0.0` will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
 
 ## Current status
 
-**Status: Windows application CI passing; Linux standalone test suite passing.**
+**Status: v0.1.0 published; Windows application CI passing; Linux standalone test suite passing.**
 
-The current `main` branch has a successful Windows application build/test/package run and a separate successful Linux standalone test run. The Linux job does **not** build or launch the JUCE desktop application. The latest run completed successfully:
+The first packaged Windows preview, **[CHOOM MIX DECK v0.1.0](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.0)**, is published on GitHub Releases.
+
+The current `main` branch has a successful Windows application build/test/package run and a separate successful Linux standalone test run. The Linux job does **not** build or launch the JUCE desktop application. The Windows CI pipeline includes:
 
 - **Windows x64:** MSVC / Visual Studio 2022 build, application self-test, real-window UI smoke test, MP3 compatibility tests, packaged-app launch, dependency checks and relocation test.
 - **Linux:** standalone decoder/policy tests and generated-MP3 fixture tests, including AddressSanitizer/UndefinedBehaviorSanitizer and ThreadSanitizer coverage. This is not a Linux application build or GUI/audio-device test.
-- **Package:** the Windows job produces a ZIP containing the application and its runtime files, including the FFmpeg executable used for MP3 compatibility fallback. It is a CI test package, not a signed installer or formal GitHub release.
+- **Package:** a Windows ZIP containing the application and its runtime files, including the FFmpeg executable used for MP3 compatibility fallback. It is not a signed installer.
 
 [View the latest successful CI run](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49062827136) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
 
@@ -48,18 +52,18 @@ The application uses JUCE's audio readers for supported formats, including **WAV
 2. If that path cannot decode the MP3 successfully, it can invoke **FFmpeg as a separate process** to decode the source to a temporary WAV.
 3. The temporary file is passed back through the normal track-loading path and cleaned up afterwards.
 
-The Windows CI package places a genuine `ffmpeg.exe` beside the application so the fallback is available without relying on a system-wide FFmpeg installation. If you are running a self-built copy and need the fallback, install FFmpeg or place a compatible FFmpeg executable beside CHOOM MIX DECK.
+The Windows release package places a genuine `ffmpeg.exe` beside the application so the fallback is available without relying on a system-wide FFmpeg installation. If you are running a self-built copy and need the fallback, install FFmpeg or place a compatible FFmpeg executable beside CHOOM MIX DECK.
 
 A deck marked `[FFMPEG]` used the compatibility fallback. Check the reported duration and listen through the track when validating a recovered file: successful fallback playback is not proof that every frame in the original source was intact. If fallback decoding fails, the application writes diagnostic information under the user's application-data directory in `CHOOM MIX DECK/Logs`.
 
-## Getting the Windows build
+## Download the Windows build
 
-1. Open the [latest successful Actions run](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49062827136).
-2. Scroll to **Artifacts**.
-3. Download the Windows x64 ZIP and extract the complete folder.
+1. Open the **[CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases)**.
+2. Select the latest release and download its **Windows x64 ZIP** asset.
+3. Extract the complete folder.
 4. Run `CHOOM MIX DECK.exe`.
 
-Keep the executable and its accompanying files together—particularly `ffmpeg.exe` and the bundled third-party notices. The package is currently distributed as a CI artifact; no signed installer or formal release is published yet.
+Keep the executable and its accompanying files together—particularly `ffmpeg.exe` and the bundled third-party notices. The current distribution is a ZIP package, not a signed installer.
 
 ## Build from source
 
@@ -82,19 +86,19 @@ cd Choom-mix-deck
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel
 
-& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe"
+& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe"
 ```
 
 Check the version embedded in the executable:
 
 ```powershell
-& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --version
+& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe" --version
 ```
 
 Run the application self-test with:
 
 ```powershell
-& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --selftest
+& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe" --selftest
 ```
 
 The self-test does not require an audio device. See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for additional build options and platform notes.
@@ -112,6 +116,10 @@ Linux CI currently compiles and runs the standalone decoder/policy and MP3 fixtu
 - Use the BPM readout to tap tempo. GRID sets the beat-one position; the nudge controls adjust the beat grid.
 - Open **KEYS** for the shortcut list. Settings contains audio, jog, mixer, MIDI and shortcut configuration.
 
+## Accessibility
+
+The application includes configurable keyboard shortcuts and an in-app shortcut reference. Comprehensive accessibility support has **not yet been formally assessed**. Screen-reader compatibility, high-contrast presentation, UI scaling and complete keyboard-only operation have not been verified; please do not assume these are supported.
+
 ## Important limitations
 
 - **No key-lock/time-stretching:** pitch and tempo are coupled, as on a traditional turntable.
@@ -127,11 +135,19 @@ Linux CI currently compiles and runs the standalone decoder/policy and MP3 fixtu
 - `src/` — application and audio-engine source
 - `tests/` — application self-tests and UI tests
 - `tools/` — build and test support
-- `docs/` — architecture, build notes, test checklist and MP3 investigation
+- `docs/ARCHITECTURE.md` — application architecture
+- `docs/BUILD_WINDOWS.md` — Windows build instructions and CI platform scope
+- `docs/KNOWN_LIMITATIONS.md` — canonical verification status and known limitations
+- `docs/TEST_CHECKLIST.md` — manual test checklist
+- `docs/MP3_COMPATIBILITY_REMEDIATION.md` — MP3 recovery policy, decode-memory work and test status
+- `docs/MP3_INTEGRATION_RISK_REVIEW.md` — integration risks and remaining verification boundaries
+- `docs/MP3_SOURCE_AUDIT.md` — source audit of the experimental fallback prototype; historical findings, not a description of the current release implementation
 - `.github/workflows/` — automated Windows and Linux verification
 
 ## Dependencies and licensing
 
+**CHOOM MIX DECK project code is licensed under the [MIT License](LICENSE).** This project licence applies to the project's own code; third-party components retain their separate licences and notices.
+
 The application uses **JUCE 8.0.9**. Review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistributing builds, particularly for closed-source distribution.
 
-The Windows CI package also includes FFmpeg as a separate executable, together with its third-party licence and notice files. Review those notices and the applicable FFmpeg licence terms before redistributing that package.
+The Windows release package also includes FFmpeg as a separate executable, together with its third-party licence and notice files. Review those notices and the applicable FFmpeg licence terms before redistributing that package.
