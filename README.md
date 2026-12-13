@@ -20,7 +20,7 @@ The current `main` branch has a successful Windows application build/test/packag
 - **Linux:** standalone decoder/policy tests and generated-MP3 fixture tests, including AddressSanitizer/UndefinedBehaviorSanitizer and ThreadSanitizer coverage. This is not a Linux application build or GUI/audio-device test.
 - **Package:** a Windows ZIP containing the application and its runtime files, including the FFmpeg executable used for MP3 compatibility fallback. It is not a signed installer.
 
-[View the latest successful CI run](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49062827136) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
+[View the CI workflow and its latest runs](https://github.com/hstarbuck/Choom-mix-deck/actions/workflows/mp3-compat-ci.yml) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
 
 ### Hands-on testing
 
@@ -59,9 +59,15 @@ A deck marked `[FFMPEG]` used the compatibility fallback. Check the reported dur
 ## Download the Windows build
 
 1. Open the **[CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases)**.
-2. Select the latest release and download its **Windows x64 ZIP** asset.
-3. Extract the complete folder.
-4. Run `CHOOM MIX DECK.exe`.
+2. Select the release and download its **Windows x64 ZIP** asset.
+3. (Recommended) Verify the download's SHA-256 digest against the digest shown for that exact asset on the GitHub release page. In PowerShell, run:
+
+   ```powershell
+   Get-FileHash .\CHOOM-MIX-DECK-Windows-x64-v0.1.0.zip -Algorithm SHA256
+   ```
+
+4. Extract the complete folder.
+5. Run `CHOOM MIX DECK.exe`.
 
 Keep the executable and its accompanying files together—particularly `ffmpeg.exe` and the bundled third-party notices. The current distribution is a ZIP package, not a signed installer.
 
@@ -86,19 +92,19 @@ cd Choom-mix-deck
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel
 
-& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe"
+& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe"
 ```
 
 Check the version embedded in the executable:
 
 ```powershell
-& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe" --version
+& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --version
 ```
 
 Run the application self-test with:
 
 ```powershell
-& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe" --selftest
+& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --selftest
 ```
 
 The self-test does not require an audio device. See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for additional build options and platform notes.
@@ -150,4 +156,4 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 
 The application uses **JUCE 8.0.9**. Review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistributing builds, particularly for closed-source distribution.
 
-The Windows release package also includes FFmpeg as a separate executable, together with its third-party licence and notice files. Review those notices and the applicable FFmpeg licence terms before redistributing that package.
+The Windows v0.1.0 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes `--enable-gpl` and `--enable-version3`, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under `licenses/ffmpeg/` and summarised in `THIRD_PARTY_NOTICES.txt` inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.
