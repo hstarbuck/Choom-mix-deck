@@ -30,7 +30,7 @@ That is meaningful end-to-end evidence, but it is not a claim that every audio i
 
 ## Post-v0.1.0 main-branch fixes
 
-The current `main` branch includes additional library and recording safeguards that were merged **after** the published v0.1.0 Windows package was built. They are covered by the successful CI run on commit [`5d71099`](https://github.com/hstarbuck/Choom-mix-deck/commit/5d71099725154d2e92e51829f0c95d7d25d1d7f4) ([run #35](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49087954129)):
+The current `main` branch includes additional library and recording safeguards that were merged **after** the published v0.1.0 Windows package was built. The implementation was validated on commit [`5d71099`](https://github.com/hstarbuck/Choom-mix-deck/commit/5d71099725154d2e92e51829f0c95d7d25d1d7f4) ([run #35](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49087954129)). The latest `main` commit, including these documentation updates, was then re-tested in [run #37](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49103720930), with both Windows and Linux jobs passing:
 
 - **Library recovery:** malformed library XML is preserved in a timestamped backup and the user is warned; if recovery cannot preserve the damaged file, saving is blocked rather than overwriting it.
 - **Safer library saves:** XML is written to a temporary sibling file and replaces the existing library only after the write succeeds. Failed saves leave the library dirty so a later save can retry.
