@@ -409,7 +409,7 @@ void testLibrarySaveIntegrity()
         const bool recoveredSave = lib.saveIfDirty() && juce::XmlDocument::parse (damaged) != nullptr;
         check (backupPreserved && recoveredSave,
                "Library recovery: malformed XML is preserved before a valid replacement is saved",
-               "backups=" + juce::String (backups.size()) + " recovered=" + juce::String (recoveredSave));
+               "backups=" + juce::String (backups.size()) + " recovered=" + juce::String (recoveredSave ? "true" : "false"));
     }
     dir.deleteRecursively();
 }
