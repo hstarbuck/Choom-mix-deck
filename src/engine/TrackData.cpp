@@ -294,7 +294,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
                 log.writeText (report, false, false, "\n");
                 log.flush();
             }
-            else logFile = {};
+            else logFile = juce::File();
         }
 
         // exit code 0 with no usable output is a different failure from FFmpeg reporting a decode error
