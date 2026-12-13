@@ -112,7 +112,8 @@ bool Library::save()
     if (stream == nullptr) return false;
 
     const bool wrote = root.writeTo (*stream);
-    const bool flushed = stream->flush();
+    stream->flush();
+    const bool flushed = stream->getStatus().wasOk();
     stream.reset();
 
     if (! wrote || ! flushed || ! temp.replaceFileIn (file))
