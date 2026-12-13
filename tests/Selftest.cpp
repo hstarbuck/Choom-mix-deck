@@ -14,16 +14,19 @@
 #include <cstdlib>
 #include <cstdarg>
 #include <new>
+#include <thread>
+#include <functional>
 
 // ---- optional allocation tracker: proves the audio path performs no heap allocation
 static thread_local bool g_trackAllocs = false;
 static std::atomic<long> g_allocCount { 0 };
+static std::atomic<long> g_freeCount { 0 };
 void* operator new (std::size_t n)  { if (g_trackAllocs) ++g_allocCount; if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
 void* operator new[] (std::size_t n){ if (g_trackAllocs) ++g_allocCount; if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
-void operator delete (void* p) noexcept { std::free (p); }
-void operator delete[] (void* p) noexcept { std::free (p); }
-void operator delete (void* p, std::size_t) noexcept { std::free (p); }
-void operator delete[] (void* p, std::size_t) noexcept { std::free (p); }
+void operator delete (void* p) noexcept { if (g_trackAllocs && p) ++g_freeCount; std::free (p); }
+void operator delete[] (void* p) noexcept { if (g_trackAllocs && p) ++g_freeCount; std::free (p); }
+void operator delete (void* p, std::size_t) noexcept { if (g_trackAllocs && p) ++g_freeCount; std::free (p); }
+void operator delete[] (void* p, std::size_t) noexcept { if (g_trackAllocs && p) ++g_freeCount; std::free (p); }
 
 namespace choom
 {
@@ -217,6 +220,153 @@ void testCues()
     check (std::abs (r.d.status.pos.load() - h) < 400, "Hot cue: trigger jumps to the stored position while playing");
     r.d.post (Cmd::HotCueUp, 2); r.d.post (Cmd::HotCueClear, 2); r.run (0.01);
     check (r.d.status.hot[2].load() < 0, "Hot cue: can be removed");
+}
+
+void testCueQuantised()
+{
+    Rig r (rampTrack());
+    r.d.settings.inertia = 0.0f; r.d.setGrid (120.0, 0.0); r.d.settings.quantize = true;
+    r.d.post (Cmd::Seek, 0, 5.2 * 44100.0); r.run (0.02);
+    r.d.post (Cmd::CueDown); r.d.post (Cmd::CueUp); r.run (0.02);
+    check (std::abs (r.d.status.cue.load() - 5.0 * 44100.0) < 1.0 && std::abs (r.d.status.pos.load() - r.d.status.cue.load()) < 1.0,
+           "Cue + quantise: playhead lands on the snapped cue point");
+    r.d.post (Cmd::CueDown); r.run (0.3);
+    const bool previewing = r.d.status.playing.load();
+    r.d.post (Cmd::CueUp); r.run (0.02);
+    check (previewing && ! r.d.status.playing.load(), "Cue + quantise: second press previews");
+}
+
+// ============================================================================================ TRACK HANDOFF
+// The load hook runs inside drainCommands(), so "a new request arrives mid-activation" is forced, not hoped for.
+struct Interleave
+{
+    DeckEngine* d = nullptr; int stage = -1; std::function<void()> act;
+    static void hook (void* c, int st)
+    {
+        auto* self = static_cast<Interleave*> (c);
+        if (st == self->stage && self->act) { auto f = std::move (self->act); self->act = nullptr; f(); }
+    }
+    void arm (int st, std::function<void()> f) { stage = st; act = std::move (f); d->loadHook = hook; d->loadHookContext = this; }
+};
+
+bool activeIs (DeckEngine& d, double frames, double start, double cue)
+{
+    float L[64], R[64]; d.render (L, R, 64);
+    return d.status.trackFrames.load() == frames && d.status.pos.load() == start && d.status.cue.load() == cue;
+}
+
+void testHandoffDeterministic()
+{
+    for (int stage = 0; stage < 2; ++stage)
+    {
+        DeckEngine d (0); d.prepare (SR); Interleave il; il.d = &d;
+        auto a = rampTrack (1.0), b = rampTrack (2.0);
+        const double fa = (double) a->numFrames, fb = (double) b->numFrames;
+        std::weak_ptr<TrackData> wa = a;
+        d.loadTrack (a, 100, 200); a.reset();
+        il.arm (stage, [&] { d.loadTrack (b, 300, 400); d.collectGarbage(); });
+        d.drainCommands();
+        const auto where = juce::String (stage == 0 ? " (before parameters are read)" : " (after activation is published)");
+        const bool isA = activeIs (d, fa, 100, 200);
+        check (isA, "Handoff: A keeps A's start/cue when B arrives mid-activation" + where,
+               "pos=" + juce::String (d.status.pos.load()) + " cue=" + juce::String (d.status.cue.load()));
+        d.collectGarbage();
+        check (! wa.expired(), "Handoff: the playing track survives collection while another is pending" + where);
+        d.drainCommands();
+        check (activeIs (d, fb, 300, 400), "Handoff: B then activates with B's start/cue" + where);
+        d.collectGarbage();
+        check (wa.expired() && d.getTrack() == b, "Handoff: A is reclaimed once B is acknowledged" + where);
+    }
+    {   // a request the audio thread never saw is released immediately (bounded memory with no audio device)
+        DeckEngine d (0); d.prepare (SR);
+        auto a = rampTrack (0.1); std::weak_ptr<TrackData> wa = a;
+        d.loadTrack (a); a.reset(); d.loadTrack (rampTrack (0.2));
+        check (wa.expired(), "Handoff: a superseded, never-activated load is released");
+    }
+    {   // unload / load / unload: only the newest request may win
+        DeckEngine d (0); d.prepare (SR); Interleave il; il.d = &d;
+        auto a = rampTrack (1.0), b = rampTrack (2.0);
+        d.loadTrack (a, 1, 2); d.drainCommands(); d.collectGarbage();
+        d.unloadTrack(); d.loadTrack (b, 3, 4); d.unloadTrack(); d.drainCommands(); d.collectGarbage();
+        check (! d.status.loaded.load() && d.getTrack() == nullptr, "Handoff: unload-load-unload ends unloaded");
+        d.drainCommands();
+        check (! d.status.loaded.load(), "Handoff: nothing stale reappears on a later block");
+        d.loadTrack (a, 1, 2);
+        il.arm (0, [&] { d.unloadTrack(); d.loadTrack (b, 3, 4); d.unloadTrack(); d.collectGarbage(); });
+        d.drainCommands(); d.drainCommands(); d.collectGarbage(); d.drainCommands();
+        check (! d.status.loaded.load() && d.getTrack() == nullptr, "Handoff: unload-load-unload during an activation ends unloaded");
+    }
+    {   // consuming a load on the audio thread neither allocates nor frees
+        DeckEngine d (0); d.prepare (SR);
+        d.loadTrack (rampTrack (0.1)); d.drainCommands(); d.loadTrack (rampTrack (0.2));
+        g_allocCount = 0; g_freeCount = 0; g_trackAllocs = true; d.drainCommands(); g_trackAllocs = false;
+        check (g_allocCount.load() == 0 && g_freeCount.load() == 0, "Handoff: activation does no heap alloc/free on the audio thread");
+    }
+}
+
+void testHandoffStress()
+{
+    DeckEngine d (0); d.prepare (SR);
+    std::atomic<bool> stop { false }; std::atomic<int> mismatches { 0 }, activations { 0 };
+    std::thread audio ([&]
+    {
+        float L[64], R[64];
+        while (! stop.load())
+        {
+            d.drainCommands(); d.render (L, R, 64);
+            const double n = d.status.trackFrames.load();       // every track has a unique length; cue = half of it
+            if (d.status.cue.load() != std::floor (n / 2)) ++mismatches;
+            if (n > 0) ++activations;
+        }
+    });
+    juce::Random rng (1234);
+    std::shared_ptr<TrackData> last; std::vector<std::weak_ptr<TrackData>> all;
+    for (int i = 0; i < 6000; ++i)
+    {
+        const int what = rng.nextInt (4);
+        if (what == 0) { d.unloadTrack(); last.reset(); }
+        else
+        {
+            last = makeTrack ([] (double, float& l, float& r) { l = r = 0.1f; }, (400 + i) / 44100.0);
+            const auto n = last->numFrames;
+            d.loadTrack (last, (double) (n / 4), (double) (n / 2)); all.push_back (last);
+        }
+        if (what != 3) d.collectGarbage();
+        if (i % 3 == 0) std::this_thread::yield();
+    }
+    stop = true; audio.join();
+    d.drainCommands(); d.collectGarbage();
+    check (mismatches.load() == 0, "Handoff stress: no block saw a track with another request's cue", "mismatches=" + juce::String (mismatches.load()) + " blocks=" + juce::String (activations.load()));
+    check (d.getTrack() == last, "Handoff stress: final state is the last request");
+    int alive = 0; for (auto& w : all) if (! w.expired()) ++alive;
+    check (alive == (last ? 1 : 0), "Handoff stress: every replaced track is reclaimed", "alive=" + juce::String (alive));
+}
+
+void testCueRestore()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_cue_test"); dir.deleteRecursively(); dir.createDirectory();
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    auto write = [&] (const char* name)
+    {
+        auto t = rampTrack (20.0); juce::WavAudioFormat wav; auto f = dir.getChildFile (name);
+        std::unique_ptr<juce::FileOutputStream> os (f.createOutputStream()); std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), 44100.0, 2, 16, {}, 0)); os.release(); w->writeFromAudioSampleBuffer (t->audio, 0, (int) t->numFrames);
+        return f;
+    };
+    const auto fa = write ("a.wav"), fb = write ("b.wav");
+    AudioEngine eng; eng.prepare (SR, 512);
+    juce::ThreadPool pool (1);
+    Library lib (dir);
+    lib.addOrUpdate (fa, fm).cue = 5.0; lib.addOrUpdate (fb, fm).cue = 7.0;
+    DeckController dc (0, eng, lib, fm, pool);
+    auto waitFor = [&] (const juce::File& f) { for (int i = 0; i < 1000 && ! (dc.track() && dc.track()->path == f.getFullPathName()); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10); };
+    dc.loadFile (fa); waitFor (fa);
+    eng.deck (0).drainCommands();
+    check (eng.deck (0).status.cue.load() == 5.0 * 44100.0, "Saved cue is restored in frames, not seconds", "cue frame=" + juce::String (eng.deck (0).status.cue.load()));
+    dc.tick();
+    dc.loadFile (fb); waitFor (fb);
+    dc.tick();                                   // audio has NOT run since B was submitted
+    check (std::abs (lib.find (fb.getFullPathName())->cue - 7.0) < 1.0e-6, "Previous track's cue is not saved onto a pending track", "b.cue=" + juce::String (lib.find (fb.getFullPathName())->cue));
+    dir.deleteRecursively();
 }
 
 void testLoops()
@@ -721,7 +871,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
-                      { "cues", testCues }, { "loops", testLoops }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
+                      { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "recording", testRecording }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }

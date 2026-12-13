@@ -48,12 +48,11 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     auto& ti = lib.addOrUpdate (f, formats);
     if (! ti.cacheValid() && a.valid) lib.storeAnalysis (path, a, f);
     t->analysis = a; trk = t;
-    double cueFrame = ti.cue * t->sampleRate;
-    if (ti.cue <= 0) cueFrame = 0;
-    engine.loadTrack (t, 0.0, ti.cue > 0 ? ti.cue : 0.0);
+    const double cueFrame = ti.cue > 0 ? ti.cue * t->sampleRate : 0.0;     // library stores seconds, engine wants frames
+    engine.loadTrack (t, 0.0, cueFrame);
     engine.gridBpm.store (ti.bpm); engine.gridOffsetFrames.store (ti.gridOffset * t->sampleRate);
     for (int i = 0; i < kNumHotCues; ++i) { engine.setHotCue (i, ti.hot[i]); lastHot[i] = ti.hot[i]; }
-    lastCue = ti.cue > 0 ? ti.cue : 0.0; (void) cueFrame;
+    lastCue = ti.cue > 0 ? ti.cue : 0.0;
     lib.noteLoaded (path);
     loadState = 0; statusText = (t->decoderBackend.containsIgnoreCase ("ffmpeg") ? "[FFMPEG] " : "") + t->title;
     lib.saveIfDirty();
@@ -73,7 +72,7 @@ void DeckController::tick()
         if (std::abs (h - lastHot[i]) > 0.5) { ti->hot[i] = h; lastHot[i] = h; if (h >= 0 && ti->hotColour[i] == 0) ti->hotColour[i] = ui::Col::hotCue (i).getARGB(); changed = true; }
     }
     const double cueSec = engine.status.cue.load() / std::max (1.0, engine.status.trackSR.load());
-    if (std::abs (cueSec - lastCue) > 1.0e-4 && engine.status.loaded.load()) { ti->cue = cueSec; lastCue = cueSec; changed = true; }
+    if (std::abs (cueSec - lastCue) > 1.0e-4 && engine.status.loaded.load() && engine.loadSettled()) { ti->cue = cueSec; lastCue = cueSec; changed = true; }
     if (changed) { lib.markDirty(); }
 }
 
