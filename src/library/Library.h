@@ -35,7 +35,7 @@ public:
     bool save();
     const juce::String& loadWarning() const { return loadWarningMessage; }
     void markDirty() { dirty = true; }
-    void saveIfDirty() { if (dirty) save(); }
+    bool saveIfDirty() { return ! dirty || save(); }
 
     TrackInfo* find (const juce::String& path) const;
     TrackInfo& addOrUpdate (const juce::File& f, juce::AudioFormatManager& fm);

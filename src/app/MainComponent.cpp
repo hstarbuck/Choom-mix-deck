@@ -118,6 +118,7 @@ void MainComponent::timerCallback()
         toastTicks = 900;
     }
     const auto dropouts = engine.recordingDropoutCount();
+    if (dropouts < shownRecordingDropouts) shownRecordingDropouts = 0;
     if (dropouts > shownRecordingDropouts)
     {
         shownRecordingDropouts = dropouts;
