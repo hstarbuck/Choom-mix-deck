@@ -11,6 +11,9 @@ This file is the canonical record of what has and has not been verified. The roo
 | **Linux** | CI runs standalone decoder/policy tests in plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer configurations, plus generated-MP3 fixture tests. **CI does not build or launch the JUCE desktop application on Linux.** No Linux GUI, audio-device or desktop playback claim is made. |
 | **Application self-test** | Runs without an audio device. The Windows CI job requires a zero exit code and a report without `[FAIL]` entries. |
 
+| **Library recovery and saving** | Current `main` preserves malformed `library.xml` files in timestamped backups and blocks saving if the damaged file cannot be preserved. Saves use a temporary sibling file and replace the existing library only after a successful write; failed saves remain dirty for retry. Regression tests cover corrupt-library backup and save behaviour. |
+| **Recording integrity safeguards** | Current `main` stops an active recording when the audio device restarts at a different sample rate, keeps elapsed duration tied to the original recording rate, counts failed writer-buffer submissions and warns about dropouts. Regression tests exercise sample-rate changes and a deliberately constrained writer buffer. |
+
 ## Not yet verified / limited hardware coverage
 
 | Item | Status |
