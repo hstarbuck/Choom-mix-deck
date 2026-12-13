@@ -37,6 +37,10 @@ The Linux CI runner installs `g++`, `python3`, and `ffmpeg`. The workflow's exac
 
 The Windows application uses JUCE's WASAPI and DirectSound backends. ASIO is optional and disabled by default; enabling it requires the separate Steinberg ASIO SDK and a compatible driver. ASIO has not been validated in this project. Real audio-device latency, callback behaviour and dropout performance still need broader hardware testing. MIDI mapping logic is covered by synthetic tests, but specific controllers have not all been tested.
 
+## Versioning
+
+The root `VERSION` file is the single source of truth and contains a numeric SemVer `MAJOR.MINOR.PATCH` value. CMake reads it into `PROJECT_VERSION`, which is passed to JUCE as the application version. Windows CI validates the file and, for a pushed `v*` tag, requires an exact `vVERSION` match before building. The generated Windows ZIP and its checksum filename include the version; `BUILD_INFO.txt` records the version and source commit. Do not move or reuse a published version tag, or replace the assets of an existing release. Make a new patch/minor/major release according to the compatibility change.
+
 ## Package and release status
 
 The CI workflow creates a Windows x64 ZIP containing the application, FFmpeg fallback executable, third-party notices, build information and checksums. The Actions artifact is temporary (14-day retention in the current workflow); a GitHub Release asset is the durable distribution channel. The CI ZIP is not a signed installer. The Inno Setup script is not currently a verified installer build.
