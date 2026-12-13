@@ -390,8 +390,8 @@ void testLibrarySaveIntegrity()
         const bool retrySucceeded = lib.saveIfDirty() && juce::XmlDocument::parse (libraryFile) != nullptr;
         check (initialSave && failedSave && originalPreserved && retrySucceeded,
                "Library save: failed replacement preserves the previous XML and remains retryable",
-               "initial=" + juce::String (initialSave) + " failed=" + juce::String (failedSave)
-                   + " preserved=" + juce::String (originalPreserved) + " retry=" + juce::String (retrySucceeded));
+               "initial=" + juce::String (initialSave ? "true" : "false") + " failed=" + juce::String (failedSave ? "true" : "false")
+                   + " preserved=" + juce::String (originalPreserved ? "true" : "false") + " retry=" + juce::String (retrySucceeded ? "true" : "false"));
     }
 
     // A malformed library is backed up before the empty replacement is allowed.
@@ -641,7 +641,7 @@ void testRecordingIntegrity()
         const bool headerPreserved = reader != nullptr && std::abs (reader->sampleRate - SR) < 0.5;
         check (started && stopped && warned && headerPreserved && std::abs (seconds - 0.25) < 0.01,
                "Recording: sample-rate change stops the file and duration uses its original rate",
-               "stopped=" + juce::String (stopped) + " warned=" + juce::String (warned)
+               "stopped=" + juce::String (stopped ? "true" : "false") + " warned=" + juce::String (warned ? "true" : "false")
                    + " fileRate=" + juce::String (reader ? reader->sampleRate : 0.0)
                    + " seconds=" + juce::String (seconds, 4));
     }
@@ -664,7 +664,7 @@ void testRecordingIntegrity()
                    && durationMatchesAcceptedFrames,
                "Recording: rejected writer buffers count as dropouts, not recorded duration",
                "dropouts=" + juce::String ((juce::int64) dropouts) + " seconds=" + juce::String (seconds, 4)
-                   + " durationMatches=" + juce::String (durationMatchesAcceptedFrames));
+                   + " durationMatches=" + juce::String (durationMatchesAcceptedFrames ? "true" : "false"));
     }
     dir.deleteRecursively();
 }
