@@ -1,40 +1,50 @@
-# Building on Windows
+# Building CHOOM MIX DECK
 
-## Requirements
+## Windows requirements
 - Windows 10/11 x64
-- Visual Studio 2022 (Desktop development with C++) - MSVC v143
-- CMake >= 3.22 (bundled with VS 2022), Git
-- JUCE 8.0.9 (fetched automatically by CMake, or clone to `extern/JUCE`)
-- Optional: Inno Setup 6 (installer), Steinberg ASIO SDK (ASIO)
+- Visual Studio 2022 with Desktop development with C++ (MSVC v143)
+- CMake 3.22 or later and Git
+- JUCE 8.0.9 (CMake fetches it automatically, or use `extern/JUCE`)
+- Optional: Steinberg ASIO SDK (ASIO; not bundled)
 
-## Build
-```bat
-git clone --depth 1 --branch 8.0.9 https://github.com/juce-framework/JUCE.git extern\JUCE   :: optional; CMake fetches it otherwise
+## Build the Windows application
+
+Run from a Visual Studio Developer PowerShell or another shell with the MSVC toolchain configured:
+
+```powershell
+git clone https://github.com/hstarbuck/Choom-mix-deck.git
+cd Choom-mix-deck
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel
-build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe
+& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe"
 ```
-Run the engine self-test (no audio device needed): `"CHOOM MIX DECK.exe" --selftest` (exit code 0 = pass).
-Write two demo tracks: `"CHOOM MIX DECK.exe" --make-demo C:\temp\demo`.
 
-## Audio backends
-Default: WASAPI (shared/exclusive) and DirectSound via JUCE. For ASIO:
-```bat
-cmake -S . -B build -DCHOOM_ENABLE_ASIO=ON -DASIO_SDK_DIR=C:\SDKs\ASIOSDK2.3
+Run the application self-test (no audio device required):
+
+```powershell
+& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe" --selftest
 ```
-ASIO is untested in this project - verify with your own driver.
 
-## Package
-- Zip: copy `CHOOM MIX DECK.exe` + README + docs.
-- Installer: `ISCC packaging\ChoomMixDeck.iss /DExeDir="build\ChoomMixDeck_artefacts\Release"`
-- CI: `.github/workflows/windows.yml` does build + self-test + zip + installer.
+The Windows CI pipeline additionally runs a real-window UI smoke test, standalone MSVC decoder/policy tests, generated MP3 fixture tests, staged-package launch and relocation checks, then creates and verifies a ZIP package. See `.github/workflows/mp3-compat-ci.yml`.
+
+## Linux CI scope — standalone tests only
+
+**The current Linux workflow does not build or launch the JUCE desktop application.** It runs the standalone decoder/policy test program in three configurations (plain, ThreadSanitizer, and AddressSanitizer plus UndefinedBehaviorSanitizer), then runs the generated-MP3 fixture suite. This provides useful coverage of decoder policy/scanning and concurrency-related code, but it is not evidence of a Linux GUI build, audio-device integration, or desktop playback.
+
+The Linux CI runner installs `g++`, `python3`, and `ffmpeg`. The workflow's exact commands are in the `linux-standalone` job of `.github/workflows/mp3-compat-ci.yml`.
+
+## Audio backends and hardware
+
+The Windows application uses JUCE's WASAPI and DirectSound backends. ASIO is optional and disabled by default; enabling it requires the separate Steinberg ASIO SDK and a compatible driver. ASIO has not been validated in this project. Real audio-device latency, callback behaviour and dropout performance still need broader hardware testing. MIDI mapping logic is covered by synthetic tests, but specific controllers have not all been tested.
+
+## Package and release status
+
+The CI workflow creates a Windows x64 ZIP containing the application, FFmpeg fallback executable, third-party notices, build information and checksums. The Actions artifact is temporary (14-day retention in the current workflow); a GitHub Release asset is the durable distribution channel. The CI ZIP is not a signed installer. The Inno Setup script is not currently a verified installer build.
 
 ## Data locations
-`%APPDATA%\CHOOM\ChoomMixDeck\` : `library.xml` (tracks, analysis cache, cues, crates), `state.xml` (mixer/deck/audio settings), `midi_default.json`, `shortcuts.json`. Recordings default to `Music\CHOOM Recordings`.
 
-## Linux (used for the verification in this repo)
-`apt install build-essential cmake ninja-build libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev` then `tests/run_all.sh`.
+`%APPDATA%\\CHOOM\\ChoomMixDeck\\` stores library, analysis cache, cues, crates, mixer/deck/audio settings, MIDI mappings and shortcut settings. Recordings default to `Music\\CHOOM Recordings`.
 
-## Cross-compiling the .exe from Linux (how the shipped executable was built)
-`tools/build_windows_mingw.sh` (mingw-w64 + JUCE 7.0.12). Differences from the MSVC build: JUCE 7 instead of JUCE 8 (JUCE 8 needs Direct2D 1.3 headers MinGW lacks and rejects MinGW); GDI rendering; static MinGW runtime so no extra DLLs. The shipped exe was **not executed** (see KNOWN_LIMITATIONS.md).
-Verify on Windows: `"CHOOM MIX DECK.exe" --selftest` then read `%TEMP%\choom_selftest_report.txt`.
+## Historical build note
+
+An earlier Windows executable was cross-compiled on Linux with MinGW and JUCE 7.0.12. That binary was not run in the original build environment and is obsolete. It is not the current Windows build. The current application is built by MSVC with JUCE 8.0.9 in Windows CI and has been launched and manually tested on Windows 11. See [Known limitations](KNOWN_LIMITATIONS.md) for the current verification record.
