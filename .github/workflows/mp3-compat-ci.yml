@@ -63,6 +63,15 @@ jobs:
           cmake --build build --config Release --target ChoomMixDeck --parallel 2>&1 | Tee-Object logs\build.log
           if ($LASTEXITCODE -ne 0) { throw "Application build failed with exit code $LASTEXITCODE" }
 
+      - name: Verify executable reports the canonical project version
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter 'CHOOM MIX DECK.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'application executable not found for version check' }
+          $reported = (& $exe.FullName --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "version command exited with code $LASTEXITCODE" }
+          if ($reported -ne $env:CHOOM_VERSION) { throw "application reports '$reported'; VERSION declares '$env:CHOOM_VERSION'" }
+          "application version: $reported" | Tee-Object logs\app_version.txt
+
       - name: Existing application self-test (headless runner)
         timeout-minutes: 15
         run: |
