@@ -41,7 +41,7 @@ public:
     bool isRecording() const { return recording.load(); }
     juce::int64 recordingDropoutCount() const { return recordingDropouts.load(); }
     bool takeRecordingRateChange() { return recordingRateChanged.exchange (false); }
-    double recordedSeconds() const { return sampleRate > 0 ? (double) recordedFrames.load() / sampleRate : 0.0; }
+    double recordedSeconds() const { const auto sr = recordingSampleRate.load (std::memory_order_acquire); return sr > 0 ? (double) recordedFrames.load (std::memory_order_relaxed) / sr : 0.0; }
     juce::File recordingFile;
 
     double getSampleRate() const { return sampleRate; }
@@ -74,6 +74,6 @@ private:
     std::atomic<bool> recording { false };
     std::atomic<juce::int64> recordedFrames { 0 }, recordingDropouts { 0 };
     std::atomic<bool> recordingRateChanged { false };
-    double recordingSampleRate = 0.0;
+    std::atomic<double> recordingSampleRate { 0.0 };
 };
 }

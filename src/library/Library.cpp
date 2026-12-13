@@ -103,21 +103,8 @@ bool Library::save()
         for (auto& p : c.paths) e->createNewChildElement ("Item")->setAttribute ("path", p);
     }
     for (auto& r : recent) root.createNewChildElement ("Recent")->setAttribute ("path", r);
-    if (file.getParentDirectory().createDirectory().failed()) return false;
-
-    // Write beside the destination, then replace it only after the complete XML is on disk.
-    // A failed write/replace leaves the previous library file untouched and dirty remains set.
-    auto temp = file.getParentDirectory().getNonexistentChildFile (file.getFileName() + ".tmp", "", false);
-    if (! root.writeTo (temp))
-    {
-        temp.deleteFile();
-        return false;
-    }
-    if (! temp.replaceFileIn (file))
-    {
-        temp.deleteFile();
-        return false;
-    }
+    file.getParentDirectory().createDirectory();
+    if (! root.writeTo (file)) return false;
     dirty = false;
     return true;
 }
