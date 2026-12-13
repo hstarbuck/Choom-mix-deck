@@ -4,12 +4,12 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 
 ## Current status
 
-**Status: Windows and Linux CI passing.**
+**Status: Windows application CI passing; Linux standalone test suite passing.**
 
-The current `main` branch has been built and tested by GitHub Actions on both Windows and Linux. The latest run completed successfully:
+The current `main` branch has a successful Windows application build/test/package run and a separate successful Linux standalone test run. The Linux job does **not** build or launch the JUCE desktop application. The latest run completed successfully:
 
 - **Windows x64:** MSVC / Visual Studio 2022 build, application self-test, real-window UI smoke test, MP3 compatibility tests, packaged-app launch, dependency checks and relocation test.
-- **Linux:** native build and test suites, including AddressSanitizer/UndefinedBehaviorSanitizer and ThreadSanitizer coverage.
+- **Linux:** standalone decoder/policy tests and generated-MP3 fixture tests, including AddressSanitizer/UndefinedBehaviorSanitizer and ThreadSanitizer coverage. This is not a Linux application build or GUI/audio-device test.
 - **Package:** the Windows job produces a ZIP containing the application and its runtime files, including the FFmpeg executable used for MP3 compatibility fallback. It is a CI test package, not a signed installer or formal GitHub release.
 
 [View the latest successful CI run](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49062827136) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
@@ -89,9 +89,9 @@ Run the application self-test with:
 
 The self-test does not require an audio device. See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for additional build options and platform notes.
 
-### Linux
+### Linux test coverage
 
-The project also builds and runs its Linux test suite in CI. Linux dependencies and the test command are documented in [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md).
+Linux CI currently compiles and runs the standalone decoder/policy and MP3 fixture tests under plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer builds. It does **not** compile or launch the JUCE desktop application on Linux. See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for the exact scope.
 
 ## First steps in the app
 
