@@ -103,8 +103,24 @@ bool Library::save()
         for (auto& p : c.paths) e->createNewChildElement ("Item")->setAttribute ("path", p);
     }
     for (auto& r : recent) root.createNewChildElement ("Recent")->setAttribute ("path", r);
-    file.getParentDirectory().createDirectory();
-    if (! root.writeTo (file)) return false;
+    // Write beside the destination, then replace it only after the complete XML has
+    // been written and flushed. A failed write/replace leaves the previous library intact.
+    if (file.getParentDirectory().createDirectory().failed()) return false;
+
+    const auto temp = file.getSiblingFile (file.getFileName() + ".tmp-" + juce::Uuid().toString());
+    std::unique_ptr<juce::FileOutputStream> stream (temp.createOutputStream());
+    if (stream == nullptr) return false;
+
+    const bool wrote = root.writeTo (*stream);
+    const bool flushed = stream->flush();
+    stream.reset();
+
+    if (! wrote || ! flushed || ! file.replaceWithFile (temp))
+    {
+        temp.deleteFile();
+        return false;
+    }
+
     dirty = false;
     return true;
 }

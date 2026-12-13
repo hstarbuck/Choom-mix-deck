@@ -58,7 +58,7 @@ AudioEngine::~AudioEngine() { stopRecording(); writerThread.stopThread (2000); }
 void AudioEngine::prepare (double sr, int)
 {
     // A WAV header has a fixed sample rate. Never continue writing into it after a device-rate change.
-    if (recording.load (std::memory_order_acquire) && std::abs (sr - recordingSampleRate) > 0.5)
+    if (recording.load (std::memory_order_acquire) && std::abs (sr - recordingSampleRate.load()) > 0.5)
     {
         stopRecording();
         recordingRateChanged.store (true, std::memory_order_release);
@@ -202,9 +202,14 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         {
             const float* src[2] = { mL, mR };
             if (threadedWriter->write (src, n)) recordedFrames.fetch_add (n, std::memory_order_relaxed);
-            else recordingDropouts.fetch_add (1, std::memory_order_relaxed);
+            else if (recording.load (std::memory_order_acquire)) recordingDropouts.fetch_add (1, std::memory_order_relaxed);
         }
-        else recordingDropouts.fetch_add (1, std::memory_order_relaxed);
+        else if (recording.load (std::memory_order_acquire))
+        {
+            // stopRecording() clears recording before taking this lock. Recheck after a
+            // failed try-lock so shutdown contention is not reported as an audio dropout.
+            recordingDropouts.fetch_add (1, std::memory_order_relaxed);
+        }
     }
 
     // ---- headphones
@@ -251,7 +256,7 @@ void AudioEngine::renderOffline (juce::AudioBuffer<float>& out)
     }
 }
 
-bool AudioEngine::startRecording (const juce::File& f, int bits)
+bool AudioEngine::startRecording (const juce::File& f, int bits, int writerBufferFrames)
 {
     stopRecording();
     f.deleteFile();
@@ -266,8 +271,9 @@ bool AudioEngine::startRecording (const juce::File& f, int bits)
 #else
     writerThread.startThread();
 #endif
-    auto tw = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (w.release(), writerThread, (int) sampleRate * 2);
-    recordedFrames.store (0); recordingDropouts.store (0); recordingRateChanged.store (false); recordingSampleRate = sampleRate; recordingFile = f;
+    const int bufferFrames = writerBufferFrames > 0 ? writerBufferFrames : (int) sampleRate * 2;
+    auto tw = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (w.release(), writerThread, bufferFrames);
+    recordedFrames.store (0); recordingDropouts.store (0); recordingRateChanged.store (false); recordingSampleRate.store (sampleRate); recordingFile = f;
     { const juce::SpinLock::ScopedLockType sl (writerLock); threadedWriter = std::move (tw); }
     recording.store (true);
     return true;
