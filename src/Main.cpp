@@ -14,6 +14,12 @@ public:
 
     void initialise (const juce::String& cmd) override
     {
+        if (cmd.contains ("--version"))
+        {
+            std::puts (getApplicationVersion().toRawUTF8());
+            quit();
+            return;
+        }
         if (cmd.contains ("--make-demo")) { choom::writeDemoTracks (juce::File (cmd.fromFirstOccurrenceOf ("--make-demo", false, false).trim())); quit(); return; }
         if (cmd.contains ("--ui-smoke"))
         {
