@@ -80,8 +80,9 @@ void Library::noteLoaded (const juce::String& path)
     dirty = true;
 }
 
-void Library::save()
+bool Library::save()
 {
+    if (savingBlocked) return false;
     juce::XmlElement root ("ChoomLibrary");
     root.setAttribute ("version", 1);
     for (auto& t : items)
@@ -103,15 +104,34 @@ void Library::save()
     }
     for (auto& r : recent) root.createNewChildElement ("Recent")->setAttribute ("path", r);
     file.getParentDirectory().createDirectory();
-    root.writeTo (file);
+    if (! root.writeTo (file)) return false;
     dirty = false;
+    return true;
 }
 
 void Library::load()
 {
     items.clear(); crates.clear(); recent.clear();
+    loadWarningMessage.clear();
+    savingBlocked = false;
+    if (! file.existsAsFile()) return;
     auto xml = juce::XmlDocument::parse (file);
-    if (xml == nullptr || ! xml->hasTagName ("ChoomLibrary")) return;
+    if (xml == nullptr || ! xml->hasTagName ("ChoomLibrary"))
+    {
+        const auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
+        auto backup = file.getSiblingFile (file.getFileName() + ".corrupt-" + stamp);
+        int suffix = 1;
+        while (backup.exists()) backup = file.getSiblingFile (file.getFileName() + ".corrupt-" + stamp + "-" + juce::String (suffix++));
+        if (file.copyFileTo (backup))
+            loadWarningMessage = "Library XML could not be read. A copy was saved as " + backup.getFullPathName() + ". The library will start empty.";
+        else
+        {
+            savingBlocked = true;
+            loadWarningMessage = "Library XML could not be read, and its backup could not be created. The original file is protected from overwrite: " + file.getFullPathName();
+        }
+        dirty = ! savingBlocked;
+        return;
+    }
     for (auto* e : xml->getChildIterator())
     {
         if (e->hasTagName ("Track"))

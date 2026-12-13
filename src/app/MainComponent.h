@@ -68,7 +68,8 @@ private:
     juce::TextButton recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
     juce::StringArray midiDevices;
     juce::File recDir { juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("CHOOM Recordings") };
-    bool stateDirty = false; int stateTicks = 0, toastTicks = 0; std::unique_ptr<juce::FileChooser> chooser;
+    bool stateDirty = false; int stateTicks = 0, toastTicks = 0;
+    juce::int64 shownRecordingDropouts = 0; std::unique_ptr<juce::FileChooser> chooser;
     juce::Component::SafePointer<juce::DialogWindow> settingsWin;
     juce::String pendingWindowState;
     std::unique_ptr<juce::FileOutputStream> debugLog; int debugTick = 0;

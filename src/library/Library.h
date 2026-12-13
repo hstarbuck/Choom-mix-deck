@@ -32,7 +32,8 @@ class Library
 public:
     explicit Library (juce::File dataDir);
     void load();
-    void save();
+    bool save();
+    const juce::String& loadWarning() const { return loadWarningMessage; }
     void markDirty() { dirty = true; }
     void saveIfDirty() { if (dirty) save(); }
 
@@ -54,5 +55,7 @@ private:
     juce::File file;
     std::vector<std::unique_ptr<TrackInfo>> items;
     bool dirty = false;
+    bool savingBlocked = false;
+    juce::String loadWarningMessage;
 };
 }

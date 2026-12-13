@@ -31,6 +31,7 @@ MainComponent::MainComponent()
     libraryPanel->onLoad = [this] (int d, const juce::File& f) { loadToDeck (d, f); };
 
     for (auto* l : { &statusLabel, &recTime, &midiLabel, &toast }) addAndMakeVisible (*l);
+    if (library.loadWarning().isNotEmpty()) { toast.setText (library.loadWarning(), juce::dontSendNotification); toastTicks = 900; }
     statusLabel.setColour (juce::Label::textColourId, Col::dim); statusLabel.setJustificationType (juce::Justification::centredRight); statusLabel.setFont (choom::mkFont (choom::FO (12.0f)));
     recTime.setColour (juce::Label::textColourId, Col::red); recTime.setFont (choom::mkFont (choom::FO (15.0f, juce::Font::bold)));
     midiLabel.setColour (juce::Label::textColourId, Col::amber); midiLabel.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
@@ -111,8 +112,29 @@ void MainComponent::timerCallback()
         statusLabel.setText (dev->getTypeName() + "  " + juce::String (dev->getCurrentSampleRate() / 1000.0, 1) + " kHz  " + juce::String (dev->getCurrentBufferSizeSamples()) + " smp  out "
                              + juce::String (1000.0 * dev->getOutputLatencyInSamples() / dev->getCurrentSampleRate(), 1) + " ms  CPU " + juce::String (engine.cpuLoadPermille.load() / 10.0, 0) + "%", juce::dontSendNotification);
     else statusLabel.setText ("NO AUDIO DEVICE (silent clock)  CPU " + juce::String (engine.cpuLoadPermille.load() / 10.0, 0) + "%", juce::dontSendNotification);
+    if (engine.takeRecordingRateChange())
+    {
+        toast.setText ("Recording stopped: audio device sample rate changed. The WAV was closed at its original rate.", juce::dontSendNotification);
+        toastTicks = 900;
+    }
+    const auto dropouts = engine.recordingDropoutCount();
+    if (dropouts > shownRecordingDropouts)
+    {
+        shownRecordingDropouts = dropouts;
+        toast.setText ("WARNING: recording audio was dropped (" + juce::String ((juce::int64) dropouts) + " buffer write failures). Stop and check the WAV.", juce::dontSendNotification);
+        toastTicks = 900;
+    }
     if (toastTicks > 0 && --toastTicks == 0) toast.setText ({}, juce::dontSendNotification);
-    if (++stateTicks > 60) { stateTicks = 0; if (stateDirty) saveState(); library.saveIfDirty(); }
+    if (++stateTicks > 60)
+    {
+        stateTicks = 0;
+        if (stateDirty) saveState();
+        if (! library.saveIfDirty())
+        {
+            toast.setText ("Library save failed. Changes remain pending and will be retried.", juce::dontSendNotification);
+            toastTicks = 900;
+        }
+    }
     if (debugLog && ++debugTick % 3 == 0)
     {
         juce::String s; s << (juce::int64) juce::Time::getMillisecondCounter();
