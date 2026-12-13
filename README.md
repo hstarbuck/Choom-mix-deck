@@ -2,11 +2,9 @@
 
 A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. CHOOM MIX DECK is a real desktop application—not a browser mock-up or Electron wrapper—with a native audio engine, hands-on platter control, mixer, effects, track library, recording and MIDI mapping.
 
-<image alt="CHOOM MIX DECK application screenshot" />
-
 ## Current status
 
-<badge>Windows and Linux CI passing</badge>
+**Status: Windows and Linux CI passing.**
 
 The current `main` branch has been built and tested by GitHub Actions on both Windows and Linux. The latest run completed successfully:
 
