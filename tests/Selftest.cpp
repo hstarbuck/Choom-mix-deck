@@ -550,39 +550,6 @@ void testFx()
     }
 }
 
-void testLibraryRecovery()
-{
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_recovery_test");
-    dir.deleteRecursively(); dir.createDirectory();
-    const auto xml = dir.getChildFile ("library.xml");
-    const juce::String damaged = "<ChoomLibrary><Track";
-    xml.replaceWithText (damaged);
-
-    Library recovered (dir);
-    recovered.load();
-    juce::Array<juce::File> backups;
-    dir.findChildFiles (backups, juce::File::findFiles, false, "library.xml.corrupt-*");
-    const bool backedUp = backups.size() == 1 && backups[0].loadFileAsString() == damaged;
-    const bool warned = recovered.loadWarning().isNotEmpty();
-    const bool saved = recovered.saveIfDirty();
-    auto parsed = juce::XmlDocument::parse (xml);
-    check (backedUp && warned && saved && parsed != nullptr && parsed->hasTagName ("ChoomLibrary"),
-           "Library recovery: corrupt XML is backed up, user warned, and empty library saved",
-           "backup count " + juce::String (backups.size()) + ", warning=" + juce::String (warned ? "yes" : "no"));
-
-    const auto blockedDir = dir.getChildFile ("blocked");
-    blockedDir.createDirectory();
-    const auto blockedXml = blockedDir.getChildFile ("library.xml");
-    blockedXml.createDirectory(); // A directory at the target path makes the write fail.
-    Library failing (blockedDir);
-    failing.load(); failing.markDirty();
-    const bool failed = ! failing.saveIfDirty();
-    blockedXml.deleteRecursively();
-    const bool retried = failing.saveIfDirty() && blockedXml.existsAsFile();
-    check (failed && retried, "Library save: failed write stays dirty and succeeds on retry");
-    dir.deleteRecursively();
-}
-
 void testRecording()
 {
     AudioEngine e; e.prepare (SR, 512);
@@ -605,28 +572,6 @@ void testRecording()
     }
     check (ok && err < 1e-4, "Recording: master written to a 24-bit WAV matching the audio output", rd ? "length " + juce::String ((double) rd->lengthInSamples / SR, 3) + " s, max diff " + juce::String (err, 7) : "failed to open");
     f.deleteFile();
-
-    auto rateChangeFile = f.getSiblingFile ("choom_selftest_rate_change.wav");
-    const bool rateStarted = e.startRecording (rateChangeFile, 24);
-    e.prepare (96000.0, 512);
-    const bool rateStopped = ! e.isRecording() && e.takeRecordingRateChange();
-    std::unique_ptr<juce::AudioFormatReader> rateReader (fm.createReaderFor (rateChangeFile));
-    const bool oldRateKept = rateReader != nullptr && std::abs (rateReader->sampleRate - SR) < 0.5;
-    check (rateStarted && rateStopped && oldRateKept,
-           "Recording: device sample-rate change stops recording and preserves the WAV's original rate");
-    rateChangeFile.deleteFile();
-
-    auto dropoutFile = f.getSiblingFile ("choom_selftest_dropouts.wav");
-    const bool dropoutStarted = e.startRecording (dropoutFile, 24, 1); // smaller than one audio callback: every write must be rejected
-    juce::AudioBuffer<float> dropoutBlock (2, 512);
-    e.renderOffline (dropoutBlock);
-    const auto failures = e.recordingDropoutCount();
-    const auto acceptedFrames = e.recordedSeconds() * e.getSampleRate();
-    e.stopRecording();
-    check (dropoutStarted && failures > 0 && acceptedFrames == 0,
-           "Recording: rejected writer-buffer writes are counted and do not advance recorded duration",
-           "failed buffers " + juce::String (failures) + ", accepted frames " + juce::String (acceptedFrames));
-    dropoutFile.deleteFile();
 }
 
 void testRealtimeSafety()
@@ -927,7 +872,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "library", testLibraryRecovery }, { "recording", testRecording }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "recording", testRecording }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);

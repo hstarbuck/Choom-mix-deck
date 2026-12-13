@@ -251,7 +251,7 @@ void AudioEngine::renderOffline (juce::AudioBuffer<float>& out)
     }
 }
 
-bool AudioEngine::startRecording (const juce::File& f, int bits, int writerBufferFrames)
+bool AudioEngine::startRecording (const juce::File& f, int bits)
 {
     stopRecording();
     f.deleteFile();
@@ -266,8 +266,7 @@ bool AudioEngine::startRecording (const juce::File& f, int bits, int writerBuffe
 #else
     writerThread.startThread();
 #endif
-    const int bufferFrames = writerBufferFrames > 0 ? writerBufferFrames : (int) sampleRate * 2;
-    auto tw = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (w.release(), writerThread, bufferFrames);
+    auto tw = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (w.release(), writerThread, (int) sampleRate * 2);
     recordedFrames.store (0); recordingDropouts.store (0); recordingRateChanged.store (false); recordingSampleRate = sampleRate; recordingFile = f;
     { const juce::SpinLock::ScopedLockType sl (writerLock); threadedWriter = std::move (tw); }
     recording.store (true);

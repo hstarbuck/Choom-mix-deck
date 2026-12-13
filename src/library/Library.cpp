@@ -103,7 +103,7 @@ bool Library::save()
         for (auto& p : c.paths) e->createNewChildElement ("Item")->setAttribute ("path", p);
     }
     for (auto& r : recent) root.createNewChildElement ("Recent")->setAttribute ("path", r);
-    if (! file.getParentDirectory().createDirectory()) return false;
+    if (file.getParentDirectory().createDirectory().failed()) return false;
 
     // Write beside the destination, then replace it only after the complete XML is on disk.
     // A failed write/replace leaves the previous library file untouched and dirty remains set.
