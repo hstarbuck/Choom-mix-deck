@@ -94,7 +94,17 @@ void MainComponent::loadToDeck (int deck, const juce::File& f)
 
 void MainComponent::toggleRecord()
 {
-    if (engine.isRecording()) { engine.stopRecording(); toast.setText ("Saved " + engine.recordingFile.getFullPathName(), juce::dontSendNotification); toastTicks = 240; return; }
+    if (engine.isRecording())
+    {
+        const auto dropped = engine.recordingDropoutCount();
+        engine.stopRecording();
+        if (dropped > 0)
+            toast.setText ("Recording closed with " + juce::String (dropped) + " dropped audio buffers. Check the WAV before using it.", juce::dontSendNotification);
+        else
+            toast.setText ("Saved " + engine.recordingFile.getFullPathName(), juce::dontSendNotification);
+        toastTicks = 360;
+        return;
+    }
     recDir.createDirectory();
     auto f = recDir.getNonexistentChildFile ("CHOOM_" + juce::Time::getCurrentTime().formatted ("%Y-%m-%d_%H-%M-%S"), ".wav");
     if (! engine.startRecording (f, 24)) { toast.setText ("Could not start recording to " + f.getFullPathName(), juce::dontSendNotification); toastTicks = 240; }

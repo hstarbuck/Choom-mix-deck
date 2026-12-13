@@ -615,6 +615,18 @@ void testRecording()
     check (rateStarted && rateStopped && oldRateKept,
            "Recording: device sample-rate change stops recording and preserves the WAV's original rate");
     rateChangeFile.deleteFile();
+
+    auto dropoutFile = f.getSiblingFile ("choom_selftest_dropouts.wav");
+    const bool dropoutStarted = e.startRecording (dropoutFile, 24, 1); // smaller than one audio callback: every write must be rejected
+    juce::AudioBuffer<float> dropoutBlock (2, 512);
+    e.renderOffline (dropoutBlock);
+    const auto failures = e.recordingDropoutCount();
+    const auto acceptedFrames = e.recordedSeconds() * e.getSampleRate();
+    e.stopRecording();
+    check (dropoutStarted && failures > 0 && acceptedFrames == 0,
+           "Recording: rejected writer-buffer writes are counted and do not advance recorded duration",
+           "failed buffers " + juce::String (failures) + ", accepted frames " + juce::String (acceptedFrames));
+    dropoutFile.deleteFile();
 }
 
 void testRealtimeSafety()

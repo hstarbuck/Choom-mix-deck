@@ -36,7 +36,7 @@ public:
     std::atomic<bool> limiterEnabled { true };
 
     // recording
-    bool startRecording (const juce::File& f, int bitsPerSample = 24);
+    bool startRecording (const juce::File& f, int bitsPerSample = 24, int writerBufferFrames = 0);
     void stopRecording();
     bool isRecording() const { return recording.load(); }
     juce::int64 recordingDropoutCount() const { return recordingDropouts.load(); }
