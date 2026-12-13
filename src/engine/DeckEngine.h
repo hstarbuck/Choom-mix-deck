@@ -30,6 +30,8 @@ public:
     void unloadTrack();
     void collectGarbage();                         // call periodically from a timer
     std::shared_ptr<TrackData> getTrack() const    { return ownedActive; }
+    /** True once the audio thread has activated the newest load/unload. Message thread only. */
+    bool loadSettled() const                       { return appliedSerial.load (std::memory_order_acquire) == submittedSerial; }
     bool post (Cmd type, int i = 0, double d = 0.0) { return queue.push ({ type, index, i, d }); }
     void setGrid (double bpm, double offsetSec);   // also usable from the audio-thread-free UI
     void setHotCue (int i, double frame)           { status.hot[i].store (frame); }
@@ -65,6 +67,10 @@ public:
     std::atomic<double> gridBpm { 0.0 }, gridOffsetFrames { 0.0 };
     const int index;
 
+    // Test seam, null in the app. Set before the audio thread runs. Stage 0: request taken; 1: activation done.
+    void (*loadHook) (void*, int) = nullptr;
+    void* loadHookContext = nullptr;
+
 private:
     void applyCommand (const Command& c);
     void jumpTo (double newPos, bool declick = true);
@@ -75,11 +81,16 @@ private:
     CommandQueue queue;
     double devSR = 44100.0;
     TrackData* track = nullptr;                    // audio-thread view
-    std::atomic<TrackData*> pendingTrack { nullptr };
-    std::atomic<double> pendingStart { 0.0 }, pendingCue { 0.0 };
-    std::atomic<TrackData*> activeRaw { nullptr };
+
+    // ---- track handoff: one immutable request per load/unload, published through a single-slot mailbox
+    struct LoadRequest { std::shared_ptr<TrackData> track; double startFrame, cueFrame; std::uint64_t serial; };
+    void submit (std::shared_ptr<TrackData> t, double startFrame, double cueFrame);
+    std::atomic<LoadRequest*> mailbox { nullptr };           // newest request not yet taken
+    std::atomic<std::uint64_t> appliedSerial { 0 };          // written by audio, read by message thread
+    static_assert (std::atomic<LoadRequest*>::is_always_lock_free && std::atomic<std::uint64_t>::is_always_lock_free);
+    std::uint64_t submittedSerial = 0;                       // message thread only, as are the three below
     std::shared_ptr<TrackData> ownedActive, ownedPending;
-    std::vector<std::shared_ptr<TrackData>> graveyard;
+    std::vector<std::unique_ptr<LoadRequest>> graveyard;
 
     // platter
     double pos = 0.0, speed = 0.0, sv = 0.0, anchor = 0.0;

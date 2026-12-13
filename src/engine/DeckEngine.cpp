@@ -8,31 +8,41 @@ void DeckEngine::prepare (double sr) { devSR = sr; }
 
 void DeckEngine::loadTrack (std::shared_ptr<TrackData> t, double startFrame, double cueFrame)
 {
-    ownedPending = t;
-    graveyard.push_back (t);                       // keep alive until the audio thread has let go
-    pendingStart.store (startFrame); pendingCue.store (cueFrame);
-    status.loadSerial.fetch_add (1);
-    pendingTrack.store (t.get(), std::memory_order_release);
+    if (t == nullptr) { unloadTrack(); return; }
+    submit (std::move (t), startFrame, cueFrame);
 }
 
 void DeckEngine::unloadTrack()
 {
-    ownedPending.reset();
-    pendingTrack.store (nullptr, std::memory_order_release);
-    // nullptr is indistinguishable from "no change"; use an empty sentinel instead
-    static TrackData empty;
-    empty.audio.setSize (2, 2); empty.audio.clear(); empty.numFrames = 0;
-    pendingTrack.store (&empty, std::memory_order_release);
+    auto empty = std::make_shared<TrackData>();
+    empty->audio.setSize (2, 2); empty->audio.clear(); empty->numFrames = 0;
+    submit (std::move (empty), 0.0, 0.0);
+}
+
+void DeckEngine::submit (std::shared_ptr<TrackData> t, double startFrame, double cueFrame)
+{
+    ownedPending = t;
+    auto request = std::make_unique<LoadRequest> (LoadRequest { std::move (t), startFrame, cueFrame, submittedSerial + 1 });
+    auto* raw = request.get();
+    graveyard.push_back (std::move (request));
+    ++submittedSerial;
+    status.loadSerial.fetch_add (1);
+
+    // Whoever exchanges a request out of the mailbox owns the right to read it. If we get the old one back,
+    // the audio thread never saw it and never will, so it can be released here.
+    if (auto* superseded = mailbox.exchange (raw, std::memory_order_acq_rel))
+        graveyard.erase (std::remove_if (graveyard.begin(), graveyard.end(), [superseded] (const auto& r) { return r.get() == superseded; }), graveyard.end());
 }
 
 void DeckEngine::collectGarbage()
 {
-    auto* act = activeRaw.load (std::memory_order_acquire);
-    if (act != nullptr && pendingTrack.load() == nullptr)
-        for (auto it = graveyard.begin(); it != graveyard.end();)
-            it = (it->get() != act) ? graveyard.erase (it) : it + 1;
-    if (act != nullptr && pendingTrack.load() == nullptr && ownedPending && ownedPending.get() == act)
-        ownedActive = ownedPending;
+    // Everything older than the request the audio thread last acknowledged is unreachable from it.
+    // That request and anything newer (possibly being activated right now) are kept.
+    const auto applied = appliedSerial.load (std::memory_order_acquire);
+    for (const auto& r : graveyard)
+        if (r->serial == applied)
+            ownedActive = r->track->numFrames > 0 ? r->track : nullptr;
+    graveyard.erase (std::remove_if (graveyard.begin(), graveyard.end(), [applied] (const auto& r) { return r->serial < applied; }), graveyard.end());
 }
 
 void DeckEngine::setGrid (double bpm, double offsetSec)
@@ -74,16 +84,22 @@ void DeckEngine::jumpTo (double newPos, bool declick)
 
 void DeckEngine::drainCommands()
 {
-    if (auto* p = pendingTrack.load (std::memory_order_acquire))
+    if (auto* request = mailbox.exchange (nullptr, std::memory_order_acq_rel))
     {
-        pendingTrack.store (nullptr, std::memory_order_release);
-        track = p; activeRaw.store (p, std::memory_order_release);
-        pos = pendingStart.load(); speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
+        if (loadHook) loadHook (loadHookContext, 0);
+        // Read through raw pointers only: no shared_ptr copies, so nothing can be destroyed on this thread.
+        auto* p = request->track.get();
+        const auto serial = request->serial;
+        track = p;
+        pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
         status.trackFrames.store ((double) p->numFrames); status.trackSR.store (p->sampleRate);
         status.loaded.store (p->numFrames > 0); status.ended.store (false);
         status.loopIn.store (-1); status.loopOut.store (-1); status.loopActive.store (false);
-        status.cue.store (pendingCue.load());
+        status.cue.store (request->cueFrame);
+        // Acknowledge last: this releases the previous track (and this request's predecessors) for reclamation.
+        appliedSerial.store (serial, std::memory_order_release);
+        if (loadHook) loadHook (loadHookContext, 1);
     }
     Command c;
     while (queue.pop (c)) applyCommand (c);
@@ -106,7 +122,10 @@ void DeckEngine::applyCommand (const Command& c)
             if (motorOn && ! cuePreview) { motorOn = false; speed = 0; sv = 0; jumpTo (cue); }       // playing: return to cue and stop
             else if (! motorOn)
             {
-                if (std::abs (pos - cue) > 0.01 * sr) status.cue.store (q (pos));                    // stopped elsewhere: set cue
+                if (std::abs (pos - cue) > 0.01 * sr)                                                 // stopped elsewhere: set cue
+                {
+                    status.cue.store (q (pos)); speed = sv = 0; jumpTo (status.cue.load());           // and sit on it (matters when quantised)
+                }
                 else { cuePreview = true; motorOn = true; }                                          // stopped on cue: preview while held
             }
             break;
