@@ -111,12 +111,12 @@ bool Library::save()
     std::unique_ptr<juce::FileOutputStream> stream (temp.createOutputStream());
     if (stream == nullptr) return false;
 
-    const bool wrote = root.writeTo (*stream);
+    root.writeTo (*stream);
     stream->flush();
-    const bool flushed = stream->getStatus().wasOk();
+    const bool writeSucceeded = stream->getStatus().wasOk();
     stream.reset();
 
-    if (! wrote || ! flushed || ! temp.replaceFileIn (file))
+    if (! writeSucceeded || ! temp.replaceFileIn (file))
     {
         temp.deleteFile();
         return false;
