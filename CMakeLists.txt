@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
-project(ChoomMixDeck VERSION 0.1.0 LANGUAGES C CXX)
+
+# VERSION is the single source of truth for the application and package version.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" CHOOM_VERSION LIMIT_COUNT 1)
+string(STRIP "${CHOOM_VERSION}" CHOOM_VERSION)
+if(NOT CHOOM_VERSION MATCHES "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+    message(FATAL_ERROR "VERSION must contain a SemVer numeric version (MAJOR.MINOR.PATCH); got '${CHOOM_VERSION}'")
+endif()
+
+project(ChoomMixDeck VERSION ${CHOOM_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
