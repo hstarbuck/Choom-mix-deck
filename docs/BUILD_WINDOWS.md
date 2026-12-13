@@ -16,19 +16,19 @@ git clone https://github.com/hstarbuck/Choom-mix-deck.git
 cd Choom-mix-deck
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel
-& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe"
+& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe"
 ```
 
 Check the version embedded in the executable:
 
 ```powershell
-& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe" --version
+& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --version
 ```
 
 Run the application self-test (no audio device required):
 
 ```powershell
-& ".\\build\\ChoomMixDeck_artefacts\\Release\\CHOOM MIX DECK.exe" --selftest
+& ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --selftest
 ```
 
 The Windows CI pipeline additionally runs a real-window UI smoke test, standalone MSVC decoder/policy tests, generated MP3 fixture tests, staged-package launch and relocation checks, then creates and verifies a ZIP package. See `.github/workflows/mp3-compat-ci.yml`.
@@ -53,7 +53,7 @@ The CI workflow creates a Windows x64 ZIP containing the application, FFmpeg fal
 
 ## Data locations
 
-`%APPDATA%\\CHOOM\\ChoomMixDeck\\` stores library, analysis cache, cues, crates, mixer/deck/audio settings, MIDI mappings and shortcut settings. Recordings default to `Music\\CHOOM Recordings`.
+`%APPDATA%\CHOOM\ChoomMixDeck\` stores library, analysis cache, cues, crates, mixer/deck/audio settings, MIDI mappings and shortcut settings. Recordings default to `Music\CHOOM Recordings`.
 
 ## Historical build note
 
