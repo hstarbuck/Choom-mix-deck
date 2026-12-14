@@ -653,6 +653,23 @@ void testFxReset()
         for (int i = 0; i < 512; ++i) if (std::abs (L[i]) > 1.0e-7f || std::abs (R[i]) > 1.0e-7f) silent = false;
     }
     check (silent, "FX reset: switching effect types cannot leak samples from the previous delay ring");
+
+    // A beat-repeat ring must not replay audio captured before a type change.
+    s.type = FxType::BeatRepeat; s.on = false; s.div = 0; s.beatSec = 0.5;
+    for (int block = 0; block < 8; ++block)
+    {
+        std::fill (L, L + 512, 0.8f); std::fill (R, R + 512, 0.8f);
+        fx.process (L, R, 512, s);
+    }
+    s.type = FxType::HPF;
+    std::fill (L, L + 512, 0.0f); std::fill (R, R + 512, 0.0f);
+    fx.process (L, R, 512, s);
+    s.type = FxType::BeatRepeat; s.on = true;
+    std::fill (L, L + 512, 0.0f); std::fill (R, R + 512, 0.0f);
+    fx.process (L, R, 512, s);
+    bool repeatSilent = true;
+    for (int i = 0; i < 512; ++i) if (std::abs (L[i]) > 1.0e-7f || std::abs (R[i]) > 1.0e-7f) repeatSilent = false;
+    check (repeatSilent, "FX reset: beat repeat cannot replay pre-switch capture-buffer contents");
 }
 
 void testRecording()
