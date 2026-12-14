@@ -72,7 +72,8 @@ MainComponent::~MainComponent()
     engine.stopRecording();
     deviceManager.removeAudioCallback (this); deviceManager.closeAudioDevice();
     library.save();
-    for (auto& d : decks) d.reset();
+    for (auto& d : decks) d.reset(); // invalidate deck worker state before waiting for queued decoders
+    pool.removeAllJobs (true, -1);   // keep formats / library dependencies alive until every worker has exited
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr); setLookAndFeel (nullptr);
 }
 
@@ -87,7 +88,7 @@ void MainComponent::loadToDeck (int deck, const juce::File& f)
     if (deck < 0)
     {   // pick an empty deck, else a stopped deck, else A
         deck = 0;
-        if (decks[0]->engine.status.loaded.load() || decks[0]->loadState.load() != 0) { if (! decks[1]->engine.status.loaded.load()) deck = 1; else if (decks[0]->engine.status.playing.load() && ! decks[1]->engine.status.playing.load()) deck = 1; }
+        if (decks[0]->engine.status.loaded.load() || decks[0]->loadStatus() != 0) { if (! decks[1]->engine.status.loaded.load()) deck = 1; else if (decks[0]->engine.status.playing.load() && ! decks[1]->engine.status.playing.load()) deck = 1; }
     }
     decks[deck]->loadFile (f);
 }
