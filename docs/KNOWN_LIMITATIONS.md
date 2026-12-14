@@ -1,6 +1,6 @@
 # Known limitations and verification status
 
-This file is the canonical record of what has and has not been verified. The root-level `CHOOM_KNOWN_LIMITATIONS.md` points here; do not maintain a second, conflicting status table.
+This is the repository's single canonical record of what has and has not been verified. The README links here for a concise overview; release history and post-release implementation details belong in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Verified
 
