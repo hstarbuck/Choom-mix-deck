@@ -32,6 +32,6 @@ The automated test paths are intentionally different on Windows and Linux:
 
 - **Windows application job**: configures and builds the JUCE desktop application with MSVC; runs the application's headless `--selftest` suite (126 checks passed in the latest verified run); launches `--ui-smoke` to construct a real window and paint the component tree; then runs the standalone policy/scanner and FFmpeg fixture checks and validates the staged package.
 - **Linux standalone job**: does not build or launch the JUCE desktop application. It builds and runs `tools/decode_tests/decode_policy_tests.cpp` as plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer variants, then runs the FFmpeg-generated MP3 fixture suite.
-- The Windows `--ui-smoke` check is a window/component-tree smoke test. It is not the former Linux/Xvfb mouse-driven end-to-end suite and does not exercise physical audio or MIDI hardware.
+- The Windows `--ui-smoke` check is a window/component-tree smoke test. It is not a mouse-driven end-to-end interaction suite and does not exercise physical audio or MIDI hardware.
 
 Latest evidence: [Windows and Linux CI run #92](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49278523658) passed on commit [`4ed9185`](https://github.com/hstarbuck/Choom-mix-deck/commit/4ed9185dedfdc32077f89a6781ea1c9de12d2892).
