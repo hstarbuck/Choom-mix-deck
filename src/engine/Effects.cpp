@@ -34,7 +34,7 @@ void EffectProcessor::reset()
     // Invalidate the large capture/repeat rings logically. Their samples are
     // overwritten before becoming readable; clearing seconds of audio here would
     // make an effect-type change an unbounded operation on the audio callback.
-    recW = 0; recValid = 0; repActive = false; repLen = 0; repPos = 0; lfo = 0;
+    recW = 0; recValid = 0; repActive = false; repLen = 0; repPos = 0; lastOn = false; lfo = 0;
     delaySmooth = 0.0f;
 }
 
