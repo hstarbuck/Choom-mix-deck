@@ -353,6 +353,7 @@ void testDeckLoadShutdown()
     std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
     std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (os.get(), source->sampleRate, 2, 16, {}, 0));
     if (writer) { os.release(); writer->writeFromAudioSampleBuffer (source->audio, 0, (int) source->numFrames); }
+    writer.reset(); source.reset();
 
     AudioEngine engine; engine.prepare (SR, 512);
     juce::ThreadPool pool (1);
