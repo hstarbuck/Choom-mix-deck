@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "../util/AtomicXmlFile.h"
 
 namespace choom
 {
@@ -130,7 +131,11 @@ void MainComponent::timerCallback()
     if (++stateTicks > 60)
     {
         stateTicks = 0;
-        if (stateDirty) saveState();
+        if (stateDirty && ! saveState())
+        {
+            toast.setText ("Settings save failed. Changes remain pending and will be retried.", juce::dontSendNotification);
+            toastTicks = 900;
+        }
         if (! library.saveIfDirty())
         {
             toast.setText ("Library save failed. Changes remain pending and will be retried.", juce::dontSendNotification);
@@ -208,7 +213,7 @@ void MainComponent::showShortcuts()
 }
 
 // ---------------------------------------------------------------------------------------------- persistence
-void MainComponent::saveState()
+bool MainComponent::saveState()
 {
     juce::XmlElement s ("ChoomState");
     for (int i = 0; i < engine.params.size(); ++i) { auto& p = engine.params.at (i); auto* e = s.createNewChildElement ("Param"); e->setAttribute ("id", p.id); e->setAttribute ("v", p.get()); }
@@ -223,7 +228,10 @@ void MainComponent::saveState()
     s.createNewChildElement ("Rec")->setAttribute ("dir", recDir.getFullPathName());
     if (getWindowState) s.createNewChildElement ("Window")->setAttribute ("state", getWindowState());
     if (auto dev = deviceManager.createStateXml()) s.createNewChildElement ("Audio")->addChildElement (dev.release());
-    s.writeTo (appDataDir().getChildFile ("state.xml")); stateDirty = false;
+    if (! writeXmlAtomically (s, appDataDir().getChildFile ("state.xml")))
+        return false;
+    stateDirty = false;
+    return true;
 }
 
 void MainComponent::loadState()
