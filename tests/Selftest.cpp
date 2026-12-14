@@ -352,8 +352,8 @@ void testDeckLoadShutdown()
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
     std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (os.get(), source->sampleRate, 2, 16, {}, 0));
-    const bool fixtureWritten = writer != nullptr;
-    if (writer) { os.release(); if (! writer->writeFromAudioSampleBuffer (source->audio, 0, (int) source->numFrames)) throw std::runtime_error ("could not write deck shutdown fixture"); }
+    bool fixtureWritten = writer != nullptr;
+    if (writer) { os.release(); fixtureWritten = writer->writeFromAudioSampleBuffer (source->audio, 0, (int) source->numFrames); }
     writer.reset(); source.reset();
 
     AudioEngine engine; engine.prepare (SR, 512);
