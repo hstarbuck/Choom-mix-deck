@@ -9,6 +9,8 @@
 #include "app/DeckController.h"
 #include "app/ControlSurface.h"
 #include "app/Shortcuts.h"
+#include "midi/MidiSequencer.h"
+#include "util/AtomicXmlFile.h"
 #include "library/Library.h"
 #include "analysis/BpmAnalyzer.h"
 #include <cstdlib>
@@ -630,6 +632,116 @@ void testFx()
     }
 }
 
+void testReverbWetDry()
+{
+    auto render = [] (float mix)
+    {
+        EffectProcessor fx;
+        fx.prepare (SR);
+        FxSnapshot s;
+        s.type = FxType::Reverb; s.on = true; s.mix = mix; s.p1 = 0.55f; s.p2 = 0.35f;
+        const int total = (int) (SR * 2);
+        juce::AudioBuffer<float> out (2, total);
+        float L[512], R[512];
+        for (int base = 0; base < total; base += 512)
+        {
+            for (int i = 0; i < 512; ++i)
+            {
+                const float v = 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * (base + i) / SR);
+                L[i] = R[i] = v;
+            }
+            fx.process (L, R, 512, s);
+            for (int i = 0; i < 512; ++i) { out.setSample (0, base + i, L[i]); out.setSample (1, base + i, R[i]); }
+        }
+        return out;
+    };
+
+    auto dry = render (0.0f), wet = render (1.0f), half = render (0.5f);
+    double dryError = 0.0, crossfadeError = 0.0, wetEnergy = 0.0;
+    for (int i = SR / 2; i < dry.getNumSamples(); ++i)
+    {
+        const float source = 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / SR);
+        dryError = std::max (dryError, (double) std::abs (dry.getSample (0, i) - source));
+        const float expected = 0.5f * (dry.getSample (0, i) + wet.getSample (0, i));
+        crossfadeError = std::max (crossfadeError, (double) std::abs (half.getSample (0, i) - expected));
+        wetEnergy += (double) wet.getSample (0, i) * wet.getSample (0, i);
+    }
+    check (dryError < 1.0e-5, "FX Reverb: 0% wet is an unchanged dry signal", juce::String (dryError, 8));
+    check (crossfadeError < 1.0e-5, "FX Reverb: 50% mix is a per-sample linear crossfade of dry and wet", juce::String (crossfadeError, 8));
+    check (wetEnergy > 1.0, "FX Reverb: 100% wet produces a wet-only signal");
+}
+
+void testJogThreadSafety()
+{
+    DeckEngine deck;
+    JogController jog (deck);
+    std::atomic<bool> go { false };
+    std::thread mouse ([&]
+    {
+        while (! go.load (std::memory_order_acquire)) std::this_thread::yield();
+        for (int i = 0; i < 20000; ++i)
+        {
+            jog.touch (true);
+            jog.scratchDelta (0.002, 0.004);
+            jog.touch (false);
+        }
+    });
+    std::thread midi ([&]
+    {
+        while (! go.load (std::memory_order_acquire)) std::this_thread::yield();
+        for (int i = 0; i < 20000; ++i)
+        {
+            jog.touchAuto (true);
+            jog.scratchDelta (-0.001, 0.003);
+            if ((i & 1) == 0) jog.touchAuto (false);
+            (void) jog.isTouched();
+        }
+        jog.touchAuto (false);
+    });
+    go.store (true, std::memory_order_release);
+    mouse.join(); midi.join();
+
+    jog.touchAuto (true);
+    jog.touch (true);
+    jog.touchAuto (false);
+    const bool manualSurvivesAutoRelease = jog.isTouched();
+    jog.touch (false);
+    check (manualSurvivesAutoRelease && ! jog.isTouched(),
+           "Jog input: concurrent mouse/MIDI state is synchronised and automatic release cannot cancel a manual hold");
+}
+
+void testAtomicStateSave()
+{
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_atomic_state_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    const auto target = dir.getChildFile ("state.xml");
+    juce::XmlElement first ("ChoomState"); first.setAttribute ("generation", 1);
+    const bool firstSaved = writeXmlAtomically (first, target);
+    juce::XmlElement second ("ChoomState"); second.setAttribute ("generation", 2);
+    const bool secondSaved = writeXmlAtomically (second, target);
+    auto loaded = juce::XmlDocument::parse (target);
+    const bool latest = loaded != nullptr && loaded->getIntAttribute ("generation") == 2;
+
+    const auto occupied = dir.getChildFile ("occupied");
+    occupied.createDirectory();
+    const auto sentinel = occupied.getChildFile ("keep.txt");
+    sentinel.replaceWithText ("preserve");
+    const bool failedSafely = ! writeXmlAtomically (second, occupied)
+                           && occupied.isDirectory() && sentinel.loadFileAsString() == "preserve";
+    check (firstSaved && secondSaved && latest, "Application state: atomic XML save replaces a complete prior state");
+    check (failedSafely, "Application state: failed replacement preserves the existing destination");
+    dir.deleteRecursively();
+}
+
+void testMidiSequencerPlaceholder()
+{
+    MidiSequencer sequencer;
+    const bool unavailable = sequencer.start() == MidiSequencer::StartResult::NotImplemented;
+    sequencer.stop();
+    check (unavailable && ! sequencer.isRunning(),
+           "MIDI sequencer: reserved extension point remains explicitly inert until its implementation is tested");
+}
+
 void testFxReset()
 {
     EffectProcessor fx;
@@ -1044,7 +1156,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
