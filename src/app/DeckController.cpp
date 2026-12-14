@@ -10,6 +10,7 @@ DeckController::DeckController (int idx, AudioEngine& e, Library& l, juce::Audio
 
 DeckController::~DeckController()
 {
+    std::lock_guard<std::mutex> callbackLock (asyncState->callbackMutex);
     asyncState->alive.store (false, std::memory_order_release);
     asyncState->serial.fetch_add (1, std::memory_order_acq_rel);
     asyncState->status.store (0, std::memory_order_release);
@@ -40,6 +41,7 @@ void DeckController::loadFile (const juce::File& f)
         {
             juce::MessageManager::callAsync ([state, serial, self, err]
             {
+                std::lock_guard<std::mutex> callbackLock (state->callbackMutex);
                 if (! state->alive.load (std::memory_order_acquire)
                     || state->serial.load (std::memory_order_acquire) != serial) return;
                 state->status.store (0, std::memory_order_release);
@@ -58,6 +60,7 @@ void DeckController::loadFile (const juce::File& f)
         if (cancelled()) return;
         juce::MessageManager::callAsync ([state, serial, self, t, a, path = f.getFullPathName()]
         {
+            std::lock_guard<std::mutex> callbackLock (state->callbackMutex);
             if (! state->alive.load (std::memory_order_acquire)
                 || state->serial.load (std::memory_order_acquire) != serial) return;
             self->finishLoad (t, a, path);
