@@ -42,7 +42,7 @@ public:
     DeckEngine& engine;
     JogController jog;
     const int index;
-    std::atomic<int> loadState { 0 };                   // 0 idle, 1 decoding, 2 analysing
+    int loadStatus() const noexcept { return asyncState->status.load (std::memory_order_acquire); }
     juce::String statusText;
     std::function<void()> onTrackChanged;
     std::function<void (const juce::String&)> onError;
@@ -53,8 +53,13 @@ private:
 
     AudioEngine& audio; Library& lib; juce::AudioFormatManager& formats; juce::ThreadPool& pool;
     std::shared_ptr<TrackData> trk;
-    std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
-    std::atomic<unsigned> loadSerial { 0 };
+    struct AsyncState
+    {
+        std::atomic<bool> alive { true };
+        std::atomic<unsigned> serial { 0 };
+        std::atomic<int> status { 0 }; // 0 idle, 1 decoding / analysing
+    };
+    std::shared_ptr<AsyncState> asyncState { std::make_shared<AsyncState>() };
     double lastHot[kNumHotCues]; double lastCue = -2; double lastLoopAutoBeats = 0;
     std::vector<double> taps;
 };
