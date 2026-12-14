@@ -13,13 +13,19 @@ public:
     static constexpr double kSecondsPerRev = 1.8;          // 33 1/3 rpm
     static constexpr double kNominalRadPerSec = 3.4907;    // one 33 1/3 rpm revolution per 1.8 s
 
-    // Mouse / explicit MIDI touch is a manual owner. MIDI scratch gestures may
-    // acquire a separate automatic owner, so one input cannot release the
-    // platter while the other is still holding it.
-    void touch (bool down)
+    // Each input source owns its own touch state. Releasing one source cannot
+    // cancel another source that is still holding the platter.
+    void touch (bool down) // mouse / direct UI ownership
     {
         const juce::ScopedLock sl (lock);
-        manualTouched = down;
+        mouseTouched = down;
+        updateTouchLocked();
+    }
+
+    void touchMidi (bool down) // explicit MIDI touch-button ownership
+    {
+        const juce::ScopedLock sl (lock);
+        midiTouched = down;
         updateTouchLocked();
     }
 
@@ -33,7 +39,7 @@ public:
     void scratchDelta (double radians, double dt)
     {
         const juce::ScopedLock sl (lock);
-        if (! (manualTouched || autoTouched)) return;
+        if (! (mouseTouched || midiTouched || autoTouched)) return;
         const double sens = deck.settings.jogSensitivity.load(), curve = deck.settings.jogCurve.load();
         double gain = 1.0;
         if (dt > 1.0e-4 && curve != 1.0) gain = clampv (std::pow (std::abs (radians) / dt / kNominalRadPerSec, curve - 1.0), 0.25, 4.0);
@@ -51,12 +57,12 @@ public:
     bool isTouched() const
     {
         const juce::ScopedLock sl (lock);
-        return manualTouched || autoTouched;
+        return mouseTouched || midiTouched || autoTouched;
     }
 private:
     void updateTouchLocked()
     {
-        const bool nowTouched = manualTouched || autoTouched;
+        const bool nowTouched = mouseTouched || midiTouched || autoTouched;
         if (nowTouched == wasTouched) return;
         if (nowTouched)
         {
@@ -71,6 +77,6 @@ private:
     DeckEngine& deck;
     mutable juce::CriticalSection lock;
     double offset = 0.0;
-    bool manualTouched = false, autoTouched = false, wasTouched = false;
+    bool mouseTouched = false, midiTouched = false, autoTouched = false, wasTouched = false;
 };
 }
