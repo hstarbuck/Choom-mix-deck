@@ -69,9 +69,13 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
-    saveState(); stopTimer(); silent.stopTimer(); midi.closeAll();
+    stopTimer(); silent.stopTimer(); midi.closeAll();
     engine.stopRecording();
-    deviceManager.removeAudioCallback (this); deviceManager.closeAudioDevice();
+    // Stop further device callbacks before taking the final settings snapshot,
+    // but keep the device open long enough to capture its state XML.
+    deviceManager.removeAudioCallback (this);
+    saveState();
+    deviceManager.closeAudioDevice();
     library.save();
     for (auto& d : decks) d.reset(); // invalidate deck worker state before waiting for queued decoders
     pool.removeAllJobs (true, -1);   // keep formats / library dependencies alive until every worker has exited
@@ -131,7 +135,7 @@ void MainComponent::timerCallback()
     if (++stateTicks > 60)
     {
         stateTicks = 0;
-        if (stateDirty && ! saveState())
+        if (stateRevision.load (std::memory_order_acquire) != savedStateRevision && ! saveState())
         {
             toast.setText ("Settings save failed. Changes remain pending and will be retried.", juce::dontSendNotification);
             toastTicks = 900;
@@ -215,6 +219,7 @@ void MainComponent::showShortcuts()
 // ---------------------------------------------------------------------------------------------- persistence
 bool MainComponent::saveState()
 {
+    const auto revision = stateRevision.load (std::memory_order_acquire);
     juce::XmlElement s ("ChoomState");
     for (int i = 0; i < engine.params.size(); ++i) { auto& p = engine.params.at (i); auto* e = s.createNewChildElement ("Param"); e->setAttribute ("id", p.id); e->setAttribute ("v", p.get()); }
     for (int d = 0; d < kNumDecks; ++d)
@@ -230,7 +235,7 @@ bool MainComponent::saveState()
     if (auto dev = deviceManager.createStateXml()) s.createNewChildElement ("Audio")->addChildElement (dev.release());
     if (! writeXmlAtomically (s, appDataDir().getChildFile ("state.xml")))
         return false;
-    stateDirty = false;
+    savedStateRevision = revision;
     return true;
 }
 
