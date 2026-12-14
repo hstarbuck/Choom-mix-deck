@@ -669,6 +669,32 @@ void testReverbWetDry()
     check (dryError < 1.0e-5, "FX Reverb: 0% wet is an unchanged dry signal", juce::String (dryError, 8));
     check (crossfadeError < 1.0e-5, "FX Reverb: 50% mix is a per-sample linear crossfade of dry and wet", juce::String (crossfadeError, 8));
     check (wetEnergy > 1.0, "FX Reverb: 100% wet produces a wet-only signal");
+
+    // Switching away from and back to reverb must discard its previous tail.
+    EffectProcessor resetFx;
+    resetFx.prepare (SR);
+    FxSnapshot resetState;
+    resetState.type = FxType::Reverb; resetState.on = true; resetState.mix = 1.0f;
+    float L[512], R[512];
+    for (int block = 0; block < 100; ++block)
+    {
+        for (int i = 0; i < 512; ++i)
+        {
+            const float v = 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * (block * 512 + i) / SR);
+            L[i] = R[i] = v;
+        }
+        resetFx.process (L, R, 512, resetState);
+    }
+    resetState.type = FxType::HPF;
+    std::fill (L, L + 512, 0.0f); std::fill (R, R + 512, 0.0f);
+    resetFx.process (L, R, 512, resetState);
+    resetState.type = FxType::Reverb;
+    std::fill (L, L + 512, 0.0f); std::fill (R, R + 512, 0.0f);
+    resetFx.process (L, R, 512, resetState);
+    float residual = 0.0f;
+    for (int i = 0; i < 512; ++i) residual = std::max (residual, std::max (std::abs (L[i]), std::abs (R[i])));
+    check (residual < 1.0e-7f, "FX Reverb: switching effect types clears the previous reverb tail", juce::String (residual, 9));
+}
 }
 
 void testJogThreadSafety()
