@@ -696,7 +696,6 @@ void testReverbWetDry()
     for (int i = 0; i < 512; ++i) residual = std::max (residual, std::max (std::abs (L[i]), std::abs (R[i])));
     check (residual < 1.0e-7f, "FX Reverb: switching effect types clears the previous reverb tail", juce::String (residual, 9));
 }
-}
 
 void testJogThreadSafety()
 {
