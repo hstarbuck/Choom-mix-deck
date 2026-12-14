@@ -93,6 +93,7 @@ void EffectProcessor::process (float* L, float* R, int n, const FxSnapshot& s)
     {
         p1Cur += p1Step; p2Cur += p2Step;
         const float m = mixSm.getNextValue();
+        mixRamp[(size_t) i] = m;
         float in[2] = { ch[0][i], ch[1][i] }, out[2] = { in[0], in[1] };
         switch (s.type)
         {
@@ -190,9 +191,14 @@ void EffectProcessor::process (float* L, float* R, int n, const FxSnapshot& s)
         float wetL[kMaxBlock], wetR[kMaxBlock];
         std::memcpy (wetL, L, sizeof (float) * (size_t) n); std::memcpy (wetR, R, sizeof (float) * (size_t) n);
         reverb.processStereo (wetL, wetR, n);
-        // mixSm was advanced in the main loop for n samples; re-derive a per-sample ramp for the add
-        const float m0 = mixSm.getCurrentValue();
-        for (int i = 0; i < n; ++i) { L[i] += wetL[i] * m0 * 0.8f; R[i] += wetR[i] * m0 * 0.8f; }
+        // The reverb processor is configured wet-only. Apply the same per-sample
+        // smoothed crossfade as every other effect: 0 = dry, 1 = wet.
+        for (int i = 0; i < n; ++i)
+        {
+            const float m = mixRamp[(size_t) i];
+            L[i] = L[i] * (1.0f - m) + wetL[i] * m;
+            R[i] = R[i] * (1.0f - m) + wetR[i] * m;
+        }
     }
     lastOn = active; p1Cur = p1t; p2Cur = p2t;
 }
