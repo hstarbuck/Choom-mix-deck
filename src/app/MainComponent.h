@@ -38,7 +38,7 @@ private:
     void openSettings();
     void showShortcuts();
     void loadState();
-    void persist() { stateDirty = true; }
+    void persist() { stateRevision.fetch_add (1, std::memory_order_release); }
     struct SilentClock : public juce::HighResolutionTimer
     {
         AudioEngine* e = nullptr; juce::AudioBuffer<float> buf { 4, 480 };
@@ -68,7 +68,9 @@ private:
     juce::TextButton recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
     juce::StringArray midiDevices;
     juce::File recDir { juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("CHOOM Recordings") };
-    bool stateDirty = false; int stateTicks = 0, toastTicks = 0;
+    std::atomic<juce::uint64> stateRevision { 0 };
+    juce::uint64 savedStateRevision = 0; // message-thread only
+    int stateTicks = 0, toastTicks = 0;
     juce::int64 shownRecordingDropouts = 0; std::unique_ptr<juce::FileChooser> chooser;
     juce::Component::SafePointer<juce::DialogWindow> settingsWin;
     juce::String pendingWindowState;
