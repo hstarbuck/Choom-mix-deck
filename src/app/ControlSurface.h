@@ -19,7 +19,7 @@ public:
     void tick();                                   // ~30 Hz: releases auto-touched jog platters
     static bool isToggleParam (const Param& p);
 private:
-    struct JogState { juce::CriticalSection lock; double lastT = 0.0; };
+    struct JogState { juce::CriticalSection lock; double lastT = 0.0, lastScratchT = 0.0; };
     AudioEngine& audio; DeckController* decks[2]; SurfaceHooks hooks;
     std::shared_ptr<JogState> jog[2] { std::make_shared<JogState>(), std::make_shared<JogState>() };
 };
