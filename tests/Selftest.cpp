@@ -701,13 +701,18 @@ void testJogThreadSafety()
     go.store (true, std::memory_order_release);
     mouse.join(); midi.join();
 
-    jog.touchMidi (true);
+    jog.touchAuto (true);
     jog.touch (true);
-    jog.touchMidi (false);
-    const bool manualSurvivesAutoRelease = jog.isTouched();
+    jog.touchAuto (false);
+    const bool mouseSurvivesAutoRelease = jog.isTouched();
     jog.touch (false);
-    check (manualSurvivesAutoRelease && ! jog.isTouched(),
-           "Jog input: concurrent mouse/MIDI state is synchronised and automatic release cannot cancel a manual hold");
+    jog.touchMidi (true);
+    jog.touchAuto (true);
+    jog.touchMidi (false);
+    const bool autoSurvivesMidiRelease = jog.isTouched();
+    jog.touchAuto (false);
+    check (mouseSurvivesAutoRelease && autoSurvivesMidiRelease && ! jog.isTouched(),
+           "Jog input: concurrent mouse/MIDI state is synchronised and one source cannot cancel another source's touch");
 }
 
 void testAtomicStateSave()
