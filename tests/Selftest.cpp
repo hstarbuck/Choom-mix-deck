@@ -342,6 +342,39 @@ void testHandoffStress()
     check (alive == (last ? 1 : 0), "Handoff stress: every replaced track is reclaimed", "alive=" + juce::String (alive));
 }
 
+void testDeckLoadShutdown()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_deck_shutdown_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    auto source = rampTrack (2.0);
+    const auto file = dir.getChildFile ("queued.wav");
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
+    std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (os.get(), source->sampleRate, 2, 16, {}, 0));
+    if (writer) { os.release(); writer->writeFromAudioSampleBuffer (source->audio, 0, (int) source->numFrames); }
+
+    AudioEngine engine; engine.prepare (SR, 512);
+    juce::ThreadPool pool (1);
+    juce::WaitableEvent releaseWorker;
+    std::atomic<bool> blockerEntered { false };
+    pool.addJob ([&] { blockerEntered.store (true, std::memory_order_release); releaseWorker.wait(); });
+    for (int i = 0; i < 500 && ! blockerEntered.load (std::memory_order_acquire); ++i) juce::Thread::sleep (1);
+    bool callbackAfterDestruction = false;
+    {
+        Library library (dir);
+        DeckController deck (0, engine, library, fm, pool);
+        deck.onTrackChanged = [&] { callbackAfterDestruction = true; };
+        deck.loadFile (file); // queued behind the blocker, so destruction precedes worker execution
+    }
+    releaseWorker.signal();
+    for (int i = 0; i < 5000 && pool.getNumJobs() > 0; ++i) juce::Thread::sleep (1);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    check (blockerEntered.load() && pool.getNumJobs() == 0 && ! callbackAfterDestruction,
+           "Deck loading: queued work is cancelled safely when its controller is destroyed");
+    dir.deleteRecursively();
+}
+
 void testCueRestore()
 {
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_cue_test"); dir.deleteRecursively(); dir.createDirectory();
@@ -966,7 +999,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
-                      { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
+                      { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
