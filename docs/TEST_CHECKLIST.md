@@ -12,7 +12,7 @@ The CI workflow has separate Windows application and Linux standalone paths; the
 - Stages the Windows package, checks runtime dependencies, launches the staged app, tests relocation and verifies package checksums.
 
 ### Linux standalone job
-- Does **not** build or launch the JUCE desktop application; there is no Linux/Xvfb application UI test in this workflow.
+- Does **not** build or launch the JUCE desktop application; this workflow has no Linux desktop-application UI test.
 - Builds and runs `tools/decode_tests/decode_policy_tests.cpp` in plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer configurations.
 - Runs the FFmpeg-generated MP3 fixture suite.
 
