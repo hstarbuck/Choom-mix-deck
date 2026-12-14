@@ -28,12 +28,13 @@ public:
 private:
     struct Delay
     {
-        std::vector<float> buf; int size = 0, w = 0;
-        void init (int n) { buf.assign ((size_t) n, 0.0f); size = n; w = 0; }
-        void clear() { std::fill (buf.begin(), buf.end(), 0.0f); w = 0; }
-        void push (float x) { buf[(size_t) w] = x; if (++w >= size) w = 0; }
+        std::vector<float> buf; int size = 0, w = 0, valid = 0;
+        void init (int n) { buf.assign ((size_t) n, 0.0f); size = n; w = 0; valid = 0; }
+        void clear() noexcept { w = 0; valid = 0; }
+        void push (float x) { buf[(size_t) w] = x; if (++w >= size) w = 0; if (valid < size) ++valid; }
         float read (double d) const noexcept
         {
+            if (size <= 0 || d > (double) valid) return 0.0f;
             double rp = (double) w - d; while (rp < 0) rp += size; while (rp >= size) rp -= size;
             const int i0 = (int) rp, i1 = (i0 + 1) % size; const float f = (float) (rp - i0);
             return buf[(size_t) i0] * (1.0f - f) + buf[(size_t) i1] * f;
@@ -53,7 +54,7 @@ private:
     // modulation
     double lfo = 0.0; float p1Cur = 0.5f, p2Cur = 0.5f;
     // beat repeat
-    std::vector<float> rec[2], rep[2]; int recW = 0, recSize = 0, repLen = 0; double repPos = 0.0; bool repActive = false;
+    std::vector<float> rec[2], rep[2]; int recW = 0, recSize = 0, recValid = 0, repLen = 0; double repPos = 0.0; bool repActive = false;
     // noise
     juce::Random rng;
     float noiseBp[2] = { 0, 0 };
