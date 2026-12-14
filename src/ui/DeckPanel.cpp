@@ -146,15 +146,16 @@ void DeckPanel::refreshTexts()
     const bool loaded = eng.status.loaded.load();
     const double sr = std::max (1.0, eng.status.trackSR.load());
     const double pos = eng.status.pos.load() / sr, len = eng.status.trackFrames.load() / sr;
-    if (dc.loadState.load() != 0) { status.setText (dc.loadState.load() == 1 ? "DECODING..." : "ANALYSING BPM / KEY...", juce::dontSendNotification); title.setText (dc.statusText, juce::dontSendNotification); }
+    const int loadState = dc.loadStatus();
+    if (loadState != 0) { status.setText (loadState == 1 ? "DECODING..." : "ANALYSING BPM / KEY...", juce::dontSendNotification); title.setText (dc.statusText, juce::dontSendNotification); }
     else status.setText ({}, juce::dontSendNotification);
-    if (loaded && dc.loadState.load() == 0)
+    if (loaded && loadState == 0)
     {
         auto t = dc.track();
         if (t) { title.setText (t->title, juce::dontSendNotification); artist.setText (t->artist.isEmpty() ? "-" : t->artist, juce::dontSendNotification); keyLabel.setText (KeyAnalyzer::camelot (t->analysis.key) + "  " + KeyAnalyzer::name (t->analysis.key), juce::dontSendNotification); }
         elapsed.setText (fmtTime (pos), juce::dontSendNotification); remaining.setText (fmtTime (len - pos, true), juce::dontSendNotification);
     }
-    else if (dc.loadState.load() == 0) { title.setText ("DECK " + juce::String::charToString ((juce::juce_wchar) ('A' + idx)) + " - drop a track here", juce::dontSendNotification); artist.setText ({}, juce::dontSendNotification); keyLabel.setText ({}, juce::dontSendNotification); elapsed.setText ("--:--.-", juce::dontSendNotification); remaining.setText ({}, juce::dontSendNotification); }
+    else if (loadState == 0) { title.setText ("DECK " + juce::String::charToString ((juce::juce_wchar) ('A' + idx)) + " - drop a track here", juce::dontSendNotification); artist.setText ({}, juce::dontSendNotification); keyLabel.setText ({}, juce::dontSendNotification); elapsed.setText ("--:--.-", juce::dontSendNotification); remaining.setText ({}, juce::dontSendNotification); }
     const double eff = eng.effectiveBpm(), base = eng.gridBpm.load();
     bpmLabel.setText (base > 1 ? juce::String (eff, 2) : "---", juce::dontSendNotification);
     jogWheel.centreText = base > 1 ? juce::String (eff, 1) : "";
