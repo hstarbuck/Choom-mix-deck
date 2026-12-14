@@ -1,6 +1,6 @@
 # Known limitations and verification status
 
-This is the repository's single canonical record of what has and has not been verified. The README links here for a concise overview; release history and post-release implementation details belong in [CHANGELOG.md](../CHANGELOG.md).
+This is the repository's single canonical record of what has and has not been verified. The README links here for a concise overview; release history, post-release implementation details and their commit/CI evidence belong in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Verified
 
@@ -10,8 +10,6 @@ This is the repository's single canonical record of what has and has not been ve
 | **MP3 compatibility** | Windows CI runs generated-MP3 fixture tests and verifies the bundled genuine FFmpeg executable, its runtime dependencies and relocated fallback decode. The maintainer manually confirmed that the two original problem MP3s load in the current app and that one plays through to the end. These tests do not guarantee recovery of every damaged or unusual MP3. |
 | **Linux** | CI runs standalone decoder/policy tests in plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer configurations, plus generated-MP3 fixture tests. **CI does not build or launch the JUCE desktop application on Linux.** No Linux GUI, audio-device or desktop playback claim is made. |
 | **Application self-test** | Runs without an audio device. The Windows CI job requires a zero exit code and a report without `[FAIL]` entries. |
-| **Library recovery and saving** | Verified on commit [`c1c14ed`](https://github.com/hstarbuck/Choom-mix-deck/commit/c1c14ed4580a604d1ba43e1ae50f29ebfddb465b) in [Windows/Linux CI run #45](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49175108497). Malformed `library.xml` is preserved in a timestamped backup; if that backup cannot be made, saving is blocked. Saves write to a temporary sibling, flush and check the stream status, then replace the destination. A failed replacement leaves the original file intact and the library dirty for retry. Regression tests cover corrupt XML backup and failed-replacement preservation/retry. |
-| **Recording integrity safeguards** | Verified on commit [`c1c14ed`](https://github.com/hstarbuck/Choom-mix-deck/commit/c1c14ed4580a604d1ba43e1ae50f29ebfddb465b) in [CI run #45](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49175108497). A device sample-rate change stops the recording; elapsed time uses the WAV's original sample rate. Failed writer-buffer submissions are counted and excluded from recorded duration, while stop-time lock contention is not treated as a dropout. Regression tests cover rate changes and a deliberately constrained writer queue. |
 
 ## Not yet verified / limited hardware coverage
 
