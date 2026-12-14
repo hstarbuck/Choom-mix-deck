@@ -352,7 +352,8 @@ void testDeckLoadShutdown()
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
     std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (os.get(), source->sampleRate, 2, 16, {}, 0));
-    if (writer) { os.release(); writer->writeFromAudioSampleBuffer (source->audio, 0, (int) source->numFrames); }
+    const bool fixtureWritten = writer != nullptr;
+    if (writer) { os.release(); if (! writer->writeFromAudioSampleBuffer (source->audio, 0, (int) source->numFrames)) throw std::runtime_error ("could not write deck shutdown fixture"); }
     writer.reset(); source.reset();
 
     AudioEngine engine; engine.prepare (SR, 512);
@@ -371,7 +372,7 @@ void testDeckLoadShutdown()
     releaseWorker.signal();
     for (int i = 0; i < 5000 && pool.getNumJobs() > 0; ++i) juce::Thread::sleep (1);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
-    check (blockerEntered.load() && pool.getNumJobs() == 0 && ! callbackAfterDestruction,
+    check (fixtureWritten && blockerEntered.load() && pool.getNumJobs() == 0 && ! callbackAfterDestruction,
            "Deck loading: queued work is cancelled safely when its controller is destroyed");
     dir.deleteRecursively();
 }
