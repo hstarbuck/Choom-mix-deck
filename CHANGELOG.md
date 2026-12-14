@@ -4,8 +4,6 @@ Notable changes to CHOOM MIX DECK are recorded here. This file captures release 
 
 ## Unreleased — changes on `main` after v0.1.0
 
-The following library-save and recording-integrity changes were implemented after the v0.1.0 release.
-
 ### Library recovery and save integrity
 
 - Malformed `library.xml` is copied to a timestamped backup before recovery. If that backup cannot be created, saving is blocked so the damaged original is not overwritten.
@@ -21,13 +19,37 @@ The following library-save and recording-integrity changes were implemented afte
 - The audio thread rechecks recording state after writer-lock contention so normal shutdown is not reported as a dropout.
 - Regression tests cover sample-rate changes and a deliberately constrained writer queue.
 
+### Jog-wheel concurrency
+
+- Jog touch state is protected against concurrent mouse, MIDI and automatic-scratch input. These are tracked as independent touch owners, so one source releasing cannot cancel another source's touch.
+- Per-deck MIDI jog timing state is synchronised between MIDI callbacks and the UI timer. Automatic touch expiry is refreshed by scratch movement, not unrelated pitch-bend input.
+- Regression coverage exercises concurrent touch/scratch activity and independent touch-source ownership. Physical MIDI controller timing and latency still require hardware validation.
+
+### Application settings persistence
+
+- Application state is written through a temporary sibling XML file and replaces the previous state only after a successful write/flush.
+- An atomic state revision tracks changes that occur during a save; a successful save only acknowledges the revision it captured, leaving later changes dirty for retry.
+- Failed saves remain dirty and are retried by the timer. Shutdown ordering removes the audio callback and saves state before closing the device manager.
+- Regression coverage verifies successful XML round-trip and preservation of an existing file when replacement fails.
+
+### Reverb wet/dry mix
+
+- Reverb now renders a wet-only signal and crossfades it against the dry input, matching the wet/dry semantics used by the other effects instead of adding the wet signal on top of the dry signal.
+- The mix ramp is applied per sample, preserving smooth automation within an audio block.
+- Regression coverage checks dry-only, wet-only, midpoint crossfade and reverb-tail reset behaviour.
+
+### MIDI sequencer boundary
+
+- Added an intentionally inert `MidiSequencer` scaffold. Starting it returns `NotImplemented`; it remains stopped and is not connected to the UI or action registry.
+- The scaffold documents implementation constraints for audio-thread safety, deterministic note-off/panic handling, transport timing, MIDI output ownership and pattern validation/persistence.
+- This is architectural groundwork only; a functioning MIDI sequencer is not implemented.
+
 ### Verification
 
-- Implementation and regression tests: commit [`c1c14ed`](https://github.com/hstarbuck/Choom-mix-deck/commit/c1c14ed4580a604d1ba43e1ae50f29ebfddb465b).
-- Windows application build, self-test (115 passed, 0 failed), UI smoke test, package checks and Linux standalone suite: [CI run #45](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49175108497) — passed.
-- Documentation follow-up: commit [`eaa14f0`](https://github.com/hstarbuck/Choom-mix-deck/commit/eaa14f01e35a58ddbdc282ddd90ef0f51aad9729); [CI run #46](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49175716250) — passed.
-
-These changes are on `main`; they are **not included in the published v0.1.0 ZIP**. No later version or release has been published for them.
+- The latest verified application/test commit is [`4ed9185`](https://github.com/hstarbuck/Choom-mix-deck/commit/4ed9185dedfdc32077f89a6781ea1c9de12d2892).
+- [CI run #92](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49278523658) passed: Windows JUCE application build, 126 self-tests (126 passed, 0 failed), real-window/component-tree UI smoke, standalone policy/scanner and FFmpeg fixture checks, staged-package launch/relocation/checksum validation, and Linux standalone plain/ThreadSanitizer/ASan+UBSan plus FFmpeg fixture checks.
+- The Linux job is a standalone decoder/policy and fixture test path; it does not build or run the JUCE desktop application.
+- The above post-release changes are on `main`; they are **not included in the published v0.1.0 ZIP**. No later version or release has been published for them.
 
 ## v0.1.0 — 2026-12-13
 
