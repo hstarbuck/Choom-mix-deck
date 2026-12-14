@@ -24,7 +24,7 @@ public:
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
     bool keyStateChanged (bool isDown) override;
-    void saveState();
+    bool saveState();
     std::function<juce::String()> getWindowState; std::function<void (const juce::String&)> setWindowState;
     void restoreWindow();
 
