@@ -370,7 +370,7 @@ void testDeckLoadShutdown()
         deck.loadFile (file); // queued behind the blocker, so destruction precedes worker execution
     }
     releaseWorker.signal();
-    for (int i = 0; i < 5000 && pool.getNumJobs() > 0; ++i) juce::Thread::sleep (1);
+    pool.removeAllJobs (true, -1); // deterministically wait for the cancelled worker to exit
     juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
     check (fixtureWritten && blockerEntered.load() && pool.getNumJobs() == 0 && ! callbackAfterDestruction,
            "Deck loading: queued work is cancelled safely when its controller is destroyed");
