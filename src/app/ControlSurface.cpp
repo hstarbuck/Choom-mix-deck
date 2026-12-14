@@ -49,20 +49,28 @@ ControlSurface::ControlSurface (ActionRegistry& reg, AudioEngine& e, DeckControl
         // jog
         auto js = jog[d]; auto ticks = hooks.jogTicksPerRev;
         auto radians = [ticks] (float t) { return (double) t * juce::MathConstants<double>::twoPi / (double) (ticks ? ticks->load() : 1200.0f); };
-        add (p + "jog.touch", n + "Jog touch", g, true, [dc, js] (float v) { js->autoTouched = false; dc->jog.touch (v > 0.5f); });
+        add (p + "jog.touch", n + "Jog touch", g, true, [dc, js] (float v)
+        {
+            const juce::ScopedLock sl (js->lock);
+            js->lastT = 0.0;
+            dc->jog.touch (v > 0.5f);
+        });
         add (p + "jog.scratch", n + "Jog scratch (relative)", g, true, [dc, js, radians] (float t)
         {
+            const juce::ScopedLock sl (js->lock);
             const double now = juce::Time::getMillisecondCounterHiRes(); const double dt = js->lastT > 0 ? (now - js->lastT) / 1000.0 : 0.005; js->lastT = now;
-            if (! dc->jog.isTouched()) { dc->jog.touch (true); js->autoTouched = true; }
+            if (! dc->jog.isTouched()) dc->jog.touchAuto (true);
             dc->jog.scratchDelta (radians (t), clampv (dt, 0.0005, 0.05));
         });
         add (p + "jog.bend", n + "Jog pitch bend (relative)", g, true, [dc, js, radians] (float t)
         {
+            const juce::ScopedLock sl (js->lock);
             const double now = juce::Time::getMillisecondCounterHiRes(); const double dt = js->lastT > 0 ? (now - js->lastT) / 1000.0 : 0.01; js->lastT = now;
             dc->jog.bendVelocity (radians (t) / clampv (dt, 0.002, 0.1));
         });
         add (p + "jog.wheel", n + "Jog wheel (relative; scratch when touched, else bend)", g, true, [dc, js, radians] (float t)
         {
+            const juce::ScopedLock sl (js->lock);
             const double now = juce::Time::getMillisecondCounterHiRes(); const double dt = js->lastT > 0 ? (now - js->lastT) / 1000.0 : 0.01; js->lastT = now;
             if (dc->jog.isTouched()) dc->jog.scratchDelta (radians (t), clampv (dt, 0.0005, 0.05)); else dc->jog.bendVelocity (radians (t) / clampv (dt, 0.002, 0.1));
         });
@@ -93,6 +101,13 @@ void ControlSurface::tick()
 {
     const double now = juce::Time::getMillisecondCounterHiRes();
     for (int d = 0; d < kNumDecks; ++d)
-        if (jog[d]->autoTouched && decks[d]->jog.isTouched() && now - jog[d]->lastT > 140.0) { decks[d]->jog.touch (false); jog[d]->autoTouched = false; }
+    {
+        const juce::ScopedLock sl (jog[d]->lock);
+        if (jog[d]->lastT > 0.0 && now - jog[d]->lastT > 140.0)
+        {
+            decks[d]->jog.touchAuto (false);
+            jog[d]->lastT = 0.0;
+        }
+    }
 }
 }
