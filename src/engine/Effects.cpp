@@ -31,8 +31,11 @@ void EffectProcessor::reset()
     reverb.reset();
     for (auto& a : apZ) for (auto& z : a) z = 0;
     fbLp[0] = fbLp[1] = 0; noiseBp[0] = noiseBp[1] = 0;
-    for (int c = 0; c < 2; ++c) { std::fill (rec[c].begin(), rec[c].end(), 0.0f); std::fill (rep[c].begin(), rep[c].end(), 0.0f); }
-    recW = 0; repActive = false; repLen = 0; repPos = 0; lfo = 0;
+    // Invalidate the large capture/repeat rings logically. Their samples are
+    // overwritten before becoming readable; clearing seconds of audio here would
+    // make an effect-type change an unbounded operation on the audio callback.
+    recW = 0; recValid = 0; repActive = false; repLen = 0; repPos = 0; lfo = 0;
+    delaySmooth = 0.0f;
 }
 
 void EffectProcessor::process (float* L, float* R, int n, const FxSnapshot& s)
@@ -54,9 +57,14 @@ void EffectProcessor::process (float* L, float* R, int n, const FxSnapshot& s)
         for (int i = 0; i < n; ++i)
         {
             for (int c = 0; c < 2; ++c) rec[c][(size_t) recW] = ch[c][i];
+            if (recValid < recSize) ++recValid;
             if (trig && i == 0)
             {
-                for (int c = 0; c < 2; ++c) for (int k = 0; k < len; ++k) rep[c][(size_t) k] = rec[c][(size_t) ((recW - len + k + recSize * 2) % recSize)];
+                const int missing = len - std::min (len, recValid);
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < len; ++k)
+                        rep[c][(size_t) k] = k < missing ? 0.0f
+                            : rec[c][(size_t) ((recW - len + k + recSize * 2) % recSize)];
                 repLen = len; repPos = 0; repActive = true;
             }
             recW = (recW + 1) % recSize;
