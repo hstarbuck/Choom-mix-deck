@@ -43,6 +43,7 @@ private:
     double sr = 44100.0;
     FxType lastType = FxType::None; bool lastOn = false;
     juce::SmoothedValue<float> mixSm;
+    std::array<float, kMaxBlock> mixRamp {};
     // delay-based
     Delay dl[2]; float fbLp[2] = { 0, 0 }; float delaySmooth = 0.0f;
     // filters
