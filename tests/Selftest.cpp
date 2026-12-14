@@ -629,6 +629,31 @@ void testFx()
     }
 }
 
+void testFxReset()
+{
+    EffectProcessor fx;
+    fx.prepare (SR);
+    FxSnapshot s;
+    s.type = FxType::Delay; s.on = true; s.sync = false; s.mix = 1.0f; s.p1 = 0.7f; s.p2 = 0.5f;
+    float L[512] = {}, R[512] = {};
+    L[0] = R[0] = 0.8f;
+    fx.process (L, R, 512, s); // seed the delay ring
+    for (int i = 0; i < 8; ++i) { std::fill (L, L + 512, 0.0f); std::fill (R, R + 512, 0.0f); fx.process (L, R, 512, s); }
+
+    s.type = FxType::HPF;
+    std::fill (L, L + 512, 0.0f); std::fill (R, R + 512, 0.0f);
+    fx.process (L, R, 512, s);
+    s.type = FxType::Delay;
+    bool silent = true;
+    for (int block = 0; block < 100; ++block)
+    {
+        std::fill (L, L + 512, 0.0f); std::fill (R, R + 512, 0.0f);
+        fx.process (L, R, 512, s);
+        for (int i = 0; i < 512; ++i) if (std::abs (L[i]) > 1.0e-7f || std::abs (R[i]) > 1.0e-7f) silent = false;
+    }
+    check (silent, "FX reset: switching effect types cannot leak samples from the previous delay ring");
+}
+
 void testRecording()
 {
     AudioEngine e; e.prepare (SR, 512);
@@ -1001,7 +1026,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
