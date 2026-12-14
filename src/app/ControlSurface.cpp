@@ -57,7 +57,7 @@ ControlSurface::ControlSurface (ActionRegistry& reg, AudioEngine& e, DeckControl
         add (p + "jog.scratch", n + "Jog scratch (relative)", g, true, [dc, js, radians] (float t)
         {
             const juce::ScopedLock sl (js->lock);
-            const double now = juce::Time::getMillisecondCounterHiRes(); const double dt = js->lastT > 0 ? (now - js->lastT) / 1000.0 : 0.005; js->lastT = now;
+            const double now = juce::Time::getMillisecondCounterHiRes(); const double dt = js->lastT > 0 ? (now - js->lastT) / 1000.0 : 0.005; js->lastT = now; js->lastScratchT = now;
             if (! dc->jog.isTouched()) dc->jog.touchAuto (true);
             dc->jog.scratchDelta (radians (t), clampv (dt, 0.0005, 0.05));
         });
@@ -71,7 +71,7 @@ ControlSurface::ControlSurface (ActionRegistry& reg, AudioEngine& e, DeckControl
         {
             const juce::ScopedLock sl (js->lock);
             const double now = juce::Time::getMillisecondCounterHiRes(); const double dt = js->lastT > 0 ? (now - js->lastT) / 1000.0 : 0.01; js->lastT = now;
-            if (dc->jog.isTouched()) dc->jog.scratchDelta (radians (t), clampv (dt, 0.0005, 0.05)); else dc->jog.bendVelocity (radians (t) / clampv (dt, 0.002, 0.1));
+            if (dc->jog.isTouched()) { js->lastScratchT = now; dc->jog.scratchDelta (radians (t), clampv (dt, 0.0005, 0.05)); } else dc->jog.bendVelocity (radians (t) / clampv (dt, 0.002, 0.1));
         });
     }
     // mixer / fx / master parameters: one absolute (or toggle) action per Param
@@ -102,10 +102,10 @@ void ControlSurface::tick()
     for (int d = 0; d < kNumDecks; ++d)
     {
         const juce::ScopedLock sl (jog[d]->lock);
-        if (jog[d]->lastT > 0.0 && now - jog[d]->lastT > 140.0)
+        if (jog[d]->lastScratchT > 0.0 && now - jog[d]->lastScratchT > 140.0)
         {
             decks[d]->jog.touchAuto (false);
-            jog[d]->lastT = 0.0;
+            jog[d]->lastScratchT = 0.0;
         }
     }
 }
