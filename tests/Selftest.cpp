@@ -691,19 +691,19 @@ void testJogThreadSafety()
         while (! go.load (std::memory_order_acquire)) std::this_thread::yield();
         for (int i = 0; i < 20000; ++i)
         {
-            jog.touchAuto (true);
+            jog.touchMidi (true);
             jog.scratchDelta (-0.001, 0.003);
-            if ((i & 1) == 0) jog.touchAuto (false);
+            if ((i & 1) == 0) jog.touchMidi (false);
             (void) jog.isTouched();
         }
-        jog.touchAuto (false);
+        jog.touchMidi (false);
     });
     go.store (true, std::memory_order_release);
     mouse.join(); midi.join();
 
-    jog.touchAuto (true);
+    jog.touchMidi (true);
     jog.touch (true);
-    jog.touchAuto (false);
+    jog.touchMidi (false);
     const bool manualSurvivesAutoRelease = jog.isTouched();
     jog.touch (false);
     check (manualSurvivesAutoRelease && ! jog.isTouched(),
