@@ -673,7 +673,7 @@ void testReverbWetDry()
 
 void testJogThreadSafety()
 {
-    DeckEngine deck;
+    DeckEngine deck (0);
     JogController jog (deck);
     std::atomic<bool> go { false };
     std::thread mouse ([&]
