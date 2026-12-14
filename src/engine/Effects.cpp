@@ -57,16 +57,17 @@ void EffectProcessor::process (float* L, float* R, int n, const FxSnapshot& s)
         for (int i = 0; i < n; ++i)
         {
             for (int c = 0; c < 2; ++c) rec[c][(size_t) recW] = ch[c][i];
-            if (recValid < recSize) ++recValid;
+            const int historyValid = recValid;
             if (trig && i == 0)
             {
-                const int missing = len - std::min (len, recValid);
+                const int missing = len - std::min (len, historyValid);
                 for (int c = 0; c < 2; ++c)
                     for (int k = 0; k < len; ++k)
                         rep[c][(size_t) k] = k < missing ? 0.0f
                             : rec[c][(size_t) ((recW - len + k + recSize * 2) % recSize)];
                 repLen = len; repPos = 0; repActive = true;
             }
+            if (recValid < recSize) ++recValid;
             recW = (recW + 1) % recSize;
             const float m = mixSm.getNextValue();
             if (repActive && repLen > 0)
