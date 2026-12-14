@@ -52,6 +52,7 @@ void DeckController::loadFile (const juce::File& f)
         Analysis a = cached;
         if (! haveCache)
         {
+            state->status.store (2, std::memory_order_release);
             auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
             if (cancelled()) return;
             a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec; a.confidence = r.confidence;
