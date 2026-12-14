@@ -1,4 +1,5 @@
 #pragma once
+#include <mutex>
 #include "../engine/AudioEngine.h"
 #include "../engine/JogController.h"
 #include "../library/Library.h"
@@ -55,6 +56,7 @@ private:
     std::shared_ptr<TrackData> trk;
     struct AsyncState
     {
+        std::mutex callbackMutex;
         std::atomic<bool> alive { true };
         std::atomic<unsigned> serial { 0 };
         std::atomic<int> status { 0 }; // 0 idle, 1 decoding / analysing
