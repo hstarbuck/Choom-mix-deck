@@ -8,37 +8,60 @@ DeckController::DeckController (int idx, AudioEngine& e, Library& l, juce::Audio
     : engine (e.deck (idx)), jog (e.deck (idx)), index (idx), audio (e), lib (l), formats (fm), pool (p)
 { for (auto& h : lastHot) h = -1; }
 
-DeckController::~DeckController() { alive->store (false); }
+DeckController::~DeckController()
+{
+    asyncState->alive.store (false, std::memory_order_release);
+    asyncState->serial.fetch_add (1, std::memory_order_acq_rel);
+    asyncState->status.store (0, std::memory_order_release);
+}
 
 Param& DeckController::P (const char* name) { return audio.params["deck" + juce::String (index + 1) + "." + name]; }
 
 void DeckController::loadFile (const juce::File& f)
 {
     if (! f.existsAsFile()) { if (onError) onError ("File not found: " + f.getFullPathName()); return; }
-    const unsigned serial = ++loadSerial;
-    loadState = 1; statusText = "LOADING  " + f.getFileNameWithoutExtension();
+    const auto state = asyncState;
+    const unsigned serial = state->serial.fetch_add (1, std::memory_order_acq_rel) + 1;
+    state->status.store (1, std::memory_order_release); statusText = "LOADING  " + f.getFileNameWithoutExtension();
     juce::ChildProcess dummy; (void) dummy;
     Analysis cached; bool haveCache = false;
     if (auto* t = lib.find (f.getFullPathName())) if (t->cacheValid()) { cached.valid = true; cached.bpm = t->bpm; cached.gridOffsetSec = t->gridOffset; cached.key = t->key; haveCache = true; }
-    auto aliveFlag = alive; auto* self = this; auto* fm = &formats;
-    pool.addJob ([=]
+    auto* self = this; auto* fm = &formats;
+    pool.addJob ([state, serial, f, cached, haveCache, self, fm]
     {
         juce::String err;
-        auto t = TrackData::decode (f, *fm, err, [aliveFlag, self, serial] { return ! aliveFlag->load() || self->loadSerial.load() != serial; });
+        auto cancelled = [state, serial]
+        {
+            return ! state->alive.load (std::memory_order_acquire)
+                || state->serial.load (std::memory_order_acquire) != serial;
+        };
+        auto t = TrackData::decode (f, *fm, err, cancelled);
         if (t == nullptr)
         {
-            juce::MessageManager::callAsync ([=] { if (! aliveFlag->load() || self->loadSerial.load() != serial) return; self->loadState = 0; self->statusText = "ERROR"; if (self->onError) self->onError (err); });
+            juce::MessageManager::callAsync ([state, serial, self, err]
+            {
+                if (! state->alive.load (std::memory_order_acquire)
+                    || state->serial.load (std::memory_order_acquire) != serial) return;
+                state->status.store (0, std::memory_order_release);
+                self->statusText = "ERROR"; if (self->onError) self->onError (err);
+            });
             return;
         }
         Analysis a = cached;
         if (! haveCache)
         {
-            self->loadState = 2;
-            auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, [aliveFlag, self, serial] { return ! aliveFlag->load() || self->loadSerial.load() != serial; });
+            auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
+            if (cancelled()) return;
             a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec; a.confidence = r.confidence;
             a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
         }
-        juce::MessageManager::callAsync ([=] { if (! aliveFlag->load() || self->loadSerial.load() != serial) return; self->finishLoad (t, a, f.getFullPathName()); });
+        if (cancelled()) return;
+        juce::MessageManager::callAsync ([state, serial, self, t, a, path = f.getFullPathName()]
+        {
+            if (! state->alive.load (std::memory_order_acquire)
+                || state->serial.load (std::memory_order_acquire) != serial) return;
+            self->finishLoad (t, a, path);
+        });
     });
 }
 
@@ -54,12 +77,12 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     for (int i = 0; i < kNumHotCues; ++i) { engine.setHotCue (i, ti.hot[i]); lastHot[i] = ti.hot[i]; }
     lastCue = ti.cue > 0 ? ti.cue : 0.0;
     lib.noteLoaded (path);
-    loadState = 0; statusText = (t->decoderBackend.containsIgnoreCase ("ffmpeg") ? "[FFMPEG] " : "") + t->title;
+    asyncState->status.store (0, std::memory_order_release); statusText = (t->decoderBackend.containsIgnoreCase ("ffmpeg") ? "[FFMPEG] " : "") + t->title;
     lib.saveIfDirty();
     if (onTrackChanged) onTrackChanged();
 }
 
-void DeckController::unload() { ++loadSerial; trk.reset(); engine.unloadTrack(); engine.gridBpm.store (0); loadState = 0; statusText = {}; if (onTrackChanged) onTrackChanged(); }
+void DeckController::unload() { asyncState->serial.fetch_add (1, std::memory_order_acq_rel); trk.reset(); engine.unloadTrack(); engine.gridBpm.store (0); asyncState->status.store (0, std::memory_order_release); statusText = {}; if (onTrackChanged) onTrackChanged(); }
 
 void DeckController::tick()
 {
