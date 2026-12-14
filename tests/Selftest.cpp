@@ -645,13 +645,14 @@ void testReverbWetDry()
         float L[512], R[512];
         for (int base = 0; base < total; base += 512)
         {
-            for (int i = 0; i < 512; ++i)
+            const int n = std::min (512, total - base);
+            for (int i = 0; i < n; ++i)
             {
                 const float v = 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * (base + i) / SR);
                 L[i] = R[i] = v;
             }
-            fx.process (L, R, 512, s);
-            for (int i = 0; i < 512; ++i) { out.setSample (0, base + i, L[i]); out.setSample (1, base + i, R[i]); }
+            fx.process (L, R, n, s);
+            for (int i = 0; i < n; ++i) { out.setSample (0, base + i, L[i]); out.setSample (1, base + i, R[i]); }
         }
         return out;
     };
