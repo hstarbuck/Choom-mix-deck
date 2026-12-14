@@ -52,7 +52,7 @@ ControlSurface::ControlSurface (ActionRegistry& reg, AudioEngine& e, DeckControl
         add (p + "jog.touch", n + "Jog touch", g, true, [dc, js] (float v)
         {
             const juce::ScopedLock sl (js->lock);
-            dc->jog.touch (v > 0.5f);
+            dc->jog.touchMidi (v > 0.5f);
         });
         add (p + "jog.scratch", n + "Jog scratch (relative)", g, true, [dc, js, radians] (float t)
         {
