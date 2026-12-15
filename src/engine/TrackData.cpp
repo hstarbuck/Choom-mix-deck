@@ -439,20 +439,25 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     // isMp3 was classified from the source file extension above.
     if (isMp3 && rep.fileBytes > 0 && rep.fileBytes <= 512ll * 1024 * 1024)
     {
-        juce::MemoryBlock mbk;
-        if (f.loadFileAsData (mbk))
+        // The independent scanner needs a contiguous compressed-file copy. Account for
+        // that temporary allocation instead of silently bypassing the process budget.
+        auto scanMemory = budget().acquire ((std::uint64_t) rep.fileBytes, shouldAbort, std::chrono::milliseconds (5));
+        if (scanMemory.status == DecodeBudget::Status::Granted)
         {
-            const auto s = scanMp3 ((const uint8_t*) mbk.getData(), mbk.getSize());
-            rep.scanRan = true; rep.scanAudioFrames = s.audioFrames; rep.scanResyncs = s.resyncs; rep.scanJunkBytes = s.junkBytes;
-            rep.scanTruncatedFinal = s.truncatedFinalFrame; rep.scanSampleRate = s.sampleRate;
-            rep.scanHeaderFrames = s.headerFrames >= 0 ? s.headerFrames * s.samplesPerFrame : -1;   // header claim is evidence to compare, not truth
-            // Usable only if it describes the same stream the reader decodes (sample rate must agree).
-            if (s.ok && s.audioFrames > 0 && s.sampleRate == (int) reader->sampleRate) { rep.scanUsable = true; rep.scanExpectedFrames = s.expectedSamples; }
+            juce::MemoryBlock mbk;
+            if (f.loadFileAsData (mbk))
+            {
+                const auto scan = scanMp3 ((const uint8_t*) mbk.getData(), mbk.getSize());
+                rep.scanRan = true; rep.scanAudioFrames = scan.audioFrames; rep.scanResyncs = scan.resyncs; rep.scanJunkBytes = scan.junkBytes;
+                rep.scanTruncatedFinal = scan.truncatedFinalFrame; rep.scanSampleRate = scan.sampleRate;
+                rep.scanHeaderFrames = scan.headerFrames >= 0 ? scan.headerFrames * scan.samplesPerFrame : -1;
+                if (scan.ok && scan.audioFrames > 0 && scan.sampleRate == (int) reader->sampleRate) { rep.scanUsable = true; rep.scanExpectedFrames = scan.expectedSamples; }
+            }
         }
     }
     if (aborted()) return finish (DecodeOutcome::Cancelled, "Cancelled");
 
-    // Reserve decode memory BEFORE allocating: stereo float audio, peaks, the chunk buffer and any caller scratch.
+    // Reserve decode memory BEFORE allocating: resident PCM or paged cache, peaks, decode chunk and caller scratch.
     const juce::int64 peakBlocks = reader->lengthInSamples / kPeakStride + (reader->lengthInSamples % kPeakStride != 0 ? 1 : 0);
     juce::uint64 extra = DecodeBudget::safeBytes ((std::uint64_t) peakBlocks, 1, sizeof (WavePeak), 65536ull * 2ull * sizeof (float));
     extra = DecodeBudget::safeBytes (1, 1, usePaged ? PagedAudioSource::kCacheBytes : 0, extra);
