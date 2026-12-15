@@ -23,7 +23,7 @@ This is the repository's single canonical record of what has and has not been ve
 
 ## Not implemented
 - **Key-lock / master tempo:** tempo and pitch are coupled; there is no time-stretching.
-- **Streaming playback:** tracks are decoded fully into RAM as 32-bit float stereo. There is no fixed 1 GB per-track cutoff; the shared decode-memory budget (3 GB by default) governs admission and may refuse a track when the complete reservation does not fit. The current JUCE in-memory buffer remains int-frame-limited; files beyond that range need the paged-source architecture.
+- **Paged playback is now integrated on the audit branch:** small tracks remain resident; large tracks use a bounded 32 × 16,384-frame stereo-float page cache (4 MiB per paged source). The opening two pages are primed before activation; later pages decode on a worker. Waveform indexing and BPM/key analysis no longer gate activation. The process-wide 3 GB budget accounts for the selected source, waveform index, decoder scratch and temporary analysis windows.
 - **Continuous phase-lock sync:** SYNC performs tempo matching and one-shot beat alignment.
 - Slip mode, sampler, stems, video, streaming services, cloud sync and track-gain auto-normalisation.
 - Quantise affects cue/loop placement (and auto-loop snapping); it does not delay hot-cue triggering to the next beat.
@@ -40,3 +40,12 @@ This is the repository's single canonical record of what has and has not been ve
 ## Historical note
 
 A previous executable was cross-compiled on Linux with MinGW against JUCE 7.0.12 and was not run in its original build environment. That binary is obsolete and is not the current application. Do not use its old verification status to describe the current MSVC/JUCE 8 Windows build.
+
+
+## Paged-source work still requiring validation
+
+- The page cache is currently per source, with one decoder worker per paged track. It is bounded and budget-accounted, but it is not yet the proposed shared process-wide page manager with explicit two-deck quotas, priority scheduling and request coalescing across sources.
+- Prefetch currently covers the current page and one page in either direction. Extremely fast scratch movement or repeated random seeks can outrun that horizon. The deck holds its requested transport position on a miss and keeps the prior audio window alive where available; this is a safety policy, not proof of seamless operation for every controller gesture.
+- The initial source window is primed before activation. Remaining page integrity is established as pages are read; paged loads are therefore reported as unverified rather than claiming that every frame has already been decoded.
+- Waveform indexing and BPM/key analysis are background jobs. If the analysis scratch reservation cannot be obtained, playback proceeds without fresh BPM/key analysis. If waveform indexing fails, the waveform reports unavailable rather than blocking playback.
+- MP3 random-seek behaviour, damaged-file handling across distant pages, two-deck contention, worker starvation, low-memory recovery, and physical MIDI/audio-device behaviour still require dedicated stress and hardware validation. The audit branch must not be treated as a production release until those tests pass.
