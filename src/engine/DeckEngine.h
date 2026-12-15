@@ -17,7 +17,7 @@ struct DeckSettings
     std::atomic<float> bendGain     { 0.12f };   //       pitch-bend fraction per normal-speed platter rotation
 };
 
-/** One DJ deck: decoded-buffer playback with a physical platter model.
+/** One DJ deck: AudioSource-backed playback with a physical platter model.
     Threading: every `render`/`drainCommands` call is audio-thread only. All other members that the UI touches are atomics. */
 class DeckEngine
 {
