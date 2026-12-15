@@ -536,6 +536,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
             }
             return finish (DecodeOutcome::Failed, msg);
         }
+        if (usePaged) return finish (DecodeOutcome::Failed, msg + " Partial paged sources are not retained; the track was rejected.");
         t->audio.setSize (2, (int) failPos, true); t->numFrames = failPos;
         rep.outcome = DecodeOutcome::Partial; note = msg + " Partial audio kept because the caller allows it.";
     }
