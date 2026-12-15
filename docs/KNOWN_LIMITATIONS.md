@@ -23,7 +23,7 @@ This is the repository's single canonical record of what has and has not been ve
 
 ## Not implemented
 - **Key-lock / master tempo:** tempo and pitch are coupled; there is no time-stretching.
-- **Streaming playback:** tracks are decoded fully into RAM as 32-bit float stereo; very large decoded tracks can be refused by the memory limit.
+- **Streaming playback:** tracks are decoded fully into RAM as 32-bit float stereo. There is no fixed 1 GB per-track cutoff; the shared decode-memory budget (3 GB by default) governs admission and may refuse a track when the complete reservation does not fit. The current JUCE in-memory buffer remains int-frame-limited; files beyond that range need the paged-source architecture.
 - **Continuous phase-lock sync:** SYNC performs tempo matching and one-shot beat alignment.
 - Slip mode, sampler, stems, video, streaming services, cloud sync and track-gain auto-normalisation.
 - Quantise affects cue/loop placement (and auto-loop snapping); it does not delay hot-cue triggering to the next beat.
