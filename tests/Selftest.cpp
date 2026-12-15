@@ -342,6 +342,64 @@ void testPagedAudioSource()
         pagedB.reset();
     }
 
+    {
+        // A sparse 50-minute PCM WAV exercises the real admission path and 64-bit random
+        // access without allocating or writing half a gigabyte of fixture samples.
+        const juce::int64 longFrames = 50ll * 60ll * 44100ll;
+        const std::uint32_t dataBytes = (std::uint32_t) (longFrames * 4ll);
+        const juce::int64 longFileBytes = 44ll + dataBytes;
+        auto longDir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_50m_paged_fixture");
+        longDir.deleteRecursively(); longDir.createDirectory();
+        auto longFile = longDir.getChildFile ("fifty_minutes.wav");
+        std::array<std::uint8_t, 44> header {};
+        auto put32 = [&] (int offset, std::uint32_t value)
+        {
+            for (int i = 0; i < 4; ++i) header[(size_t) offset + (size_t) i] = (std::uint8_t) (value >> (i * 8));
+        };
+        std::memcpy (header.data(), "RIFF", 4); put32 (4, 36u + dataBytes);
+        std::memcpy (header.data() + 8, "WAVEfmt ", 8); put32 (16, 16u);
+        header[20] = 1; header[21] = 0; header[22] = 2; header[23] = 0;
+        put32 (24, 44100u); put32 (28, 176400u);
+        header[32] = 4; header[33] = 0; header[34] = 16; header[35] = 0;
+        std::memcpy (header.data() + 36, "data", 4); put32 (40, dataBytes);
+        bool sparseWritten = false;
+        {
+            std::unique_ptr<juce::FileOutputStream> os (longFile.createOutputStream());
+            if (os && os->write (header.data(), (int) header.size())
+                && os->setPosition (longFileBytes - 1) && os->writeByte (0) && os->flush())
+                sparseWritten = true;
+        }
+        check (sparseWritten && longFile.getSize() == longFileBytes,
+               "Paged source: 50-minute sparse WAV fixture is valid", "bytes=" + juce::String (longFile.getSize()));
+        if (sparseWritten)
+        {
+            juce::String longError;
+            DecodeReport longReport;
+            auto longTrack = TrackData::decode (longFile, fm, longError, {}, &longReport);
+            check (longTrack != nullptr && longTrack->source != nullptr
+                   && longTrack->audio.getNumSamples() == 0
+                   && longTrack->numFrames == longFrames
+                   && longReport.primedFrames == 2 * PagedAudioSource::kPageFrames,
+                   "Paged source: a real 50-minute WAV activates with a 4 MiB page cache, not a whole-track PCM buffer",
+                   longTrack ? "frames=" + juce::String (longTrack->numFrames) + " primed=" + juce::String (longReport.primedFrames) : longError);
+            if (longTrack != nullptr && longTrack->source != nullptr)
+            {
+                const juce::int64 nearEnd = longFrames - 8;
+                bool endReady = longTrack->source->tryRead4 (nearEnd, 1.0, l, r);
+                for (int wait = 0; wait < 5000 && ! endReady; ++wait)
+                {
+                    juce::Thread::sleep (1);
+                    endReady = longTrack->source->tryRead4 (nearEnd, 1.0, l, r);
+                }
+                bool silent = endReady;
+                for (int k = 0; k < 4 && silent; ++k) silent = std::abs (l[k]) < 1.0e-8f && std::abs (r[k]) < 1.0e-8f;
+                check (silent, "Paged source: 64-bit seek near the end of a 50-minute file decodes the correct page");
+            }
+            longTrack.reset();
+        }
+        longFile.deleteFile(); longDir.deleteRecursively();
+    }
+
     paged.reset(); original.reset(); dir.deleteRecursively();
 }
 
