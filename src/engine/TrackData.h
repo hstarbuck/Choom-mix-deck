@@ -73,14 +73,15 @@ public:
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
     void buildPeaks();
 
-    /** Decode a whole file to memory. Returns nullptr and sets error on failure. Runs on a background thread.
+    /** Decode a whole file to memory. There is no per-track 1 GB cap: the process-wide
+        DecodeBudget admits or rejects the complete allocation. AudioBuffer still imposes
+        an int-sized frame limit; larger sources require the separate paged-source design.
+        Returns nullptr and sets error on failure. Runs on a background thread.
         reportOut (optional) receives structured diagnostics for every outcome, including failures. */
     static std::shared_ptr<TrackData> decode (const juce::File& f, juce::AudioFormatManager& fm,
                                               juce::String& error, std::function<bool()> shouldAbort = {},
                                               DecodeReport* reportOut = nullptr, const DecodeOptions& opts = {});
     static TrackTags readTags (const juce::File& f, juce::AudioFormatManager& fm);
-    static constexpr double kMaxBytes = 1.0e9;
-
     /** Process-wide decode-memory budget.  Default 3 GB (judgement call, NOT a proven safe limit); override with the
         environment variable CHOOM_DECODE_BUDGET_MB (decimal MB, minimum 256).  Decoded tracks hold their reservation
         until they are destroyed, so loaded tracks count against it. */
