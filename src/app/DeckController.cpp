@@ -191,7 +191,7 @@ void DeckController::tick()
 {
     engine.collectGarbage();
     auto* ti = info(); if (ti == nullptr) return;
-    if (engine.status.sourceFailure.load (std::memory_order_acquire) && ! sourceFailureReported)
+    if (engine.loadSettled() && engine.status.sourceFailure.load (std::memory_order_acquire) && ! sourceFailureReported)
     {
         sourceFailureReported = true;
         statusText = "AUDIO READ ERROR";
