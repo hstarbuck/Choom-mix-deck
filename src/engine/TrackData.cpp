@@ -483,16 +483,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     t->path = f.getFullPathName();
     t->decoderBackend = "JUCE";
     bool failed = false; juce::int64 failPos = 0; int failN = 0;
-    if (usePaged)
-    {
-        if (! t->buildPeaksFromReader (*reader, shouldAbort, &failPos))
-        {
-            if (aborted()) return finish (DecodeOutcome::Cancelled, "Cancelled");
-            failed = true;
-            failN = (int) std::min<juce::int64> (65536, std::max<juce::int64> (1, t->numFrames - failPos));
-        }
-    }
-    else
+    if (! usePaged)
     {
         t->audio.setSize (2, (int) t->numFrames);
         const int chunk = 65536;
@@ -552,20 +543,20 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     else
     {
         rep.recoveredFrames = t->numFrames;
+        rep.outcome = DecodeOutcome::CompleteUnverified;
+        note = "Paged source primed for playback; remaining audio is decoded on demand and waveform/analysis work continues in the background.";
         if (rep.scanUsable)
         {
-            const auto a = assessRecovery (rep.scanExpectedFrames, rep.recoveredFrames, sr);
-            rep.expectedVerified = true; rep.missingSeconds = a.missingSeconds;
-            if (a.state == RecoveryState::Complete) rep.outcome = DecodeOutcome::Complete;
-            else if (a.state == RecoveryState::Partial)
+            const auto recovery = assessRecovery (rep.scanExpectedFrames, rep.recoveredFrames, sr);
+            rep.expectedVerified = true; rep.missingSeconds = recovery.missingSeconds;
+            if (recovery.state == RecoveryState::Partial)
             {
-                const juce::String msg = "The decoder returned only " + secs (rep.recoveredFrames, sr) + " but the file contains about " + secs (rep.scanExpectedFrames, sr) + " of audio (about " + juce::String (a.missingSeconds, 1) + " s missing)." + scanSummary();
-                if (! opts.allowPartial) return finish (DecodeOutcome::Partial, msg + " Track not loaded.");
-                rep.outcome = DecodeOutcome::Partial; note = msg;
+                const juce::String msg = "The reader declares " + secs (rep.recoveredFrames, sr) + " but the independent MP3 scan finds about " + secs (rep.scanExpectedFrames, sr) + " of audio (about " + juce::String (recovery.missingSeconds, 1) + " s discrepancy)." + scanSummary();
+                return finish (DecodeOutcome::Partial, msg + " Paged source not activated.");
             }
-            else { rep.outcome = DecodeOutcome::CompleteUnverified; note = "Decoded length materially exceeds the independent frame count; completeness cannot be verified." + scanSummary(); }
+            if (recovery.state == RecoveryState::LengthMismatch)
+                note += " Independent MP3 length disagrees with the reader; full completeness remains unverified.";
         }
-        else { rep.outcome = DecodeOutcome::CompleteUnverified; note = "No trustworthy independent length is available; completeness is unverified." + scanSummary(); }
     }
     rep.message = note;
     if (rep.outcome != DecodeOutcome::Complete) juce::Logger::writeToLog (rep.toString());
@@ -574,7 +565,12 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     auto tags = readTags (f, fm);
     t->title = tags.title; t->artist = tags.artist; t->album = tags.album; t->artwork = tags.artwork;
     if (usePaged)
-        t->source = std::make_unique<PagedAudioSource> (std::move (reader));
+    {
+        auto paged = std::make_unique<PagedAudioSource> (std::move (reader));
+        if (! paged->primeStart (5000))
+            return finish (DecodeOutcome::Failed, "Paged source could not decode its initial playback window within 5 seconds.");
+        t->source = std::move (paged);
+    }
     else
     {
         t->buildPeaks();
