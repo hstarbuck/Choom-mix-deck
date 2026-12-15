@@ -53,7 +53,8 @@ private:
     void requestPage (std::uint64_t pageIndex) const noexcept;
     bool enqueue (std::uint64_t pageKey, std::uint64_t generation) const noexcept;
     bool dequeue (Request& request) noexcept;
-    void workerLoop() noexcept;
+    bool serviceOneRequest() noexcept;
+    friend class AudioPageManager;
     void decodePage (std::uint64_t pageKey, std::uint64_t generation) noexcept;
 
     std::unique_ptr<juce::AudioFormatReader> reader; // worker thread owns all reader access
@@ -66,8 +67,11 @@ private:
     mutable std::atomic<std::uint64_t> requestGeneration { 0 };
     mutable std::atomic<std::uint64_t> lastDemandPage { std::numeric_limits<std::uint64_t>::max() };
     std::atomic<std::uint64_t> readIndex { 0 };
+    std::atomic_flag dequeueLock = ATOMIC_FLAG_INIT; // worker-side only; never touched by the audio callback
+    std::atomic<bool> decoding { false };
+    std::atomic<unsigned> activeJobs { 0 };
     std::atomic<bool> stopping { false };
+    bool registeredWithManager = false;
     std::atomic<std::uint64_t> failedPages { 0 };
-    std::thread worker;
 };
 }

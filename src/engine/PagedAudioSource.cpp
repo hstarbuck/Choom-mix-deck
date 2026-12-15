@@ -3,21 +3,120 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <condition_variable>
+#include <mutex>
+#include <vector>
 
 namespace choom
 {
+/** One process-wide page scheduler. It owns two decoder workers and fairly services
+    up to four live source contexts (the two active decks plus in-flight replacements).
+    Each source retains a fixed 4 MiB cache; the aggregate page-cache ceiling is 16 MiB.
+    Workers serialize access to each source's AudioFormatReader, but different sources
+    can decode concurrently. */
+class AudioPageManager
+{
+public:
+    static constexpr int kWorkerCount = 2;
+    static constexpr int kMaxSources = 4;
+
+    AudioPageManager()
+    {
+        for (int i = 0; i < kWorkerCount; ++i)
+            workers.emplace_back ([this] { workerLoop(); });
+    }
+
+    ~AudioPageManager()
+    {
+        stopping.store (true, std::memory_order_release);
+        wakeCondition.notify_all();
+        for (auto& worker : workers) if (worker.joinable()) worker.join();
+    }
+
+    bool registerSource (PagedAudioSource* source)
+    {
+        std::lock_guard<std::mutex> lock (mutex);
+        for (auto& slot : sources)
+            if (slot == nullptr) { slot = source; return true; }
+        return false;
+    }
+
+    void unregisterSource (PagedAudioSource* source)
+    {
+        {
+            std::lock_guard<std::mutex> lock (mutex);
+            for (auto& slot : sources) if (slot == source) slot = nullptr;
+        }
+        // A worker increments activeJobs while holding mutex, before it can retain
+        // the raw source pointer. Removing under the same mutex prevents new claims.
+        while (source->activeJobs.load (std::memory_order_acquire) != 0)
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));
+    }
+
+    void wake() noexcept { wakeCondition.notify_one(); }
+
+private:
+    void workerLoop() noexcept
+    {
+        while (! stopping.load (std::memory_order_acquire))
+        {
+            PagedAudioSource* source = nullptr;
+            {
+                std::lock_guard<std::mutex> lock (mutex);
+                for (int n = 0; n < kMaxSources; ++n)
+                {
+                    const int i = (nextSource + n) % kMaxSources;
+                    if (sources[(size_t) i] != nullptr)
+                    {
+                        source = sources[(size_t) i];
+                        source->activeJobs.fetch_add (1, std::memory_order_acq_rel);
+                        nextSource = (i + 1) % kMaxSources;
+                        break;
+                    }
+                }
+            }
+
+            bool didWork = false;
+            if (source != nullptr)
+            {
+                didWork = source->serviceOneRequest();
+                source->activeJobs.fetch_sub (1, std::memory_order_release);
+            }
+
+            if (! didWork)
+            {
+                std::unique_lock<std::mutex> lock (mutex);
+                wakeCondition.wait_for (lock, std::chrono::milliseconds (2));
+            }
+        }
+    }
+
+    std::array<PagedAudioSource*, kMaxSources> sources {};
+    std::mutex mutex;
+    std::condition_variable wakeCondition;
+    std::vector<std::thread> workers;
+    int nextSource = 0;
+    std::atomic<bool> stopping { false };
+};
+
+static AudioPageManager& pageManager()
+{
+    static AudioPageManager manager;
+    return manager;
+}
+
 PagedAudioSource::PagedAudioSource (std::unique_ptr<juce::AudioFormatReader> r)
     : reader (std::move (r)),
       frames (reader != nullptr ? reader->lengthInSamples : 0),
       sampleRate (reader != nullptr ? reader->sampleRate : 44100.0)
 {
-    worker = std::thread ([this] { workerLoop(); });
+    registeredWithManager = pageManager().registerSource (this);
 }
 
 PagedAudioSource::~PagedAudioSource()
 {
     stopping.store (true, std::memory_order_release);
-    if (worker.joinable()) worker.join();
+    if (registeredWithManager) pageManager().unregisterSource (this);
 }
 
 bool PagedAudioSource::pinPage (std::uint64_t pageIndex, Slot*& result) const noexcept
@@ -70,19 +169,27 @@ bool PagedAudioSource::enqueue (std::uint64_t pageKey, std::uint64_t generation)
 void PagedAudioSource::requestPage (std::uint64_t pageIndex) const noexcept
 {
     const auto pageCount = (std::uint64_t) (frames / kPageFrames + (frames % kPageFrames != 0 ? 1 : 0));
-    if (pageIndex >= pageCount) return;
+    if (pageIndex >= pageCount || stopping.load (std::memory_order_acquire) || ! registeredWithManager) return;
     const auto key = pageIndex + 1;
     const auto& slot = slots[(size_t) (pageIndex % kPageSlots)];
     if (slot.pageKey.load (std::memory_order_acquire) == key || slot.failedKey.load (std::memory_order_acquire) == key) return;
-    enqueue (key, requestGeneration.load (std::memory_order_acquire));
+    if (enqueue (key, requestGeneration.load (std::memory_order_acquire))) pageManager().wake();
 }
 
 bool PagedAudioSource::dequeue (Request& request) noexcept
 {
+    // Multiple process-wide workers may inspect this source. Keep dequeue serialised
+    // on worker threads only; the audio-thread producer never takes this flag.
+    if (dequeueLock.test_and_set (std::memory_order_acquire)) return false;
     const auto r = readIndex.load (std::memory_order_relaxed);
-    if (r == writeIndex.load (std::memory_order_acquire)) return false;
+    if (r == writeIndex.load (std::memory_order_acquire))
+    {
+        dequeueLock.clear (std::memory_order_release);
+        return false;
+    }
     request = requests[(size_t) (r % kRequestCapacity)];
     readIndex.store (r + 1, std::memory_order_release);
+    dequeueLock.clear (std::memory_order_release);
     return true;
 }
 
@@ -124,29 +231,30 @@ void PagedAudioSource::decodePage (std::uint64_t pageKey, std::uint64_t generati
     slot.guard.store (0, std::memory_order_release);
 }
 
-void PagedAudioSource::workerLoop() noexcept
+bool PagedAudioSource::serviceOneRequest() noexcept
 {
-    while (! stopping.load (std::memory_order_acquire))
-    {
-        Request request;
-        if (! dequeue (request))
-        {
-            std::this_thread::sleep_for (std::chrono::milliseconds (1));
-            continue;
-        }
+    if (stopping.load (std::memory_order_acquire)) return false;
+    bool expectedBusy = false;
+    if (! decoding.compare_exchange_strong (expectedBusy, true, std::memory_order_acq_rel)) return false;
 
+    Request request;
+    const bool available = dequeue (request);
+    if (available)
+    {
         if (request.generation == requestGeneration.load (std::memory_order_acquire))
             decodePage (request.pageKey, request.generation);
         const auto pageIndex = request.pageKey - 1;
         auto& queued = queuedKeys[(size_t) (pageIndex % kPageSlots)];
-        auto expected = request.pageKey;
-        queued.compare_exchange_strong (expected, 0, std::memory_order_release);
+        auto expectedKey = request.pageKey;
+        queued.compare_exchange_strong (expectedKey, 0, std::memory_order_release);
     }
+    decoding.store (false, std::memory_order_release);
+    return available;
 }
 
 bool PagedAudioSource::primeStart (int timeoutMs)
 {
-    if (frames <= 0 || timeoutMs < 0) return false;
+    if (frames <= 0 || timeoutMs < 0 || ! registeredWithManager) return false;
     const auto pageCount = (std::uint64_t) (frames / kPageFrames + (frames % kPageFrames != 0 ? 1 : 0));
     requestPage (0);
     if (pageCount > 1) requestPage (1);
