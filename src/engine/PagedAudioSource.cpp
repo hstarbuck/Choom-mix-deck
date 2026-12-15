@@ -45,7 +45,7 @@ void PagedAudioSource::unpin (Slot* slot) const noexcept
     if (slot != nullptr) slot->guard.fetch_sub (1, std::memory_order_release);
 }
 
-bool PagedAudioSource::enqueue (std::uint64_t pageKey) const noexcept
+bool PagedAudioSource::enqueue (std::uint64_t pageKey, std::uint64_t generation) const noexcept
 {
     const auto pageIndex = pageKey - 1;
     auto& queued = queuedKeys[(size_t) (pageIndex % kPageSlots)];
@@ -62,7 +62,7 @@ bool PagedAudioSource::enqueue (std::uint64_t pageKey) const noexcept
         queued.compare_exchange_strong (pageKey, 0, std::memory_order_release);
         return false;
     }
-    requests[(size_t) (w % kRequestCapacity)].pageKey = pageKey;
+    requests[(size_t) (w % kRequestCapacity)] = { pageKey, generation };
     writeIndex.store (w + 1, std::memory_order_release);
     return true;
 }
@@ -74,7 +74,7 @@ void PagedAudioSource::requestPage (std::uint64_t pageIndex) const noexcept
     const auto key = pageIndex + 1;
     const auto& slot = slots[(size_t) (pageIndex % kPageSlots)];
     if (slot.pageKey.load (std::memory_order_acquire) == key || slot.failedKey.load (std::memory_order_acquire) == key) return;
-    enqueue (key);
+    enqueue (key, requestGeneration.load (std::memory_order_acquire));
 }
 
 bool PagedAudioSource::dequeue (Request& request) noexcept
@@ -86,9 +86,9 @@ bool PagedAudioSource::dequeue (Request& request) noexcept
     return true;
 }
 
-void PagedAudioSource::decodePage (std::uint64_t pageKey) noexcept
+void PagedAudioSource::decodePage (std::uint64_t pageKey, std::uint64_t generation) noexcept
 {
-    if (reader == nullptr || pageKey == 0) return;
+    if (reader == nullptr || pageKey == 0 || generation != requestGeneration.load (std::memory_order_acquire)) return;
     const auto pageIndex = pageKey - 1;
     auto& slot = slots[(size_t) (pageIndex % kPageSlots)];
     if (slot.pageKey.load (std::memory_order_acquire) == pageKey) return;
@@ -97,10 +97,17 @@ void PagedAudioSource::decodePage (std::uint64_t pageKey) noexcept
     if (! slot.guard.compare_exchange_strong (empty, kWriterBit, std::memory_order_acq_rel)) return;
 
     slot.pageKey.store (0, std::memory_order_relaxed);
+    if (generation != requestGeneration.load (std::memory_order_acquire)) { slot.guard.store (0, std::memory_order_release); return; }
     slot.audio.clear();
     const auto start = (juce::int64) (pageIndex * (std::uint64_t) kPageFrames);
     const int count = (int) std::min<juce::int64> (kPageFrames, frames - start);
     bool ok = count > 0 && reader->read (&slot.audio, 0, count, start, true, reader->numChannels > 1);
+    if (generation != requestGeneration.load (std::memory_order_acquire))
+    {
+        slot.pageKey.store (0, std::memory_order_relaxed);
+        slot.guard.store (0, std::memory_order_release);
+        return;
+    }
     if (ok && reader->numChannels == 1)
         slot.audio.copyFrom (1, 0, slot.audio, 0, 0, count);
 
@@ -128,7 +135,8 @@ void PagedAudioSource::workerLoop() noexcept
             continue;
         }
 
-        decodePage (request.pageKey);
+        if (request.generation == requestGeneration.load (std::memory_order_acquire))
+            decodePage (request.pageKey, request.generation);
         const auto pageIndex = request.pageKey - 1;
         auto& queued = queuedKeys[(size_t) (pageIndex % kPageSlots)];
         auto expected = request.pageKey;
@@ -170,6 +178,10 @@ bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, double frameVelocity, f
 
     const auto firstPage = (std::uint64_t) (validStart / kPageFrames);
     const auto lastPage = (std::uint64_t) (validEnd / kPageFrames);
+    const auto previousDemand = lastDemandPage.exchange (firstPage, std::memory_order_relaxed);
+    if (previousDemand != std::numeric_limits<std::uint64_t>::max()
+        && (previousDemand > firstPage ? previousDemand - firstPage : firstPage - previousDemand) >= 8)
+        requestGeneration.fetch_add (1, std::memory_order_acq_rel);
     const auto pageCount = (std::uint64_t) (frames / kPageFrames + (frames % kPageFrames != 0 ? 1 : 0));
 
     // Prioritise the page needed for this interpolation window, then prefetch toward

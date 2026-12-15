@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <limits>
 #include <thread>
 
 namespace choom
@@ -42,7 +43,7 @@ private:
         std::atomic<std::uint64_t> pageKey { 0 }; // page index + 1; zero means empty
         std::atomic<std::uint64_t> failedKey { 0 }; // decoder failures are not retried on every audio sample
     };
-    struct Request { std::uint64_t pageKey = 0; };
+    struct Request { std::uint64_t pageKey = 0; std::uint64_t generation = 0; };
 
     static constexpr std::uint32_t kWriterBit = 0x80000000u;
     static constexpr std::uint32_t kReaderMask = 0x7fffffffu;
@@ -50,10 +51,10 @@ private:
     bool pinPage (std::uint64_t pageIndex, Slot*& slot) const noexcept;
     void unpin (Slot* slot) const noexcept;
     void requestPage (std::uint64_t pageIndex) const noexcept;
-    bool enqueue (std::uint64_t pageKey) const noexcept;
+    bool enqueue (std::uint64_t pageKey, std::uint64_t generation) const noexcept;
     bool dequeue (Request& request) noexcept;
     void workerLoop() noexcept;
-    void decodePage (std::uint64_t pageKey) noexcept;
+    void decodePage (std::uint64_t pageKey, std::uint64_t generation) noexcept;
 
     std::unique_ptr<juce::AudioFormatReader> reader; // worker thread owns all reader access
     const juce::int64 frames;
@@ -62,6 +63,8 @@ private:
     mutable std::array<std::atomic<std::uint64_t>, kPageSlots> queuedKeys {};
     mutable std::array<Request, kRequestCapacity> requests {};
     mutable std::atomic<std::uint64_t> writeIndex { 0 };
+    std::atomic<std::uint64_t> requestGeneration { 0 };
+    std::atomic<std::uint64_t> lastDemandPage { std::numeric_limits<std::uint64_t>::max() };
     std::atomic<std::uint64_t> readIndex { 0 };
     std::atomic<bool> stopping { false };
     std::atomic<std::uint64_t> failedPages { 0 };
