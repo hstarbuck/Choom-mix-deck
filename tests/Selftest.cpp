@@ -1502,10 +1502,10 @@ void testDecode()
                 DecodeOptions fallbackOptions; fallbackOptions.forcePagedForTesting = true; fallbackOptions.forceMp3FallbackForTesting = true;
                 DecodeReport fallbackReport; juce::String fallbackError;
                 auto fallbackTrack = TrackData::decode (mp3, fm, fallbackError, {}, &fallbackReport, fallbackOptions);
-                const juce::File retainedWav = fallbackTrack && fallbackTrack->temporaryBackingFile != nullptr ? *fallbackTrack->temporaryBackingFile : juce::File();
+                const juce::File retainedWav = fallbackTrack != nullptr ? fallbackTrack->decodedAudioFile() : juce::File();
                 std::unique_ptr<juce::AudioFormatReader> fallbackReader (retainedWav.existsAsFile() ? fm.createReaderFor (retainedWav) : nullptr);
                 const bool fallbackWaveformBuilt = fallbackTrack != nullptr && fallbackTrack->source != nullptr
-                    && fallbackTrack->temporaryBackingFile != nullptr && fallbackReader != nullptr
+                    && fallbackReport.backend == "FFmpeg" && fallbackTrack->temporaryBackingFile != nullptr && fallbackReader != nullptr
                     && fallbackTrack->buildPeaksFromReader (*fallbackReader)
                     && ! fallbackTrack->peaks.empty() && ! fallbackTrack->peakPyramid.empty();
                 check (fallbackWaveformBuilt, "MP3 FFmpeg fallback: retained WAV reopens and builds paged waveform index",

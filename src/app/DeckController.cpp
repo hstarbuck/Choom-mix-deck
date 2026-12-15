@@ -87,7 +87,7 @@ void DeckController::loadFile (const juce::File& f)
         {
             // Playback may be reading an FFmpeg-generated WAV rather than the original MP3.
             // Every background consumer must reopen the exact decoded source and retain TrackData.
-            const juce::File decoderFile = t->temporaryBackingFile != nullptr ? *t->temporaryBackingFile : f;
+            const juce::File decoderFile = t->decodedAudioFile();
             std::lock_guard<std::mutex> callbackLock (state->callbackMutex);
             if (! state->alive.load (std::memory_order_acquire)
                 || state->serial.load (std::memory_order_acquire) != serial) return;

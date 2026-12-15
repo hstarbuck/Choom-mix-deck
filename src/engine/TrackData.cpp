@@ -345,7 +345,13 @@ std::shared_ptr<juce::File> makeTemporaryBackingFile()
     return std::shared_ptr<juce::File> (
         new juce::File (juce::File::getSpecialLocation (juce::File::tempDirectory)
                             .getNonexistentChildFile ("choom_mp3_fallback", ".wav", false)),
-        [] (juce::File* file) { if (file != nullptr) { file->deleteFile(); delete file; } });
+        [] (juce::File* file)
+        {
+            if (file == nullptr) return;
+            if (file->existsAsFile() && ! file->deleteFile())
+                juce::Logger::writeToLog ("[decode] failed to remove temporary FFmpeg WAV: " + file->getFullPathName());
+            delete file;
+        });
 }
 
 std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::AudioFormatManager& fm,

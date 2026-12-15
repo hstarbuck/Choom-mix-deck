@@ -84,6 +84,8 @@ public:
     juce::int64 peakStrideForFramesPerPixel (double framesPerPixel) const noexcept;
 
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
+    // The exact file used by playback decoding (original source or retained FFmpeg WAV).
+    juce::File decodedAudioFile() const { return temporaryBackingFile != nullptr ? *temporaryBackingFile : juce::File (path); }
     void buildPeaks();
     bool buildPeaksFromReader (juce::AudioFormatReader& reader, const std::function<bool()>& shouldAbort = {}, juce::int64* failedAt = nullptr);
     void attachResidentSource() { source = std::make_unique<ResidentAudioSource> (audio, numFrames, sampleRate); }
