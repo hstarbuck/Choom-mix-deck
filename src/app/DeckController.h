@@ -46,7 +46,6 @@ public:
     int loadStatus() const noexcept { return asyncState->status.load (std::memory_order_acquire); }
     juce::String statusText;
     std::function<void()> onTrackChanged;
-    juce::ThreadPool waveformPool { 1 }; // keep full-track waveform scans off the load/analysis workers
     std::function<void (const juce::String&)> onError;
 
 private:

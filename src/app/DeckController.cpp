@@ -5,6 +5,16 @@
 
 namespace choom
 {
+namespace
+{
+juce::ThreadPool& sharedWaveformPool()
+{
+    // One process-wide waveform lane prevents each deck from creating its own
+    // full-track scanner. Jobs are cancellable and never run on the audio thread.
+    static juce::ThreadPool pool (1);
+    return pool;
+}
+}
 DeckController::DeckController (int idx, AudioEngine& e, Library& l, juce::AudioFormatManager& fm, juce::ThreadPool& p)
     : engine (e.deck (idx)), jog (e.deck (idx)), index (idx), audio (e), lib (l), formats (fm), pool (p)
 { for (auto& h : lastHot) h = -1; }
@@ -79,7 +89,7 @@ void DeckController::loadFile (const juce::File& f)
             if (! state->alive.load (std::memory_order_acquire)
                 || state->serial.load (std::memory_order_acquire) != serial) return;
 
-            self->waveformPool.addJob ([state, t, f, fm]
+            sharedWaveformPool().addJob ([state, t, f, fm]
             {
                 auto cancelled = [state, t]
                 {
