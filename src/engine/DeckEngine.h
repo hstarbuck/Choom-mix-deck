@@ -55,6 +55,7 @@ public:
         std::atomic<float> peakL { 0 }, peakR { 0 };
         std::atomic<double> hot[kNumHotCues];
         std::atomic<int>  loadSerial { 0 };
+        std::atomic<std::uint64_t> sourceMisses { 0 };
         Status() { for (auto& h : hot) h.store (-1.0); }
     } status;
 
@@ -75,7 +76,7 @@ private:
     void applyCommand (const Command& c);
     void jumpTo (double newPos, bool declick = true);
     double nearestBeat (double frame) const;
-    void readFrame (double p, float& l, float& r) const noexcept;
+    bool readFrame (double p, float& l, float& r) const noexcept;
     void startMotor()  { motorOn = true; }
 
     CommandQueue queue;
