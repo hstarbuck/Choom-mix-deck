@@ -50,6 +50,27 @@ The Windows CI workflow builds the JUCE application with MSVC and, on a successf
 
 **Always assess the workflow run for the exact branch HEAD.** A green run on an earlier commit does not validate later changes. The [branch Actions history](https://github.com/hstarbuck/Choom-mix-deck/actions?query=branch%3Aaudit%2Faudio-source-architecture) is the live evidence; inspect both Windows and Linux jobs and their logs.
 
+## Latest verified audit-branch CI
+
+<badge> </badge>
+
+**Verified code commit:** [`e4f3a6a`](https://github.com/hstarbuck/Choom-mix-deck/commit/e4f3a6a68befd84ecb1a76e64550f1adc35796fb)  
+**Workflow:** [run #205 — Windows and Linux both passed](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49576038198)
+
+- Windows MSVC application build and canonical version check: passed.
+- Application self-test: **152 passed, 0 failed**.
+- Real-window UI smoke test: passed.
+- MSVC standalone policy/scanner tests and FFmpeg-generated MP3 fixture suite: passed.
+- Staged package dependency checks, launch, relocation and ZIP checksum verification: passed.
+- Linux plain, ThreadSanitizer, AddressSanitizer/UndefinedBehaviorSanitizer and MP3 fixture jobs: passed.
+
+**Windows test package:** [Download from workflow artifact](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49576038198/artifacts/16898187469)  
+<text size="sm" color="secondary">Artifact: `CHOOM-MIX-DECK-Windows-x64-v0.1.0-205-e4f3a6a68befd84ecb1a76e64550f1adc35796fb` · 45,569,616 bytes · expires 29 December 2026</text>
+
+**ZIP SHA-256:** `B5B51ACF4EF89FF243F69404D65F6CFF82D0945A29E240B2A701283615809029`
+
+The current branch head is later than this verified code commit, but the intervening commits only update documentation and audit instructions; no application or test source changed after `e4f3a6a`. The package is an unsigned CI test ZIP, not a published release or installer. Physical audio/MIDI hardware testing remains outstanding.
+
 ## Known risks and remaining work
 
 | Priority | Risk / gap | Why it matters | Required evidence before release |
