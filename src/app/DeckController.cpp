@@ -15,6 +15,7 @@ DeckController::~DeckController()
     asyncState->alive.store (false, std::memory_order_release);
     asyncState->serial.fetch_add (1, std::memory_order_acq_rel);
     asyncState->status.store (0, std::memory_order_release);
+    if (trk) trk->backgroundCancel.store (true, std::memory_order_release);
 }
 
 Param& DeckController::P (const char* name) { return audio.params["deck" + juce::String (index + 1) + "." + name]; }
@@ -167,6 +168,8 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     const juce::File f (path);
     auto& ti = lib.addOrUpdate (f, formats);
     if (! ti.cacheValid() && a.valid) lib.storeAnalysis (path, a, f);
+    if (trk && trk != t) trk->backgroundCancel.store (true, std::memory_order_release);
+    t->backgroundCancel.store (false, std::memory_order_release);
     t->analysis = a; trk = t;
     const double cueFrame = ti.cue > 0 ? ti.cue * t->sampleRate : 0.0;     // library stores seconds, engine wants frames
     engine.loadTrack (t, 0.0, cueFrame);
@@ -179,7 +182,7 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     if (onTrackChanged) onTrackChanged();
 }
 
-void DeckController::unload() { asyncState->serial.fetch_add (1, std::memory_order_acq_rel); trk.reset(); engine.unloadTrack(); engine.gridBpm.store (0); asyncState->status.store (0, std::memory_order_release); statusText = {}; if (onTrackChanged) onTrackChanged(); }
+void DeckController::unload() { asyncState->serial.fetch_add (1, std::memory_order_acq_rel); if (trk) trk->backgroundCancel.store (true, std::memory_order_release); trk.reset(); engine.unloadTrack(); engine.gridBpm.store (0); asyncState->status.store (0, std::memory_order_release); statusText = {}; if (onTrackChanged) onTrackChanged(); }
 
 void DeckController::tick()
 {
