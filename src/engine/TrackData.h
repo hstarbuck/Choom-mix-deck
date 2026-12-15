@@ -71,6 +71,7 @@ public:
     juce::Image artwork;
     Analysis analysis;
     std::vector<WavePeak> peaks;
+    std::atomic<bool> peaksReady { false }, peaksFailed { false }; // publish the immutable index to waveform paint with release/acquire
     static constexpr int kPeakStride = 128;
 
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
