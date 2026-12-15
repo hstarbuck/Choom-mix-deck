@@ -57,6 +57,7 @@ template <typename F> std::shared_ptr<TrackData> makeTrack (F fn, double seconds
     t->audio.setSize (2, (int) t->numFrames);
     for (int i = 0; i < (int) t->numFrames; ++i) { float l, r; fn (i / sr, l, r); t->audio.setSample (0, i, l); t->audio.setSample (1, i, r); }
     t->buildPeaks();
+    t->attachResidentSource();
     return t;
 }
 std::shared_ptr<TrackData> rampTrack (double sec = 60.0, double sr = 44100.0)
