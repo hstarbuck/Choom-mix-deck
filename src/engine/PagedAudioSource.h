@@ -32,7 +32,8 @@ public:
     double sourceSampleRate() const noexcept override { return sampleRate; }
     bool hasPermanentReadFailure() const noexcept override { return failedPages.load (std::memory_order_relaxed) > 0; }
     bool tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4], bool primaryDemand = true) const noexcept override;
-    bool primeStart (int timeoutMs); // message/worker thread only; never call from the audio callback
+    bool isRegisteredWithManager() const noexcept { return registeredWithManager; }
+    bool primeStart (int timeoutMs, const std::function<bool()>& shouldAbort = {}); // message/worker thread only; never call from the audio callback
 
 private:
     struct Slot
@@ -57,7 +58,7 @@ private:
     friend class AudioPageManager;
     void decodePage (std::uint64_t pageKey, std::uint64_t generation) noexcept;
 
-    std::unique_ptr<juce::AudioFormatReader> reader; // worker thread owns all reader access
+    std::unique_ptr<juce::AudioFormatReader> reader; // shared manager workers serialize all reader access per source
     const juce::int64 frames;
     const double sampleRate;
     std::array<Slot, kPageSlots> slots;

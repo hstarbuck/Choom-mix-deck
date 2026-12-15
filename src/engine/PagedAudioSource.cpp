@@ -252,7 +252,7 @@ bool PagedAudioSource::serviceOneRequest() noexcept
     return available;
 }
 
-bool PagedAudioSource::primeStart (int timeoutMs)
+bool PagedAudioSource::primeStart (int timeoutMs, const std::function<bool()>& shouldAbort)
 {
     if (frames <= 0 || timeoutMs < 0 || ! registeredWithManager) return false;
     const auto pageCount = (std::uint64_t) (frames / kPageFrames + (frames % kPageFrames != 0 ? 1 : 0));
@@ -262,6 +262,7 @@ bool PagedAudioSource::primeStart (int timeoutMs)
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (timeoutMs);
     for (;;)
     {
+        if (shouldAbort && shouldAbort()) return false;
         const bool firstReady = slots[0].pageKey.load (std::memory_order_acquire) == 1;
         const bool secondReady = pageCount <= 1 || slots[1].pageKey.load (std::memory_order_acquire) == 2;
         if (firstReady && secondReady) return true;

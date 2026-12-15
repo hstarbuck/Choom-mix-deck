@@ -622,8 +622,11 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     if (usePaged)
     {
         auto paged = std::make_unique<PagedAudioSource> (std::move (reader));
-        if (! paged->primeStart (5000))
-            return finish (DecodeOutcome::Failed, "Paged source could not decode its initial playback window within 5 seconds.");
+        if (! paged->isRegisteredWithManager())
+            return finish (DecodeOutcome::Failed, "The shared audio page manager has reached its four-source limit. Unload a deck or wait for an in-flight track replacement to finish.");
+        if (! paged->primeStart (5000, shouldAbort))
+            return finish (aborted() ? DecodeOutcome::Cancelled : DecodeOutcome::Failed,
+                           aborted() ? "Cancelled" : "Paged source could not decode its initial playback window within 5 seconds.");
         rep.primedFrames = std::min<juce::int64> (t->numFrames, (juce::int64) PagedAudioSource::kPageFrames * 2);
         t->source = std::move (paged);
     }
