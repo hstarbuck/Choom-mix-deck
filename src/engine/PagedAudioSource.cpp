@@ -68,7 +68,7 @@ bool PagedAudioSource::enqueue (std::uint64_t pageKey) const noexcept
 
 void PagedAudioSource::requestPage (std::uint64_t pageIndex) const noexcept
 {
-    const auto pageCount = (std::uint64_t) ((frames + kPageFrames - 1) / kPageFrames);
+    const auto pageCount = (std::uint64_t) (frames / kPageFrames + (frames % kPageFrames != 0 ? 1 : 0));
     if (pageIndex >= pageCount) return;
     const auto key = pageIndex + 1;
     const auto& slot = slots[(size_t) (pageIndex % kPageSlots)];
