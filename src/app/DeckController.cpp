@@ -113,7 +113,8 @@ void DeckController::loadFile (const juce::File& f)
 
             if (! haveCache)
             {
-                self->pool.addJob ([state, self, t, decoderFile, path = f.getFullPathName(), fm]
+                const juce::String originalPath = f.getFullPathName();
+                self->pool.addJob ([state, self, t, decoderFile, originalPath, fm]
                 {
                     auto cancelled = [state, t]
                     {
@@ -155,7 +156,7 @@ void DeckController::loadFile (const juce::File& f)
                     analysed.key = KeyAnalyzer::analyse (window.getReadPointer (0), window.getReadPointer (1), analysisFrames, reader->sampleRate);
                     if (cancelled() || (! analysed.valid && analysed.key < 0)) return;
 
-                    juce::MessageManager::callAsync ([state, self, t, analysed, path = f.getFullPathName()]
+                    juce::MessageManager::callAsync ([state, self, t, analysed, originalPath]
                     {
                         std::lock_guard<std::mutex> callbackLock (state->callbackMutex);
                         if (! state->alive.load (std::memory_order_acquire) || self->trk != t) return;
@@ -163,7 +164,7 @@ void DeckController::loadFile (const juce::File& f)
                         // A manual BPM edit made while analysis was running takes precedence.
                         if (analysed.valid && self->engine.gridBpm.load() <= 1.0)
                         {
-                            self->lib.storeAnalysis (path, analysed, juce::File (path));
+                            self->lib.storeAnalysis (originalPath, analysed, juce::File (originalPath));
                             self->engine.gridBpm.store (analysed.bpm);
                             self->engine.gridOffsetFrames.store (analysed.gridOffsetSec * t->sampleRate);
                             self->lib.saveIfDirty();
