@@ -70,10 +70,14 @@ public:
     juce::String path, title, artist, album, decoderBackend;
     juce::Image artwork;
     Analysis analysis;
-    std::vector<WavePeak> peaks;
+    std::vector<WavePeak> peaks; // finest level; one peak per kPeakStride source frames
+    std::vector<std::vector<WavePeak>> peakPyramid; // progressively coarser 2x levels, built before peaksReady is published
     std::atomic<bool> peaksReady { false }, peaksFailed { false }; // publish the immutable index to waveform paint with release/acquire
     std::atomic<bool> backgroundCancel { false }; // stop waveform/analysis workers when this asset is replaced or unloaded
-    static constexpr int kPeakStride = 128;
+    static constexpr int kPeakStride = 32;
+    void buildPeakPyramid();
+    const std::vector<WavePeak>& peakLevelForFramesPerPixel (double framesPerPixel) const noexcept;
+    int peakStrideForFramesPerPixel (double framesPerPixel) const noexcept;
 
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
     void buildPeaks();

@@ -12,7 +12,7 @@ void TrackData::buildPeaks()
     const juce::int64 n = numFrames;
     if (n <= 0 || n > std::numeric_limits<int>::max() || audio.getNumChannels() < 2)
     {
-        peaks.clear();
+        peaks.clear(); peakPyramid.clear();
         peaksFailed.store (n > 0, std::memory_order_relaxed);
         peaksReady.store (true, std::memory_order_release);
         return;
@@ -44,8 +44,58 @@ void TrackData::buildPeaks()
         auto q = [] (float e) { return (uint8_t) clampv (std::sqrt (e) * 640.0f, 0.0f, 255.0f); };
         peaks[(size_t) b] = { mn, mx, q (el * inv), q (em * inv), q (eh * inv) };
     }
+    buildPeakPyramid();
     peaksFailed.store (false, std::memory_order_relaxed);
     peaksReady.store (true, std::memory_order_release);
+}
+
+void TrackData::buildPeakPyramid()
+{
+    peakPyramid.clear();
+    if (peaks.size() < 2) return;
+    const std::vector<WavePeak>* previous = &peaks;
+    while (previous->size() > 1)
+    {
+        std::vector<WavePeak> next;
+        next.reserve ((previous->size() + 1) / 2);
+        for (size_t i = 0; i < previous->size(); i += 2)
+        {
+            const auto& a = (*previous)[i];
+            if (i + 1 < previous->size())
+            {
+                const auto& b = (*previous)[i + 1];
+                next.push_back ({ std::min (a.mn, b.mn), std::max (a.mx, b.mx),
+                                  std::max (a.low, b.low), std::max (a.mid, b.mid), std::max (a.high, b.high) });
+            }
+            else next.push_back (a);
+        }
+        peakPyramid.push_back (std::move (next));
+        previous = &peakPyramid.back();
+    }
+}
+
+const std::vector<WavePeak>& TrackData::peakLevelForFramesPerPixel (double framesPerPixel) const noexcept
+{
+    const std::vector<WavePeak>* selected = &peaks;
+    double stride = (double) kPeakStride;
+    for (const auto& level : peakPyramid)
+    {
+        if (stride * 2.0 > std::max ((double) kPeakStride, framesPerPixel)) break;
+        selected = &level;
+        stride *= 2.0;
+    }
+    return *selected;
+}
+
+int TrackData::peakStrideForFramesPerPixel (double framesPerPixel) const noexcept
+{
+    int stride = kPeakStride;
+    for (size_t i = 0; i < peakPyramid.size() && stride <= std::numeric_limits<int>::max() / 2; ++i)
+    {
+        if ((double) stride * 2.0 > std::max ((double) kPeakStride, framesPerPixel)) break;
+        stride *= 2;
+    }
+    return stride;
 }
 
 
@@ -111,6 +161,7 @@ bool TrackData::buildPeaksFromReader (juce::AudioFormatReader& reader, const std
             }
         }
     }
+    buildPeakPyramid();
     return true;
 }
 
@@ -469,7 +520,9 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
 
     // Reserve decode memory BEFORE allocating: resident PCM or paged cache, peaks, decode chunk and caller scratch.
     const juce::int64 peakBlocks = reader->lengthInSamples / kPeakStride + (reader->lengthInSamples % kPeakStride != 0 ? 1 : 0);
-    juce::uint64 extra = DecodeBudget::safeBytes ((std::uint64_t) peakBlocks, 1, sizeof (WavePeak), 65536ull * 2ull * sizeof (float));
+    // The complete pyramid is strictly smaller than one additional base level; reserve 2x the base index.
+    const juce::uint64 peakBytes = DecodeBudget::safeBytes ((std::uint64_t) peakBlocks, 1, sizeof (WavePeak) * 2ull);
+    juce::uint64 extra = DecodeBudget::safeBytes (1, 1, peakBytes, 65536ull * 2ull * sizeof (float));
     extra = DecodeBudget::safeBytes (1, 1, usePaged ? PagedAudioSource::kCacheBytes : 0, extra);
     extra = DecodeBudget::safeBytes (1, 1, (std::uint64_t) std::max<juce::int64> (0, opts.extraBytes), extra);
     const juce::uint64 want = usePaged ? extra
