@@ -403,16 +403,14 @@ void testPagedAudioSource()
                 check (secondLongTrack != nullptr && secondLongTrack->source != nullptr,
                        "Paged source: a second long-form deck registers with the shared page manager", secondLongError);
                 const juce::int64 nearEnd = longFrames - 8;
-                bool endReadyA = false, endReadyB = secondLongTrack != nullptr && secondLongTrack->source != nullptr
-                    ? secondLongTrack->source->tryRead4 (nearEnd, 1.0, l, r) : false;
-                endReadyA = longTrack->source->tryRead4 (nearEnd, 1.0, l, r);
                 float bL[4] {}, bR[4] {};
+                bool endReadyA = false, endReadyB = false;
                 for (int wait = 0; wait < 5000 && (! endReadyA || ! endReadyB); ++wait)
                 {
-                    juce::Thread::sleep (1);
                     if (! endReadyA) endReadyA = longTrack->source->tryRead4 (nearEnd, 1.0, l, r);
                     if (! endReadyB && secondLongTrack != nullptr && secondLongTrack->source != nullptr)
                         endReadyB = secondLongTrack->source->tryRead4 (nearEnd, 1.0, bL, bR);
+                    if (! endReadyA || ! endReadyB) juce::Thread::sleep (1);
                 }
                 bool silent = endReadyA && endReadyB;
                 for (int k = 0; k < 4 && silent; ++k)
