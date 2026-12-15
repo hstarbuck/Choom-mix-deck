@@ -38,6 +38,7 @@ private:
         juce::AudioBuffer<float> audio;
         std::atomic<std::uint32_t> guard { 0 }; // writer bit or reader pin count
         std::atomic<std::uint64_t> pageKey { 0 }; // page index + 1; zero means empty
+        std::atomic<std::uint64_t> failedKey { 0 }; // decoder failures are not retried on every audio sample
     };
     struct Request { std::uint64_t pageKey = 0; };
 
