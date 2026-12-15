@@ -117,7 +117,7 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 ## Important limitations
 
 - **No key-lock/time-stretching:** pitch and tempo are coupled, as on a traditional turntable.
-- **Tracks are decoded into memory:** this is not streaming playback. There is no fixed 1 GB per-track cutoff; loading is admitted against the shared decode-memory budget (3 GB by default), so long mixes can load when the complete reservation fits. The decoder still uses JUCE's int-sized in-memory buffer, and tracks larger than that frame range require paged playback.
+- **Long-track playback uses bounded paging:** small tracks remain resident; tracks above 256 MB decoded PCM or JUCE's int-frame range use a 32-page, 16,384-frame stereo-float cache (4 MiB per paged track). The first two pages are primed before activation; further pages decode on a worker as the deck moves. Waveform indexing and BPM/key analysis run independently in the background. The 3 GB process budget accounts for source storage, waveform indexing, decode scratch and analysis windows.
 - **SYNC is one-shot:** it matches tempo and aligns the beat position; it is not continuous phase locking.
 - **Analysis is heuristic:** BPM, beat-grid, downbeat and key estimates have been validated on synthetic material. Always check analysis against the actual track, especially for live, variable-tempo or rhythmically unusual music.
 - **Extreme scratch speeds can alias:** the current interpolation does not include a dedicated anti-alias filter.
