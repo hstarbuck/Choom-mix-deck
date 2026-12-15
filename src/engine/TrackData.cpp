@@ -444,9 +444,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     // Long tracks use a bounded page cache; only the resident adapter is constrained
     // by AudioBuffer's int-sized frame count. The source interface itself is 64-bit.
     const auto decodedBytes = DecodeBudget::safeBytes ((std::uint64_t) reader->lengthInSamples, 2, sizeof (float));
-    const bool usePaged = opts.forcePagedForTesting
-                       || reader->lengthInSamples > (juce::int64) std::numeric_limits<int>::max()
-                       || decodedBytes > 256ull * 1000ull * 1000ull;
+    const bool usePaged = shouldUsePagedSource (reader->lengthInSamples, opts.forcePagedForTesting);
 
     // Independent MP3 evidence: a frame scan of the file bytes.  It does not use JUCE's reported length.
     // isMp3 was classified from the source file extension above.
