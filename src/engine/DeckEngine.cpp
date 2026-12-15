@@ -263,6 +263,8 @@ void DeckEngine::render (float* outL, float* outR, int n)
     for (int i = 0; i < n; ++i)
     {
         const double frameStartPos = pos;
+        const double frameStartSpeed = speed, frameStartSv = sv;
+        const bool frameStartMotorOn = motorOn, frameStartEnded = status.ended.load (std::memory_order_relaxed);
         bendCur += (float) alphaBend * (bendTarget - bendCur);
         if (touched)
         {
@@ -301,6 +303,8 @@ void DeckEngine::render (float* outL, float* outR, int n)
             // A cache miss must not make the platter run past audio that has not arrived.
             // Hold the requested position; the page worker fills it asynchronously.
             pos = frameStartPos;
+            speed = frameStartSpeed; sv = frameStartSv; motorOn = frameStartMotorOn;
+            status.ended.store (frameStartEnded, std::memory_order_relaxed);
             status.sourceMisses.fetch_add (1, std::memory_order_relaxed);
             if (ghostLeft > 0)
             {
