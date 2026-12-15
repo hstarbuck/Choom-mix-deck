@@ -55,36 +55,50 @@ void WaveformView::paint (juce::Graphics& g)
             g.setColour (deck.status.loopActive.load() ? Col::led : Col::dim); g.drawVerticalLine ((int) x0, 0, (float) H); g.drawVerticalLine ((int) x1, 0, (float) H);
         }
     }
-    // waveform columns
-    const auto& pk = t->peaks;
-    for (int x = 0; x < W; ++x)
+    // Waveform indexing is asynchronous for paged tracks. The release/acquire flag
+    // publishes the completed vector; paint never reads it while a worker is mutating it.
+    if (! t->peaksReady.load (std::memory_order_acquire))
     {
-        const double f0 = left + x * fpp, f1 = f0 + fpp;
-        if (f1 < 0 || f0 >= (double) n) continue;
-        float mn = 1e9f, mx = -1e9f; int lo = 0, md = 0, hi = 0;
-        if (fpp >= TrackData::kPeakStride)
+        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (11.0f, juce::Font::bold)));
+        g.drawText ("BUILDING WAVEFORM INDEX", 0, H - 18, W, 16, juce::Justification::centred);
+    }
+    else if (t->peaksFailed.load (std::memory_order_relaxed))
+    {
+        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (11.0f, juce::Font::bold)));
+        g.drawText ("WAVEFORM INDEX UNAVAILABLE", 0, H - 18, W, 16, juce::Justification::centred);
+    }
+    else
+    {
+        const auto& pk = t->peaks;
+        for (int x = 0; x < W; ++x)
         {
-            const int b0 = std::max (0, (int) (f0 / TrackData::kPeakStride)), b1 = std::min ((int) pk.size() - 1, (int) (f1 / TrackData::kPeakStride));
-            for (int k = b0; k <= b1; ++k) { const auto& p = pk[(size_t) k]; mn = std::min (mn, p.mn); mx = std::max (mx, p.mx); lo = std::max (lo, (int) p.low); md = std::max (md, (int) p.mid); hi = std::max (hi, (int) p.high); }
-        }
-        else
-        {
-            // Fine zoom also uses the multiresolution peak index. Reading raw PCM here
-            // would make waveform painting depend on whole-track RAM residency.
-            const int b0 = juce::jlimit (0, (int) pk.size() - 1, (int) (std::max (0.0, f0) / TrackData::kPeakStride));
-            const int b1 = juce::jlimit (0, (int) pk.size() - 1, (int) (std::max (0.0, f1) / TrackData::kPeakStride));
-            for (int k = b0; k <= b1; ++k)
+            const double f0 = left + x * fpp, f1 = f0 + fpp;
+            if (f1 < 0 || f0 >= (double) n) continue;
+            float mn = 1e9f, mx = -1e9f; int lo = 0, md = 0, hi = 0;
+            if (fpp >= TrackData::kPeakStride)
             {
-                const auto& p = pk[(size_t) k];
-                mn = std::min (mn, p.mn); mx = std::max (mx, p.mx);
-                lo = std::max (lo, (int) p.low); md = std::max (md, (int) p.mid); hi = std::max (hi, (int) p.high);
+                const int b0 = std::max (0, (int) (f0 / TrackData::kPeakStride)), b1 = std::min ((int) pk.size() - 1, (int) (f1 / TrackData::kPeakStride));
+                for (int k = b0; k <= b1; ++k) { const auto& p = pk[(size_t) k]; mn = std::min (mn, p.mn); mx = std::max (mx, p.mx); lo = std::max (lo, (int) p.low); md = std::max (md, (int) p.mid); hi = std::max (hi, (int) p.high); }
             }
+            else
+            {
+                // Fine zoom also uses the multiresolution peak index. Reading raw PCM here
+                // would make waveform painting depend on whole-track RAM residency.
+                const int b0 = juce::jlimit (0, (int) pk.size() - 1, (int) (std::max (0.0, f0) / TrackData::kPeakStride));
+                const int b1 = juce::jlimit (0, (int) pk.size() - 1, (int) (std::max (0.0, f1) / TrackData::kPeakStride));
+                for (int k = b0; k <= b1; ++k)
+                {
+                    const auto& p = pk[(size_t) k];
+                    mn = std::min (mn, p.mn); mx = std::max (mx, p.mx);
+                    lo = std::max (lo, (int) p.low); md = std::max (md, (int) p.mid); hi = std::max (hi, (int) p.high);
+                }
+            }
+            if (mn > mx) continue;
+            const bool played = (f0 + fpp * 0.5) < pos;
+            g.setColour (bandColour (lo, md, hi, played ? 0.55f : 1.0f));
+            const float y0 = mid - juce::jlimit (-1.0f, 1.0f, mx) * amp, y1 = mid - juce::jlimit (-1.0f, 1.0f, mn) * amp;
+            g.drawVerticalLine (x, y0, std::max (y1, y0 + 1.0f));
         }
-        if (mn > mx) continue;
-        const bool played = (f0 + fpp * 0.5) < pos;
-        g.setColour (bandColour (lo, md, hi, played ? 0.55f : 1.0f));
-        const float y0 = mid - juce::jlimit (-1.0f, 1.0f, mx) * amp, y1 = mid - juce::jlimit (-1.0f, 1.0f, mn) * amp;
-        g.drawVerticalLine (x, y0, std::max (y1, y0 + 1.0f));
     }
     // cue + hot cues
     auto flag = [&] (double f, juce::Colour c, const juce::String& label)
@@ -121,7 +135,18 @@ OverviewView::OverviewView (DeckEngine& d, int i) : deck (d), idx (i) { startTim
 void OverviewView::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds(); g.fillAll (juce::Colour (0xff07080a));
-    auto t = track; if (t == nullptr || t->peaks.empty() || b.getWidth() < 4) return;
+    auto t = track; if (t == nullptr || b.getWidth() < 4) return;
+    if (! t->peaksReady.load (std::memory_order_acquire))
+    {
+        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+        g.drawText ("BUILDING WAVEFORM", b, juce::Justification::centred); return;
+    }
+    if (t->peaksFailed.load (std::memory_order_relaxed))
+    {
+        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+        g.drawText ("WAVEFORM UNAVAILABLE", b, juce::Justification::centred); return;
+    }
+    if (t->peaks.empty()) return;
     const int W = b.getWidth(), H = b.getHeight();
     if (cache.isNull() || cache.getWidth() != W || cache.getHeight() != H)
     {
