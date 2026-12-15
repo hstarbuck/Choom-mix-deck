@@ -428,17 +428,12 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
         return finish (DecodeOutcome::Failed, "Empty file");
     }
     if (reader->numChannels < 1 || reader->sampleRate <= 0) return finish (DecodeOutcome::Failed, "Invalid stream parameters reported by the decoder");
-    if (reader->lengthInSamples > (juce::int64) std::numeric_limits<int>::max())
-    {
-        if (isMp3) { const double sr = reader->sampleRate; reader.reset(); juce::String e; auto recovered = decodeMp3Fallback (f, fm, sr, e, shouldAbort, opts);
-            if (recovered) { auto tags = readTags (f, fm); recovered->title = tags.title; recovered->artist = tags.artist; recovered->album = tags.album; recovered->artwork = tags.artwork; error.clear(); return recovered; }
-            return finish (e == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, "JUCE MP3 length exceeds frame limit; FFmpeg fallback failed: " + e); }
-        return finish (DecodeOutcome::Failed, "Track has too many frames for an in-memory buffer (" + juce::String (reader->lengthInSamples) + ")");
-    }
-    // There is deliberately no per-track 1 GB ceiling. The process-wide DecodeBudget
-    // below is the single admission authority and accounts for decoded stereo PCM,
-    // waveform peaks, the decode chunk and caller-declared scratch memory. Keep the
-    // AudioBuffer int-frame limit above: removing it would require a paged source.
+    // Long tracks use a bounded page cache; only the resident adapter is constrained
+    // by AudioBuffer's int-sized frame count. The source interface itself is 64-bit.
+    const auto decodedBytes = DecodeBudget::safeBytes ((std::uint64_t) reader->lengthInSamples, 2, sizeof (float));
+    const bool usePaged = opts.forcePagedForTesting
+                       || reader->lengthInSamples > (juce::int64) std::numeric_limits<int>::max()
+                       || decodedBytes > 256ull * 1000ull * 1000ull;
 
     // Independent MP3 evidence: a frame scan of the file bytes.  It does not use JUCE's reported length.
     // isMp3 was classified from the source file extension above.
@@ -458,9 +453,12 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     if (aborted()) return finish (DecodeOutcome::Cancelled, "Cancelled");
 
     // Reserve decode memory BEFORE allocating: stereo float audio, peaks, the chunk buffer and any caller scratch.
-    const juce::int64 peakBlocks = (reader->lengthInSamples + kPeakStride - 1) / kPeakStride;
-    const juce::uint64 extra = (juce::uint64) peakBlocks * sizeof (WavePeak) + 65536ull * 2ull * sizeof (float) + (juce::uint64) std::max<juce::int64> (0, opts.extraBytes);
-    const juce::uint64 want = DecodeBudget::safeBytes ((juce::uint64) reader->lengthInSamples, 2, sizeof (float), extra);
+    const juce::int64 peakBlocks = reader->lengthInSamples / kPeakStride + (reader->lengthInSamples % kPeakStride != 0 ? 1 : 0);
+    juce::uint64 extra = DecodeBudget::safeBytes ((std::uint64_t) peakBlocks, 1, sizeof (WavePeak), 65536ull * 2ull * sizeof (float));
+    extra = DecodeBudget::safeBytes (1, 1, usePaged ? PagedAudioSource::kCacheBytes : 0, extra);
+    extra = DecodeBudget::safeBytes (1, 1, (std::uint64_t) std::max<juce::int64> (0, opts.extraBytes), extra);
+    const juce::uint64 want = usePaged ? extra
+                                        : DecodeBudget::safeBytes ((std::uint64_t) reader->lengthInSamples, 2, sizeof (float), extra);
     auto grant = budget().acquire (want, shouldAbort, std::chrono::milliseconds (std::max (1, opts.budgetWaitMs)));
     rep.budgetRequested = grant.requested; rep.budgetInUse = grant.inUseAtDecision; rep.budgetLimit = grant.budget;
     if (grant.status == DecodeBudget::Status::TooLargeForBudget)
@@ -475,17 +473,29 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     t->numFrames = reader->lengthInSamples;
     t->path = f.getFullPathName();
     t->decoderBackend = "JUCE";
-    t->audio.setSize (2, (int) t->numFrames);
-    const int chunk = 65536;
-    juce::AudioBuffer<float> tmp (2, chunk);
     bool failed = false; juce::int64 failPos = 0; int failN = 0;
-    for (juce::int64 pos = 0; pos < t->numFrames; pos += chunk)
+    if (usePaged)
     {
-        if (aborted()) return finish (DecodeOutcome::Cancelled, "Cancelled");
-        const int n = (int) std::min<juce::int64> (chunk, t->numFrames - pos);
-        tmp.clear();
-        if (! reader->read (&tmp, 0, n, pos, true, reader->numChannels > 1)) { failed = true; failPos = pos; failN = n; break; }
-        storeBlock (t->audio, tmp, reader->numChannels, pos, n);
+        if (! t->buildPeaksFromReader (*reader, shouldAbort, &failPos))
+        {
+            if (aborted()) return finish (DecodeOutcome::Cancelled, "Cancelled");
+            failed = true;
+            failN = (int) std::min<juce::int64> (65536, std::max<juce::int64> (1, t->numFrames - failPos));
+        }
+    }
+    else
+    {
+        t->audio.setSize (2, (int) t->numFrames);
+        const int chunk = 65536;
+        juce::AudioBuffer<float> tmp (2, chunk);
+        for (juce::int64 pos = 0; pos < t->numFrames; pos += chunk)
+        {
+            if (aborted()) return finish (DecodeOutcome::Cancelled, "Cancelled");
+            const int n = (int) std::min<juce::int64> (chunk, t->numFrames - pos);
+            tmp.clear();
+            if (! reader->read (&tmp, 0, n, pos, true, reader->numChannels > 1)) { failed = true; failPos = pos; failN = n; break; }
+            storeBlock (t->audio, tmp, reader->numChannels, pos, n);
+        }
     }
 
     juce::String note;
@@ -553,8 +563,13 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
 
     auto tags = readTags (f, fm);
     t->title = tags.title; t->artist = tags.artist; t->album = tags.album; t->artwork = tags.artwork;
-    t->buildPeaks();
-    t->attachResidentSource();
+    if (usePaged)
+        t->source = std::make_unique<PagedAudioSource> (std::move (reader));
+    else
+    {
+        t->buildPeaks();
+        t->attachResidentSource();
+    }
     return t;
 }
 }
