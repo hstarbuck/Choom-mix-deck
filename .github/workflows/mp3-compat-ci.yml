@@ -72,6 +72,45 @@ jobs:
           if ($reported -ne $env:CHOOM_VERSION) { throw "application reports '$reported'; VERSION declares '$env:CHOOM_VERSION'" }
           "application version: $reported" | Tee-Object logs\app_version.txt
 
+      - name: Install FFmpeg package (Chocolatey)
+        run: |
+          $ErrorActionPreference = 'Continue'
+          choco install ffmpeg -y --no-progress *>&1 | Tee-Object logs\ffmpeg_install.log
+          if ($LASTEXITCODE -ne 0) { throw "Chocolatey ffmpeg install failed with exit code $LASTEXITCODE" }
+
+      - name: Locate and validate the genuine FFmpeg executable (not a shim)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:ChocolateyInstall 'lib\ffmpeg'
+          if (-not (Test-Path $root)) { throw "Chocolatey package directory not found: $root" }
+          $all = @(Get-ChildItem $root -Recurse -File -Filter 'ffmpeg.exe')
+          ($all | ForEach-Object { '{0}  {1} bytes' -f $_.FullName, $_.Length }) | Set-Content logs\ffmpeg_candidates.txt
+          Get-Content logs\ffmpeg_candidates.txt
+          $real = @($all | Where-Object { $_.Length -gt 5MB })
+          if ($real.Count -ne 1) { throw "Expected exactly one genuine ffmpeg.exe (> 5 MB) under $root; found $($real.Count). See logs\ffmpeg_candidates.txt" }
+          $ffmpeg = $real[0].FullName
+          $fs = [System.IO.File]::OpenRead($ffmpeg); $b = New-Object byte[] 2; [void]$fs.Read($b, 0, 2); $fs.Dispose()
+          if ($b[0] -ne 0x4D -or $b[1] -ne 0x5A) { throw "$ffmpeg is not a PE executable" }
+          $ver = & $ffmpeg -hide_banner -version 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "genuine ffmpeg failed its version check: $ffmpeg" }
+          $ver | Set-Content logs\ffmpeg_version.txt
+          $lines = $ver -split "`r?`n"
+          $first = $lines[0]
+          $cfg = ($lines | Where-Object { $_ -like 'configuration:*' } | Select-Object -First 1)
+          $enc = & $ffmpeg -hide_banner -encoders 2>&1 | Out-String
+          $dec = & $ffmpeg -hide_banner -decoders 2>&1 | Out-String
+          if ($enc -notmatch 'libmp3lame') { throw 'FFmpeg has no libmp3lame encoder; fixture suite cannot run' }
+          if ($enc -notmatch 'pcm_f32le') { throw 'FFmpeg has no pcm_f32le encoder; the application fallback cannot work' }
+          if ($dec -notmatch '(?m)^\s*A\S*\s+mp3\s') { throw 'FFmpeg has no mp3 decoder' }
+          "FFmpeg binary: $ffmpeg" | Tee-Object -Append logs\versions.txt
+          $first | Tee-Object -Append logs\versions.txt
+          $dir = Split-Path $ffmpeg -Parent
+          "FFMPEG_EXE=$ffmpeg" | Add-Content -Path $env:GITHUB_ENV
+          "FFMPEG_DIR=$dir" | Add-Content -Path $env:GITHUB_ENV
+          "FFMPEG_VERSION_LINE=$first" | Add-Content -Path $env:GITHUB_ENV
+          "FFMPEG_CONFIG_LINE=$cfg" | Add-Content -Path $env:GITHUB_ENV
+          $dir | Add-Content -Path $env:GITHUB_PATH
+
       - name: Existing application self-test (headless runner)
         timeout-minutes: 15
         run: |
@@ -113,45 +152,6 @@ jobs:
           $ErrorActionPreference = 'Continue'
           cl /nologo /std:c++17 /EHsc /W3 /I src\engine tools\decode_tests\mp3scan_cli.cpp /Fo:build\mp3scan_cli.obj /Fe:build\mp3scan_cli.exe *>&1 | Tee-Object logs\scancli_build.log
           if ($LASTEXITCODE -ne 0) { throw "MSVC build of scanner CLI failed ($LASTEXITCODE)" }
-
-      - name: Install FFmpeg package (Chocolatey)
-        run: |
-          $ErrorActionPreference = 'Continue'
-          choco install ffmpeg -y --no-progress *>&1 | Tee-Object logs\ffmpeg_install.log
-          if ($LASTEXITCODE -ne 0) { throw "Chocolatey ffmpeg install failed with exit code $LASTEXITCODE" }
-
-      - name: Locate and validate the genuine FFmpeg executable (not a shim)
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $root = Join-Path $env:ChocolateyInstall 'lib\ffmpeg'
-          if (-not (Test-Path $root)) { throw "Chocolatey package directory not found: $root" }
-          $all = @(Get-ChildItem $root -Recurse -File -Filter 'ffmpeg.exe')
-          ($all | ForEach-Object { '{0}  {1} bytes' -f $_.FullName, $_.Length }) | Set-Content logs\ffmpeg_candidates.txt
-          Get-Content logs\ffmpeg_candidates.txt
-          $real = @($all | Where-Object { $_.Length -gt 5MB })
-          if ($real.Count -ne 1) { throw "Expected exactly one genuine ffmpeg.exe (> 5 MB) under $root; found $($real.Count). See logs\ffmpeg_candidates.txt" }
-          $ffmpeg = $real[0].FullName
-          $fs = [System.IO.File]::OpenRead($ffmpeg); $b = New-Object byte[] 2; [void]$fs.Read($b, 0, 2); $fs.Dispose()
-          if ($b[0] -ne 0x4D -or $b[1] -ne 0x5A) { throw "$ffmpeg is not a PE executable" }
-          $ver = & $ffmpeg -hide_banner -version 2>&1 | Out-String
-          if ($LASTEXITCODE -ne 0) { throw "genuine ffmpeg failed its version check: $ffmpeg" }
-          $ver | Set-Content logs\ffmpeg_version.txt
-          $lines = $ver -split "`r?`n"
-          $first = $lines[0]
-          $cfg = ($lines | Where-Object { $_ -like 'configuration:*' } | Select-Object -First 1)
-          $enc = & $ffmpeg -hide_banner -encoders 2>&1 | Out-String
-          $dec = & $ffmpeg -hide_banner -decoders 2>&1 | Out-String
-          if ($enc -notmatch 'libmp3lame') { throw 'FFmpeg has no libmp3lame encoder; fixture suite cannot run' }
-          if ($enc -notmatch 'pcm_f32le') { throw 'FFmpeg has no pcm_f32le encoder; the application fallback cannot work' }
-          if ($dec -notmatch '(?m)^\s*A\S*\s+mp3\s') { throw 'FFmpeg has no mp3 decoder' }
-          "FFmpeg binary: $ffmpeg" | Tee-Object -Append logs\versions.txt
-          $first | Tee-Object -Append logs\versions.txt
-          $dir = Split-Path $ffmpeg -Parent
-          "FFMPEG_EXE=$ffmpeg" | Add-Content -Path $env:GITHUB_ENV
-          "FFMPEG_DIR=$dir" | Add-Content -Path $env:GITHUB_ENV
-          "FFMPEG_VERSION_LINE=$first" | Add-Content -Path $env:GITHUB_ENV
-          "FFMPEG_CONFIG_LINE=$cfg" | Add-Content -Path $env:GITHUB_ENV
-          $dir | Add-Content -Path $env:GITHUB_PATH
 
       - name: ffmpeg-generated MP3 fixture suite (genuine FFmpeg first on PATH)
         run: |

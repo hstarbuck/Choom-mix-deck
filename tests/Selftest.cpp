@@ -1480,7 +1480,17 @@ void testDecode()
     {
         auto wavF = dir.getChildFile ("t.wav"), mp3 = dir.getChildFile ("t.mp3");
         juce::ChildProcess p;
-        if (p.start (juce::StringArray { "lame", "--silent", "-b", "256", wavF.getFullPathName(), mp3.getFullPathName() }) && p.waitForProcessToFinish (20000) && mp3.existsAsFile())
+        bool mp3Created = p.start (juce::StringArray { "lame", "--silent", "-b", "256", wavF.getFullPathName(), mp3.getFullPathName() })
+                       && p.waitForProcessToFinish (20000) && p.getExitCode() == 0 && mp3.existsAsFile();
+        if (! mp3Created)
+        {
+            juce::ChildProcess ffmpegEncoder;
+            mp3Created = ffmpegEncoder.start (juce::StringArray { "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                                                                  "-i", wavF.getFullPathName(), "-vn", "-c:a", "libmp3lame", "-b:a", "256k",
+                                                                  mp3.getFullPathName() })
+                      && ffmpegEncoder.waitForProcessToFinish (20000) && ffmpegEncoder.getExitCode() == 0 && mp3.existsAsFile();
+        }
+        if (mp3Created)
         {
             juce::String err; auto t = TrackData::decode (mp3, fm, err);
             double e2 = 1e9; if (t) { double s = 0; int n = 0; for (int i = 20000; i < 100000; ++i) { s += std::abs (t->audio.getSample (0, i) - src->audio.getSample (0, i)); ++n; } e2 = s / n; }
@@ -1515,7 +1525,7 @@ void testDecode()
             }
             else logf ("[SKIP] MP3 FFmpeg fallback lifecycle: FFmpeg executable unavailable\n");
         }
-        else logf ("[SKIP] Decode mp3: 'lame' encoder not available on this machine\n");
+        else logf ("[SKIP] Decode mp3: neither lame nor an FFmpeg libmp3lame encoder is available\n");
     }
     dir.deleteRecursively();
 }
