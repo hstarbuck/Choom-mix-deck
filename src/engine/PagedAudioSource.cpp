@@ -165,7 +165,7 @@ bool PagedAudioSource::primeStart (int timeoutMs)
     }
 }
 
-bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4]) const noexcept
+bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4], bool primaryDemand) const noexcept
 {
     for (int k = 0; k < 4; ++k) left[k] = right[k] = 0.0f;
     if (frames <= 0) return false;
@@ -178,10 +178,13 @@ bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, double frameVelocity, f
 
     const auto firstPage = (std::uint64_t) (validStart / kPageFrames);
     const auto lastPage = (std::uint64_t) (validEnd / kPageFrames);
-    const auto previousDemand = lastDemandPage.exchange (firstPage, std::memory_order_relaxed);
-    if (previousDemand != std::numeric_limits<std::uint64_t>::max()
-        && (previousDemand > firstPage ? previousDemand - firstPage : firstPage - previousDemand) >= 8)
-        requestGeneration.fetch_add (1, std::memory_order_acq_rel);
+    if (primaryDemand)
+    {
+        const auto previousDemand = lastDemandPage.exchange (firstPage, std::memory_order_relaxed);
+        if (previousDemand != std::numeric_limits<std::uint64_t>::max()
+            && (previousDemand > firstPage ? previousDemand - firstPage : firstPage - previousDemand) >= 8)
+            requestGeneration.fetch_add (1, std::memory_order_acq_rel);
+    }
     const auto pageCount = (std::uint64_t) (frames / kPageFrames + (frames % kPageFrames != 0 ? 1 : 0));
 
     // Prioritise the page needed for this interpolation window, then prefetch toward
