@@ -94,7 +94,7 @@ void DeckEngine::drainCommands()
         pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
         status.trackFrames.store ((double) p->numFrames); status.trackSR.store (p->sampleRate);
-        status.loaded.store (p->numFrames > 0); status.ended.store (false);
+        status.loaded.store (p->numFrames > 0); status.ended.store (false); status.sourceMisses.store (0);
         status.loopIn.store (-1); status.loopOut.store (-1); status.loopActive.store (false);
         status.cue.store (request->cueFrame);
         // Acknowledge last: this releases the previous track (and this request's predecessors) for reclamation.
@@ -188,12 +188,12 @@ void DeckEngine::applyCommand (const Command& c)
     status.loopIn.store (loopIn); status.loopOut.store (loopOut); status.loopActive.store (loopOn);
 }
 
-void DeckEngine::readFrame (double p, float& l, float& r) const noexcept
+bool DeckEngine::readFrame (double p, float& l, float& r) const noexcept
 {
     if (track == nullptr || track->source == nullptr)
     {
         l = r = 0.0f;
-        return;
+        return false;
     }
 
     const juce::int64 i = (juce::int64) std::floor (p);
@@ -204,7 +204,7 @@ void DeckEngine::readFrame (double p, float& l, float& r) const noexcept
         // A future paged source reports a non-blocking miss here. Never wait on the
         // audio thread; the source manager owns recovery and telemetry.
         l = r = 0.0f;
-        return;
+        return false;
     }
     auto herm = [f] (const float* y) // Catmull-Rom; unchanged from the resident renderer
     {
@@ -214,6 +214,7 @@ void DeckEngine::readFrame (double p, float& l, float& r) const noexcept
         return ((c3 * f + c2) * f + c1) * f + c0;
     };
     l = herm (a); r = herm (b);
+    return true;
 }
 
 void DeckEngine::render (float* outL, float* outR, int n)
@@ -261,6 +262,7 @@ void DeckEngine::render (float* outL, float* outR, int n)
 
     for (int i = 0; i < n; ++i)
     {
+        const double frameStartPos = pos;
         bendCur += (float) alphaBend * (bendTarget - bendCur);
         if (touched)
         {
@@ -292,16 +294,43 @@ void DeckEngine::render (float* outL, float* outR, int n)
             else if (pos < 0.0)   { pos = 0.0; speed = sv = 0; }
         }
 
-        float l, r; readFrame (pos, l, r);
-        const float gate = (float) std::min (1.0, std::abs (speed) * 20.0);   // no DC when the platter is stationary
-        l *= gate; r *= gate;
-        if (ghostLeft > 0)
+        float l = 0.0f, r = 0.0f;
+        const bool sourceReady = readFrame (pos, l, r);
+        if (! sourceReady)
         {
-            float gl, gr; readFrame (ghostPos, gl, gr);
-            const float gg = (float) std::min (1.0, std::abs (ghostSpeed / srRatio) * 20.0);
-            const float w = (float) ghostLeft / (float) ghostTotal;
-            l = l * (1.0f - w) + gl * gg * w; r = r * (1.0f - w) + gr * gg * w;
-            ghostPos += ghostSpeed; --ghostLeft;
+            // A cache miss must not make the platter run past audio that has not arrived.
+            // Hold the requested position; the page worker fills it asynchronously.
+            pos = frameStartPos;
+            status.sourceMisses.fetch_add (1, std::memory_order_relaxed);
+            if (ghostLeft > 0)
+            {
+                // During a cold seek, keep the old audio running until the destination
+                // page is ready, then perform the existing 192-sample declick crossfade.
+                float gl = 0.0f, gr = 0.0f;
+                if (readFrame (ghostPos, gl, gr))
+                {
+                    const float gg = (float) std::min (1.0, std::abs (ghostSpeed / srRatio) * 20.0);
+                    l = gl * gg; r = gr * gg;
+                    ghostPos += ghostSpeed;
+                }
+            }
+        }
+        else
+        {
+            const float gate = (float) std::min (1.0, std::abs (speed) * 20.0);   // no DC when the platter is stationary
+            l *= gate; r *= gate;
+            if (ghostLeft > 0)
+            {
+                float gl = 0.0f, gr = 0.0f;
+                if (readFrame (ghostPos, gl, gr))
+                {
+                    const float gg = (float) std::min (1.0, std::abs (ghostSpeed / srRatio) * 20.0);
+                    const float w = (float) ghostLeft / (float) ghostTotal;
+                    l = l * (1.0f - w) + gl * gg * w; r = r * (1.0f - w) + gr * gg * w;
+                    ghostPos += ghostSpeed; --ghostLeft;
+                }
+                else ghostLeft = 0;
+            }
         }
         outL[i] = l; outR[i] = r;
         pkL = std::max (pkL, std::abs (l)); pkR = std::max (pkR, std::abs (r));
