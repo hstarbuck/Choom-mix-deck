@@ -1,37 +1,51 @@
 # Architecture
 
-```
-src/engine      real-time core (no UI; no heap allocation or blocking locks in the audio callback; recorder uses a non-blocking try-lock)
+```text
+src/engine      real-time core (no UI; no heap allocation or blocking locks in the audio callback)
   AudioEngine     mixer: trim -> 3-band EQ -> DJ filter -> 2 FX inserts -> meter -> cue(PFL) tap -> fader x crossfader -> master FX -> gain -> limiter -> outputs; recorder; headphone bus
-  DeckEngine      decoded-buffer playback + platter model + loops/cues/hot cues/beat grid; one per deck
+  DeckEngine      AudioSource-backed playback + platter model + loops/cues/hot cues/beat grid; one per deck
+  AudioSource     resident stereo buffer adapter or bounded PagedAudioSource
+  AudioPageManager process-wide page scheduler: two workers, four source contexts, 16 MiB aggregate page-cache ceiling
+  TrackData       metadata, decode admission, resident/paged source ownership, waveform peak index
   JogController   hand movement -> platter messages (shared by mouse, waveform drag and MIDI)
-  Eq3, Effects, Limiter, TrackData (decode, ID3, peaks)
+  Eq3, Effects, Limiter
 src/analysis    BpmAnalyzer (tempo, beat grid, downbeat), KeyAnalyzer
 src/library     Library (XML: tracks, analysis cache keyed by size+mtime, cues, crates)
 src/midi        MidiMapper (learn, absolute/button/relative, profiles), ActionRegistry; inert MidiSequencer scaffold
 src/app         DeckController (load/analyse/persist/sync), ControlSurface (all actions), ShortcutMap, MainComponent
 src/ui          LookAndFeel, JogWheel, WaveformView/OverviewView, DeckPanel, MixerPanel, FxPanel, LibraryPanel, SettingsPanel
-tests           Selftest.cpp (126 checks in the latest verified Windows run, headless); Windows --ui-smoke (real-window/component-tree smoke test)
+tests           Selftest.cpp (headless engine, paging, waveform, transport and application regression tests); Windows --ui-smoke
 ```
 
-## Threading
-- **Audio thread**: `AudioEngine::processBlock`. Reads atomics (`Param`, deck settings, hand position), drains a per-deck `CommandQueue` (multi-producer spin-locked on the producer side only; consumer is wait-free), swaps loaded tracks via an atomic pointer. Verified: zero heap allocations over 400 blocks under scratch/FX/loop/crossfader load (`operator new` hook in the self-test). The recording path uses a non-blocking try-lock before handing buffers to `ThreadedWriter`; it does not wait for the writer lock on the audio thread.
-- **Message thread**: UI, library, `DeckController`, track hand-over (old tracks are kept alive until the audio thread has released them).
-- **Worker threads**: decoding + analysis (`juce::ThreadPool`); recording writes (`ThreadedWriter`).
-- **MIDI thread**: realtime-flagged actions run directly on atomics/commands; others are marshalled to the message thread. Jog touch ownership and per-deck MIDI jog timing state are synchronised separately from the audio callback.
+## Audio storage and waveform
+
+- Smaller tracks use a resident stereo-float buffer through `ResidentAudioSource`.
+- Tracks above 256 MB decoded stereo PCM, or beyond JUCE's int-sized frame limit, use `PagedAudioSource`: 16,384-frame pages, 32 slots and 4 MiB per source.
+- The process-wide `AudioPageManager` shares two decoder workers fairly across up to four source contexts (two active decks plus in-flight replacements). The aggregate decoded-page cache is capped at 16 MiB. Each source serialises access to its own reader.
+- The real-time deck renderer requests four adjacent samples through `AudioSource::tryRead4()`. A miss is non-blocking; the transport holds its requested position rather than silently advancing over unavailable audio.
+- Waveform indexing uses 32-frame base peaks and a 2x pyramid to a whole-track level. The UI selects the level appropriate to frames per pixel. Paged tracks are indexed through a separate sequential reader without retaining whole-track PCM.
+- The process-wide decode admission budget reserves selected PCM/page-cache storage, waveform index estimate and declared scratch. It defaults to 25% of reported physical RAM, clamped to 256–3,000 decimal MB (1,500 MB fallback), with `CHOOM_DECODE_BUDGET_MB` as an override. This is not a total process-memory cap; see [the audio-source architecture](AUDIO_SOURCE_ARCHITECTURE.md).
+
+## Threading and resource ownership
+
+- **Audio thread**: `AudioEngine::processBlock`. Reads atomics, drains per-deck command queues, reads resident or already-published pages, and mixes output. It does not decode, perform file I/O, allocate, take a mutex or wait for worker completion. The recorder uses a non-blocking try-lock before handing buffers to `ThreadedWriter`.
+- **Message thread**: UI, library and `DeckController`; owns track hand-over. Old tracks remain alive until the audio thread acknowledges replacement.
+- **Shared application pool**: two workers for track loading and BPM/key analysis, shared by both decks.
+- **Shared waveform pool**: one process-wide worker for cancellable full-track waveform indexing. Both decks share this lane; there is not one waveform thread per deck.
+- **Shared page manager**: two process-wide workers for paged audio. Workers round-robin across registered sources; each source has one serial decoder lane. Teardown unregisters a source and waits for claimed work to finish before freeing its reader/cache.
+- **Recording**: `ThreadedWriter` handles disk writes away from the audio callback.
+- The three application pools therefore provide five bounded workers for loading/analysis, waveform indexing and page decoding. This excludes JUCE/device threads and any internal threads created by codec libraries.
 
 ## Platter model (DeckEngine::render)
+
 - *Motor mode*: speed slews toward `dir*(1+pitch)+bend` - linear spin-up (start time), exponential tail (inertia), linear brake (brake time or 20 ms).
-- *Touch mode*: audio position follows the accumulated hand displacement (`anchor + offset`) through a critically damped servo (default 70 Hz). The hand target is linearly interpolated between UI events so 60-1000 Hz event rates give continuous playback speed. Holding still => speed 0 => silence (gated, no DC). Release hands the current speed to the motor model.
+- *Touch mode*: audio position follows accumulated hand displacement (`anchor + offset`) through a critically damped servo (default 70 Hz). The hand target is interpolated between UI events so 60-1000 Hz event rates give continuous playback speed. Holding still => speed 0 => silence (gated, no DC). Release hands current speed to the motor model.
 - Jumps (cues, loops) cross-fade 1.3-4 ms from the old position to avoid clicks.
 - Interpolation: 4-point Catmull-Rom, bidirectional, sample-rate-ratio aware.
 
 ## Test and CI topology
 
-The automated test paths are intentionally different on Windows and Linux:
-
-- **Windows application job**: configures and builds the JUCE desktop application with MSVC; runs the application's headless `--selftest` suite (126 checks passed in the latest verified run); launches `--ui-smoke` to construct a real window and paint the component tree; then runs the standalone policy/scanner and FFmpeg fixture checks and validates the staged package.
-- **Linux standalone job**: does not build or launch the JUCE desktop application. It builds and runs `tools/decode_tests/decode_policy_tests.cpp` as plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer variants, then runs the FFmpeg-generated MP3 fixture suite.
+- **Windows application job**: configures and builds the JUCE desktop application with MSVC; runs the headless `--selftest` suite, real-window `--ui-smoke`, standalone policy/scanner and FFmpeg fixture checks, then staged-package launch, dependency, relocation and checksum validation.
+- **Linux standalone job**: does not build or launch the JUCE desktop application. It runs decoder/policy tests as plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer variants, then the FFmpeg-generated MP3 fixture suite.
 - The Windows `--ui-smoke` check is a window/component-tree smoke test. It is not a mouse-driven end-to-end interaction suite and does not exercise physical audio or MIDI hardware.
-
-Latest evidence: [Windows and Linux CI run #92](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49278523658) passed on commit [`4ed9185`](https://github.com/hstarbuck/Choom-mix-deck/commit/4ed9185dedfdc32077f89a6781ea1c9de12d2892).
+- Audit-branch evidence is commit-specific. See the [audit branch Actions history](https://github.com/hstarbuck/Choom-mix-deck/actions?query=branch%3Aaudit%2Faudio-source-architecture) and [engineering audit status](AUDIT_STATUS.md). Do not cite a successful run on an earlier commit as proof for a later branch head.

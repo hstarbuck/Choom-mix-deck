@@ -1,4 +1,7 @@
-# MP3 compatibility remediation - slice 1 (policy + memory admission)
+# Historical MP3 compatibility remediation — slice 1 (policy + memory admission)
+
+> **Archived branch note:** this document records an earlier `audit/mp3-compat` slice and its baseline at commit `3f57b83`. It is not a description of the current `main` branch or `audit/audio-source-architecture`. Use [AUDIT_STATUS.md](AUDIT_STATUS.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for current implementation and verification status.
+
 
 Branch: `audit/mp3-compat`. Not merged to `main`. The release executable is untouched.
 

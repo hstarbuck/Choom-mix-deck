@@ -1,4 +1,7 @@
-# MP3 integration risk review (phase 4)
+# Historical MP3 integration risk review (phase 4)
+
+> **Archived assessment:** this review describes the integration state at commit `29453f3`. It predates the current paged-source architecture, shared page manager and RAM-aware decode admission. Keep it as historical risk context; use [AUDIT_STATUS.md](AUDIT_STATUS.md), [AUDIO_SOURCE_ARCHITECTURE.md](AUDIO_SOURCE_ARCHITECTURE.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the current audit-branch state.
+
 
 Status of the integration code at 29453f3: **UNCOMPILED until a CI run says otherwise.**  Nothing below is a claim that the
 original user MP3 files load; they have not been tested.
