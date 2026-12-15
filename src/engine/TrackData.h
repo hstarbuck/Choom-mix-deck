@@ -92,8 +92,9 @@ public:
                                               juce::String& error, std::function<bool()> shouldAbort = {},
                                               DecodeReport* reportOut = nullptr, const DecodeOptions& opts = {});
     static TrackTags readTags (const juce::File& f, juce::AudioFormatManager& fm);
-    /** Process-wide decode-memory budget.  Default 3 GB (judgement call, NOT a proven safe limit); override with the
-        environment variable CHOOM_DECODE_BUDGET_MB (decimal MB, minimum 256).  Decoded tracks hold their reservation
+    /** Process-wide decode-memory budget. Defaults to 25% of reported physical RAM, clamped to 256-3000 decimal MB
+        (1500 MB fallback if RAM size is unavailable); override with CHOOM_DECODE_BUDGET_MB (decimal MB, minimum 256).
+        Decoded tracks hold their reservation
         until they are destroyed, so loaded tracks count against it. */
     static constexpr std::uint64_t kResidentDecodedLimitBytes = 256ull * 1000ull * 1000ull;
     static bool shouldUsePagedSource (juce::int64 frameCount, bool force = false) noexcept;

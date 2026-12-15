@@ -256,9 +256,13 @@ DecodeBudget& TrackData::budget()
     static DecodeBudget& b = [] () -> DecodeBudget&
     {
         auto& inst = DecodeBudget::instance();
-        inst.setBudget (kDefaultBudgetBytes);
-        const juce::int64 mb = juce::SystemStats::getEnvironmentVariable ("CHOOM_DECODE_BUDGET_MB", {}).getLargeIntValue();
-        if (mb >= 256) inst.setBudget ((juce::uint64) mb * 1000000ull);
+        const juce::int64 physicalMb = juce::SystemStats::getMemorySizeInMegabytes();
+        const juce::uint64 defaultMb = physicalMb > 0
+            ? std::min<juce::uint64> (3000ull, std::max<juce::uint64> (256ull, (juce::uint64) physicalMb / 4ull))
+            : 1500ull; // conservative fallback when the OS cannot report physical RAM
+        inst.setBudget (defaultMb * 1000000ull);
+        const juce::int64 overrideMb = juce::SystemStats::getEnvironmentVariable ("CHOOM_DECODE_BUDGET_MB", {}).getLargeIntValue();
+        if (overrideMb >= 256) inst.setBudget ((juce::uint64) overrideMb * 1000000ull);
         return inst;
     }();
     return b;
