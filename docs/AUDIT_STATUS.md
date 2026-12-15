@@ -52,8 +52,6 @@ The Windows CI workflow builds the JUCE application with MSVC and, on a successf
 
 ## Latest verified audit-branch CI
 
-<badge> </badge>
-
 **Verified code commit:** [`e4f3a6a`](https://github.com/hstarbuck/Choom-mix-deck/commit/e4f3a6a68befd84ecb1a76e64550f1adc35796fb)  
 **Workflow:** [run #205 — Windows and Linux both passed](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49576038198)
 
@@ -65,7 +63,7 @@ The Windows CI workflow builds the JUCE application with MSVC and, on a successf
 - Linux plain, ThreadSanitizer, AddressSanitizer/UndefinedBehaviorSanitizer and MP3 fixture jobs: passed.
 
 **Windows test package:** [Download from workflow artifact](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49576038198/artifacts/16898187469)  
-<text size="sm" color="secondary">Artifact: `CHOOM-MIX-DECK-Windows-x64-v0.1.0-205-e4f3a6a68befd84ecb1a76e64550f1adc35796fb` · 45,569,616 bytes · expires 29 December 2026</text>
+Artifact: `CHOOM-MIX-DECK-Windows-x64-v0.1.0-205-e4f3a6a68befd84ecb1a76e64550f1adc35796fb` · 45,569,616 bytes · expires 29 December 2026
 
 **ZIP SHA-256:** `B5B51ACF4EF89FF243F69404D65F6CFF82D0945A29E240B2A701283615809029`
 
