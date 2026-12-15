@@ -140,18 +140,14 @@ void testPagedAudioSource()
     if (paged == nullptr || paged->source == nullptr) { dir.deleteRecursively(); return; }
 
     float l[4] {}, r[4] {};
+    const juce::int64 coldSeekFrame = 8 * PagedAudioSource::kPageFrames + 100;
     g_allocCount = 0; g_freeCount = 0; g_trackAllocs = true;
-    const bool initialMiss = ! paged->source->tryRead4 (PagedAudioSource::kPageFrames - 2, l, r);
+    const bool initialMiss = ! paged->source->tryRead4 (coldSeekFrame, l, r);
     g_trackAllocs = false;
     check (initialMiss && g_allocCount.load() == 0 && g_freeCount.load() == 0,
            "Paged source: cold page request is nonblocking and performs no render-thread allocation");
 
-    bool boundaryReady = false;
-    for (int i = 0; i < 2000 && ! boundaryReady; ++i)
-    {
-        boundaryReady = paged->source->tryRead4 (PagedAudioSource::kPageFrames - 2, l, r);
-        if (! boundaryReady) juce::Thread::sleep (1);
-    }
+    bool boundaryReady = paged->source->tryRead4 (PagedAudioSource::kPageFrames - 2, l, r);
     bool boundaryMatches = boundaryReady;
     for (int k = 0; k < 4 && boundaryMatches; ++k)
     {
@@ -161,7 +157,6 @@ void testPagedAudioSource()
     }
     check (boundaryMatches, "Paged source: four-point reads remain sample-accurate across a page boundary");
 
-    const juce::int64 coldSeekFrame = 8 * PagedAudioSource::kPageFrames + 100;
     bool seekReady = false;
     for (int i = 0; i < 2000 && ! seekReady; ++i)
     {
