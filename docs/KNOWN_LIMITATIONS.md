@@ -19,10 +19,10 @@ This is the repository's canonical record of implemented behaviour, evidence and
 - Small tracks use resident stereo float PCM.
 - Tracks above 256 MB of decoded stereo PCM, or beyond JUCE's int-sized frame limit, use `PagedAudioSource`.
 - Each paged source has a 32 × 16,384-frame stereo-float cache (4 MiB).
-- A process-wide page manager provides two decoder workers, fair round-robin service and up to four source contexts (16 MiB maximum page-cache residency across registered sources).
+- A process-wide page manager provides two decoder workers, fair round-robin service and up to four source contexts (16 MiB maximum page-cache residency across registered sources). The two-worker application load/analysis pool and one-worker waveform index pool are also shared across both decks.
 - The audio callback uses non-blocking reads; decoder calls and file I/O remain on manager workers.
 - The first two pages are primed before activation. Remaining pages are decoded and validated on demand.
-- Waveform indexing and paged BPM/key analysis run independently of initial track activation.
+- Waveform indexing uses one shared process-wide worker; paged BPM/key analysis uses the shared application worker pool. Both run independently of initial track activation.
 - A process-wide decode-memory budget accounts for selected source storage, waveform index estimate, decode scratch and bounded analysis/scanner allocations.
 
 ### Multiresolution waveform

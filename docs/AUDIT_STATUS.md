@@ -22,10 +22,10 @@ This is an engineering implementation with meaningful software coverage. It is n
 | Reader safety | One active decoder lane per source; worker claims source under registry lock; teardown unregisters and waits for active jobs | No worker retains a source pointer past source destruction |
 | Real-time path | Four-sample reads from pinned pages; atomics and bounded request enqueue | No decode, file I/O, allocation, mutex, condition-variable wait or worker join in the audio callback |
 | Waveform | 32-frame base peaks plus 2x coarser levels through whole-track overview | Fine-level extrema retained; zoomed-out paint uses coarser levels |
-| Background work | Paged waveform and BPM/key analysis use independent readers and workers | Initial playback activation does not wait for full waveform or analysis |
+| Background work | Shared two-worker application pool for loading/analysis; one shared waveform worker; two shared page workers | Five application-level workers across both decks; initial playback activation does not wait for full waveform or analysis |
 | Memory admission | Process-wide decode budget reserves selected source storage, waveform estimate and scratch | Default 3,000 decimal MB; configurable with `CHOOM_DECODE_BUDGET_MB` |
 
-The manager intentionally uses fixed source quotas. It is not a dynamic cache that borrows unused slots between decks. Requests are coalesced within a source; separate sources pointing at the same file are not deduplicated.
+The general load/analysis pool and the dedicated waveform lane are also shared across both decks; waveform scans are cancellable and serialized through one process-wide worker. The manager intentionally uses fixed source quotas. It is not a dynamic cache that borrows unused slots between decks. Requests are coalesced within a source; separate sources pointing at the same file are not deduplicated.
 
 ## Test coverage present in the branch
 
