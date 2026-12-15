@@ -77,7 +77,7 @@ private:
     void applyCommand (const Command& c);
     void jumpTo (double newPos, bool declick = true);
     double nearestBeat (double frame) const;
-    bool readFrame (double p, double frameVelocity, float& l, float& r) const noexcept;
+    bool readFrame (double p, double frameVelocity, bool primaryDemand, float& l, float& r) const noexcept;
     void startMotor()  { motorOn = true; }
 
     CommandQueue queue;
