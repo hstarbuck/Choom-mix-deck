@@ -87,6 +87,30 @@ double goertzelDb (const float* x, int n, double f, double sr)
 
 void settle (AudioEngine& e, int d, std::shared_ptr<TrackData> t) { e.deck (d).loadTrack (t); juce::AudioBuffer<float> b (2, 512); e.renderOffline (b); }
 
+// ============================================================================================ AUDIO SOURCE CONTRACT
+void testResidentAudioSource()
+{
+    auto t = makeTrack ([] (double time, float& l, float& r)
+    {
+        l = (float) std::round (time * 10.0);
+        r = -l;
+    }, 1.0, 10.0);
+
+    float l[4] {}, r[4] {};
+    const bool first = t->source != nullptr && t->source->tryRead4 (-1, l, r);
+    const bool firstOk = first && l[0] == 0.0f && l[1] == 0.0f && l[2] == 1.0f && l[3] == 2.0f
+                              && r[2] == -1.0f && r[3] == -2.0f;
+    check (firstOk, "Audio source: resident adapter returns the exact four-sample window at track start");
+
+    const bool last = t->source != nullptr && t->source->tryRead4 (8, l, r);
+    const bool lastOk = last && l[0] == 8.0f && l[1] == 9.0f && l[2] == 0.0f && l[3] == 0.0f
+                             && r[0] == -8.0f && r[1] == -9.0f;
+    check (lastOk, "Audio source: resident adapter zero-pads interpolation beyond track end");
+
+    check (t->source && t->source->frameCount() == 10 && std::abs (t->source->sourceSampleRate() - 10.0) < 1e-9,
+           "Audio source: 64-bit frame-count and source-rate metadata are exposed");
+}
+
 // ============================================================================================ DECK / PLATTER
 void testPlayback()
 {
@@ -1186,7 +1210,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     g_verbose = verbose; g_fail = g_pass = 0;
     logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
     struct T { const char* name; void (*fn)(); };
-    const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
+    const T all[] = { { "audiosource", testResidentAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
