@@ -4,9 +4,9 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <limits>
-#include <thread>
 
 namespace choom
 {

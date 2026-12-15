@@ -77,7 +77,7 @@ public:
     static constexpr int kPeakStride = 32;
     void buildPeakPyramid();
     const std::vector<WavePeak>& peakLevelForFramesPerPixel (double framesPerPixel) const noexcept;
-    int peakStrideForFramesPerPixel (double framesPerPixel) const noexcept;
+    juce::int64 peakStrideForFramesPerPixel (double framesPerPixel) const noexcept;
 
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
     void buildPeaks();

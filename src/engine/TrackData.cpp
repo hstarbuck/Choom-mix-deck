@@ -87,10 +87,10 @@ const std::vector<WavePeak>& TrackData::peakLevelForFramesPerPixel (double frame
     return *selected;
 }
 
-int TrackData::peakStrideForFramesPerPixel (double framesPerPixel) const noexcept
+juce::int64 TrackData::peakStrideForFramesPerPixel (double framesPerPixel) const noexcept
 {
-    int stride = kPeakStride;
-    for (size_t i = 0; i < peakPyramid.size() && stride <= std::numeric_limits<int>::max() / 2; ++i)
+    juce::int64 stride = kPeakStride;
+    for (size_t i = 0; i < peakPyramid.size() && stride <= std::numeric_limits<juce::int64>::max() / 2; ++i)
     {
         if ((double) stride * 2.0 > std::max ((double) kPeakStride, framesPerPixel)) break;
         stride *= 2;
