@@ -223,7 +223,7 @@ juce::String DecodeReport::toString() const
 {
     juce::String s;
     s << "[decode] outcome=" << outcomeName (outcome) << " backend=" << backend << " file=" << file << " bytes=" << fileBytes
-      << " format=" << formatName << " sr=" << sampleRate << " ch=" << channels << " readerFrames=" << readerFrames << " recoveredFrames=" << recoveredFrames
+      << " format=" << formatName << " sr=" << sampleRate << " ch=" << channels << " readerFrames=" << readerFrames << " recoveredFrames=" << recoveredFrames << " primedFrames=" << primedFrames
       << " expectedVerified=" << (expectedVerified ? "yes" : "no");
     if (scanRan) s << " scan{usable=" << (scanUsable ? "yes" : "no") << " expectedFrames=" << scanExpectedFrames << " frames=" << scanAudioFrames << " headerFrames=" << scanHeaderFrames
                    << " resyncs=" << scanResyncs << " junkBytes=" << scanJunkBytes << " truncatedFinal=" << (scanTruncatedFinal ? "yes" : "no") << " sr=" << scanSampleRate << "}";
@@ -558,10 +558,6 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
                 note += " Independent MP3 length disagrees with the reader; full completeness remains unverified.";
         }
     }
-    rep.message = note;
-    if (rep.outcome != DecodeOutcome::Complete) juce::Logger::writeToLog (rep.toString());
-    if (reportOut != nullptr) *reportOut = rep;
-
     auto tags = readTags (f, fm);
     t->title = tags.title; t->artist = tags.artist; t->album = tags.album; t->artwork = tags.artwork;
     if (usePaged)
@@ -569,6 +565,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
         auto paged = std::make_unique<PagedAudioSource> (std::move (reader));
         if (! paged->primeStart (5000))
             return finish (DecodeOutcome::Failed, "Paged source could not decode its initial playback window within 5 seconds.");
+        rep.primedFrames = std::min<juce::int64> (t->numFrames, (juce::int64) PagedAudioSource::kPageFrames * 2);
         t->source = std::move (paged);
     }
     else
@@ -576,6 +573,9 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
         t->buildPeaks();
         t->attachResidentSource();
     }
+    rep.message = note;
+    if (rep.outcome != DecodeOutcome::Complete) juce::Logger::writeToLog (rep.toString());
+    if (reportOut != nullptr) *reportOut = rep;
     return t;
 }
 }

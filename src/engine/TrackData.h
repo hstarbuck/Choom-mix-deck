@@ -26,7 +26,7 @@ struct TrackTags { juce::String title, artist, album; juce::Image artwork; };
 enum class DecodeOutcome
 {
     Complete,             // decoded length agrees with an independent frame count
-    CompleteUnverified,   // every read succeeded but no trustworthy independent length exists (or it contradicts the reader)
+    CompleteUnverified,   // length is unverified, or a paged source is active after priming only its opening window
     Partial,              // materially less audio than independently expected (track is NOT returned unless allowPartial)
     Failed,               // decoder error, invalid stream, or read failure
     Cancelled,
@@ -47,7 +47,7 @@ struct DecodeReport
 {
     DecodeOutcome outcome = DecodeOutcome::Failed;
     juce::String backend { "JUCE" }, file, formatName, message;
-    juce::int64 fileBytes = 0, readerFrames = 0, recoveredFrames = 0;
+    juce::int64 fileBytes = 0, readerFrames = 0, recoveredFrames = 0, primedFrames = 0;
     double sampleRate = 0; int channels = 0;
     bool scanRan = false, scanUsable = false, expectedVerified = false, scanTruncatedFinal = false;
     juce::int64 scanExpectedFrames = -1, scanAudioFrames = -1, scanHeaderFrames = -1, scanResyncs = 0, scanJunkBytes = 0; int scanSampleRate = 0;
