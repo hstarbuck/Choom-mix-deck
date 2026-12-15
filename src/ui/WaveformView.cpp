@@ -26,7 +26,6 @@ void WaveformView::paint (juce::Graphics& g)
     const double sr = t->sampleRate, pos = deck.status.pos.load();
     const double fpp = zoomSec * sr / W;                          // source frames per pixel
     const double left = pos - fpp * W * 0.5;
-    const float* L = t->audio.getReadPointer (0); const float* R = t->audio.getReadPointer (1);
     const juce::int64 n = t->numFrames;
     const float amp = (float) (H * 0.46);
     const auto accent = Col::deck (idx);
@@ -70,10 +69,16 @@ void WaveformView::paint (juce::Graphics& g)
         }
         else
         {
-            const int a = std::max (0, (int) f0), z = std::min ((int) n - 1, (int) std::max (f0 + 1.0, f1));
-            for (int k = a; k <= z; ++k) { const float v = 0.5f * (L[k] + R[k]); mn = std::min (mn, v); mx = std::max (mx, v); }
-            const int bi = std::min ((int) pk.size() - 1, a / TrackData::kPeakStride);
-            if (bi >= 0) { lo = pk[(size_t) bi].low; md = pk[(size_t) bi].mid; hi = pk[(size_t) bi].high; }
+            // Fine zoom also uses the multiresolution peak index. Reading raw PCM here
+            // would make waveform painting depend on whole-track RAM residency.
+            const int b0 = juce::jlimit (0, (int) pk.size() - 1, (int) (std::max (0.0, f0) / TrackData::kPeakStride));
+            const int b1 = juce::jlimit (0, (int) pk.size() - 1, (int) (std::max (0.0, f1) / TrackData::kPeakStride));
+            for (int k = b0; k <= b1; ++k)
+            {
+                const auto& p = pk[(size_t) k];
+                mn = std::min (mn, p.mn); mx = std::max (mx, p.mx);
+                lo = std::max (lo, (int) p.low); md = std::max (md, (int) p.mid); hi = std::max (hi, (int) p.high);
+            }
         }
         if (mn > mx) continue;
         const bool played = (f0 + fpp * 0.5) < pos;
