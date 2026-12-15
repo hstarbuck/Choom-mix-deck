@@ -188,18 +188,25 @@ void DeckEngine::applyCommand (const Command& c)
     status.loopIn.store (loopIn); status.loopOut.store (loopOut); status.loopActive.store (loopOn);
 }
 
-void DeckEngine::readFrame (const float* dl, const float* dr, double p, float& l, float& r) const noexcept
+void DeckEngine::readFrame (double p, float& l, float& r) const noexcept
 {
-    const juce::int64 n = track->numFrames;
+    if (track == nullptr || track->source == nullptr)
+    {
+        l = r = 0.0f;
+        return;
+    }
+
     const juce::int64 i = (juce::int64) std::floor (p);
     const float f = (float) (p - (double) i);
     float a[4], b[4];
-    for (int k = 0; k < 4; ++k)
+    if (! track->source->tryRead4 (i - 1, a, b))
     {
-        const juce::int64 j = i - 1 + k;
-        if (j >= 0 && j < n) { a[k] = dl[j]; b[k] = dr[j]; } else { a[k] = 0; b[k] = 0; }
+        // A future paged source reports a non-blocking miss here. Never wait on the
+        // audio thread; the source manager owns recovery and telemetry.
+        l = r = 0.0f;
+        return;
     }
-    auto herm = [f] (const float* y) // Catmull-Rom
+    auto herm = [f] (const float* y) // Catmull-Rom; unchanged from the resident renderer
     {
         const float c0 = y[1], c1 = 0.5f * (y[2] - y[0]);
         const float c2 = y[0] - 2.5f * y[1] + 2.0f * y[2] - 0.5f * y[3];
@@ -285,12 +292,12 @@ void DeckEngine::render (float* outL, float* outR, int n)
             else if (pos < 0.0)   { pos = 0.0; speed = sv = 0; }
         }
 
-        float l, r; readFrame (dl, dr, pos, l, r);
+        float l, r; readFrame (pos, l, r);
         const float gate = (float) std::min (1.0, std::abs (speed) * 20.0);   // no DC when the platter is stationary
         l *= gate; r *= gate;
         if (ghostLeft > 0)
         {
-            float gl, gr; readFrame (dl, dr, ghostPos, gl, gr);
+            float gl, gr; readFrame (ghostPos, gl, gr);
             const float gg = (float) std::min (1.0, std::abs (ghostSpeed / srRatio) * 20.0);
             const float w = (float) ghostLeft / (float) ghostTotal;
             l = l * (1.0f - w) + gl * gg * w; r = r * (1.0f - w) + gr * gg * w;
