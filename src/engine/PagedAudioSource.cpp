@@ -152,27 +152,6 @@ bool PagedAudioSource::primeStart (int timeoutMs)
     }
 }
 
-bool PagedAudioSource::primeStart (int timeoutMs)
-{
-    if (frames <= 0 || timeoutMs < 0) return false;
-    const auto pageCount = (std::uint64_t) (frames / kPageFrames + (frames % kPageFrames != 0 ? 1 : 0));
-    requestPage (0);
-    if (pageCount > 1) requestPage (1);
-
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (timeoutMs);
-    for (;;)
-    {
-        const bool firstReady = slots[0].pageKey.load (std::memory_order_acquire) == 1;
-        const bool secondReady = pageCount <= 1 || slots[1].pageKey.load (std::memory_order_acquire) == 2;
-        if (firstReady && secondReady) return true;
-        if (slots[0].failedKey.load (std::memory_order_acquire) == 1
-            || (pageCount > 1 && slots[1].failedKey.load (std::memory_order_acquire) == 2))
-            return false;
-        if (std::chrono::steady_clock::now() >= deadline) return false;
-        std::this_thread::sleep_for (std::chrono::milliseconds (1));
-    }
-}
-
 bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, float (&left)[4], float (&right)[4]) const noexcept
 {
     for (int k = 0; k < 4; ++k) left[k] = right[k] = 0.0f;
