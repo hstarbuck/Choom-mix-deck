@@ -98,12 +98,12 @@ void testResidentAudioSource()
     }, 1.0, 10.0);
 
     float l[4] {}, r[4] {};
-    const bool first = t->source != nullptr && t->source->tryRead4 (-1, l, r);
+    const bool first = t->source != nullptr && t->source->tryRead4 (-1, 1.0, l, r);
     const bool firstOk = first && l[0] == 0.0f && l[1] == 0.0f && l[2] == 1.0f && l[3] == 2.0f
                               && r[2] == -1.0f && r[3] == -2.0f;
     check (firstOk, "Audio source: resident adapter returns the exact four-sample window at track start");
 
-    const bool last = t->source != nullptr && t->source->tryRead4 (8, l, r);
+    const bool last = t->source != nullptr && t->source->tryRead4 (8, 1.0, l, r);
     const bool lastOk = last && l[0] == 8.0f && l[1] == 9.0f && l[2] == 0.0f && l[3] == 0.0f
                              && r[0] == -8.0f && r[1] == -9.0f;
     check (lastOk, "Audio source: resident adapter zero-pads interpolation beyond track end");
@@ -142,12 +142,12 @@ void testPagedAudioSource()
     float l[4] {}, r[4] {};
     const juce::int64 coldSeekFrame = 8 * PagedAudioSource::kPageFrames + 100;
     g_allocCount = 0; g_freeCount = 0; g_trackAllocs = true;
-    const bool initialMiss = ! paged->source->tryRead4 (coldSeekFrame, l, r);
+    const bool initialMiss = ! paged->source->tryRead4 (coldSeekFrame, 1.0, l, r);
     g_trackAllocs = false;
     check (initialMiss && g_allocCount.load() == 0 && g_freeCount.load() == 0,
            "Paged source: cold page request is nonblocking and performs no render-thread allocation");
 
-    bool boundaryReady = paged->source->tryRead4 (PagedAudioSource::kPageFrames - 2, l, r);
+    bool boundaryReady = paged->source->tryRead4 (PagedAudioSource::kPageFrames - 2, 1.0, l, r);
     bool boundaryMatches = boundaryReady;
     for (int k = 0; k < 4 && boundaryMatches; ++k)
     {

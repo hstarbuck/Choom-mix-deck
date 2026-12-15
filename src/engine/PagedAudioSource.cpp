@@ -1,6 +1,7 @@
 #include "PagedAudioSource.h"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <limits>
 
 namespace choom
@@ -152,7 +153,7 @@ bool PagedAudioSource::primeStart (int timeoutMs)
     }
 }
 
-bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, float (&left)[4], float (&right)[4]) const noexcept
+bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4]) const noexcept
 {
     for (int k = 0; k < 4; ++k) left[k] = right[k] = 0.0f;
     if (frames <= 0) return false;
@@ -165,17 +166,24 @@ bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, float (&left)[4], float
 
     const auto firstPage = (std::uint64_t) (validStart / kPageFrames);
     const auto lastPage = (std::uint64_t) (validEnd / kPageFrames);
-    // Request both directions around the active window. This covers forward playback,
-    // reverse playback, loop wraps and short scratch reversals without knowing velocity.
-    if (firstPage > 0) requestPage (firstPage - 1);
+    const auto pageCount = (std::uint64_t) (frames / kPageFrames + (frames % kPageFrames != 0 ? 1 : 0));
+
+    // Prioritise the page needed for this interpolation window, then prefetch toward
+    // the current platter velocity. The horizon is bounded to eight pages so an extreme
+    // scratch gesture cannot flood the fixed request ring or evict the whole cache.
     requestPage (firstPage);
-    requestPage (firstPage + 1);
-    if (lastPage != firstPage)
-    {
-        if (lastPage > 0) requestPage (lastPage - 1);
-        requestPage (lastPage);
-        requestPage (lastPage + 1);
-    }
+    if (lastPage != firstPage) requestPage (lastPage);
+    const double velocity = std::isfinite (frameVelocity) ? frameVelocity : 1.0;
+    const auto horizon = (juce::int64) clampv (std::abs (velocity) * 4096.0,
+                                               (double) kPageFrames, (double) kPageFrames * 8.0);
+    const auto maxFrame = std::numeric_limits<juce::int64>::max();
+    const juce::int64 targetFrame = velocity < 0.0
+        ? (validStart > horizon ? validStart - horizon : 0)
+        : (validStart > maxFrame - horizon ? frames - 1 : std::min (frames - 1, validStart + horizon));
+    const auto targetPage = (std::uint64_t) (targetFrame / kPageFrames);
+    requestPage (targetPage);
+    if (targetPage > 0) requestPage (targetPage - 1);
+    if (targetPage + 1 < pageCount) requestPage (targetPage + 1);
 
     Slot* firstSlot = nullptr;
     Slot* lastSlot = nullptr;

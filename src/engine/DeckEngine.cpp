@@ -188,7 +188,7 @@ void DeckEngine::applyCommand (const Command& c)
     status.loopIn.store (loopIn); status.loopOut.store (loopOut); status.loopActive.store (loopOn);
 }
 
-bool DeckEngine::readFrame (double p, float& l, float& r) const noexcept
+bool DeckEngine::readFrame (double p, double frameVelocity, float& l, float& r) const noexcept
 {
     if (track == nullptr || track->source == nullptr)
     {
@@ -199,10 +199,10 @@ bool DeckEngine::readFrame (double p, float& l, float& r) const noexcept
     const juce::int64 i = (juce::int64) std::floor (p);
     const float f = (float) (p - (double) i);
     float a[4], b[4];
-    if (! track->source->tryRead4 (i - 1, a, b))
+    if (! track->source->tryRead4 (i - 1, frameVelocity, a, b))
     {
-        // A future paged source reports a non-blocking miss here. Never wait on the
-        // audio thread; the source manager owns recovery and telemetry.
+        // A paged source reports a nonblocking miss here. Never wait on the
+        // audio thread; its worker owns recovery and page telemetry.
         l = r = 0.0f;
         return false;
     }
@@ -297,7 +297,7 @@ void DeckEngine::render (float* outL, float* outR, int n)
         }
 
         float l = 0.0f, r = 0.0f;
-        const bool sourceReady = readFrame (pos, l, r);
+        const bool sourceReady = readFrame (pos, sv, l, r);
         if (! sourceReady)
         {
             // A cache miss must not make the platter run past audio that has not arrived.
@@ -312,7 +312,7 @@ void DeckEngine::render (float* outL, float* outR, int n)
                 // During a cold seek, keep the old audio running until the destination
                 // page is ready, then perform the existing 192-sample declick crossfade.
                 float gl = 0.0f, gr = 0.0f;
-                if (readFrame (ghostPos, gl, gr))
+                if (readFrame (ghostPos, ghostSpeed, gl, gr))
                 {
                     const float gg = (float) std::min (1.0, std::abs (ghostSpeed / srRatio) * 20.0);
                     l = gl * gg; r = gr * gg;
