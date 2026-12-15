@@ -477,7 +477,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     if (grant.status != DecodeBudget::Status::Granted) return finish (DecodeOutcome::Cancelled, "Cancelled");
 
     auto t = std::make_shared<TrackData>();
-    t->reservation = std::move (grant.reservation);          // freed when this TrackData (and its audio buffer) is destroyed
+    t->reservation = std::move (grant.reservation);          // freed when this TrackData and its resident buffer or page cache are destroyed
     t->sampleRate = reader->sampleRate;
     t->numFrames = reader->lengthInSamples;
     t->path = f.getFullPathName();

@@ -6,8 +6,8 @@ namespace choom
 {
 /** Non-blocking source interface used by the real-time deck renderer.
     Implementations must never allocate, lock, wait, decode, or perform I/O in tryRead4().
-    A miss is explicit: callers receive silence for that interpolation window until a
-    higher-level page scheduler provides the requested frames. */
+    A miss is explicit: implementations zero the output and return false. DeckEngine holds
+    the requested position and retains the prior audio window where available until pages arrive. */
 class AudioSource
 {
 public:

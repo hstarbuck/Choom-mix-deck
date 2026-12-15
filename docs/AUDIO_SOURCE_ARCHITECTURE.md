@@ -39,6 +39,6 @@ Paged tracks are activated after the opening pages are primed. Waveform peaks ar
 2. Prefetch prioritises the current page and follows platter velocity with a bounded horizon of up to eight pages. It is not yet loop-boundary-aware, and very fast scratch or rapid arbitrary seeks can still outrun the cache. The hold/ghost policy prevents the transport from silently skipping unavailable audio, but does not guarantee zero audible interruption under every gesture.
 3. Full-track integrity is not established before activation. The initial window is verified; later pages are verified as they are requested. Paged loads are intentionally reported as unverified.
 4. MP3, FLAC, OGG, AIFF and WAV need long-file random-seek parity tests, including VBR MP3 and damaged files. The current self-test exercises a forced-paged WAV fixture; codec-wide parity is not yet claimed.
-5. Two-deck simultaneous playback/loading, cache pressure, worker starvation, low-memory recovery, cancellation/replacement races and physical audio/MIDI hardware still require dedicated stress validation.
+5. Simultaneous paged playback on both decks has a self-test. Simultaneous loading/playing, cache pressure, worker starvation, low-memory recovery, cancellation/replacement races and physical audio/MIDI hardware still require dedicated stress validation.
 
 The branch is an engineering test target. Do not infer production readiness from compilation or a passing self-test alone.
