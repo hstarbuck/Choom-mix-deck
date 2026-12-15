@@ -53,10 +53,40 @@ void DeckController::loadFile (const juce::File& f)
         if (! haveCache)
         {
             state->status.store (2, std::memory_order_release);
-            auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
-            if (cancelled()) return;
-            a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec; a.confidence = r.confidence;
-            a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+            if (t->audio.getNumSamples() > 0)
+            {
+                auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
+                if (cancelled()) return;
+                a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec; a.confidence = r.confidence;
+                a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+            }
+            else
+            {
+                // Paged tracks do not retain whole-track PCM. Analysis gets a bounded,
+                // separately-accounted 4-minute window from its own reader on this worker.
+                std::unique_ptr<juce::AudioFormatReader> analysisReader (fm->createReaderFor (f));
+                if (analysisReader != nullptr && analysisReader->sampleRate > 0.0)
+                {
+                    const auto analysisFrames = std::min<juce::int64> (t->numFrames, (juce::int64) std::ceil (analysisReader->sampleRate * 240.0));
+                    const auto scratchBytes = DecodeBudget::safeBytes ((std::uint64_t) analysisFrames, 2, sizeof (float), 65536ull * 2ull * sizeof (float));
+                    auto scratch = TrackData::budget().acquire (scratchBytes, cancelled, std::chrono::milliseconds (60000));
+                    if (scratch.status == DecodeBudget::Status::Granted && analysisFrames > 0 && analysisFrames <= std::numeric_limits<int>::max())
+                    {
+                        juce::AudioBuffer<float> window (2, (int) analysisFrames);
+                        if (analysisReader->read (&window, 0, (int) analysisFrames, 0, true, analysisReader->numChannels > 1))
+                        {
+                            if (analysisReader->numChannels == 1) window.copyFrom (1, 0, window, 0, 0, (int) analysisFrames);
+                            auto r = BpmAnalyzer::analyse (window.getReadPointer (0), window.getReadPointer (1), analysisFrames, analysisReader->sampleRate, cancelled);
+                            if (cancelled()) return;
+                            a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec; a.confidence = r.confidence;
+                            a.key = KeyAnalyzer::analyse (window.getReadPointer (0), window.getReadPointer (1), analysisFrames, analysisReader->sampleRate);
+                        }
+                        else juce::Logger::writeToLog ("[analysis] paged-track analysis read failed: " + f.getFileName());
+                    }
+                    else if (scratch.status != DecodeBudget::Status::Cancelled)
+                        juce::Logger::writeToLog ("[analysis] skipped paged-track analysis because its bounded scratch window did not fit the decode budget: " + f.getFileName());
+                }
+            }
         }
         if (cancelled()) return;
         juce::MessageManager::callAsync ([state, serial, self, t, a, path = f.getFullPathName()]
