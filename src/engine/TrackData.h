@@ -72,6 +72,7 @@ public:
     Analysis analysis;
     std::vector<WavePeak> peaks;
     std::atomic<bool> peaksReady { false }, peaksFailed { false }; // publish the immutable index to waveform paint with release/acquire
+    std::atomic<bool> backgroundCancel { false }; // stop waveform/analysis workers when this asset is replaced or unloaded
     static constexpr int kPeakStride = 128;
 
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
