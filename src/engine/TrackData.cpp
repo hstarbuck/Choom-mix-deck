@@ -1,4 +1,5 @@
 #include "TrackData.h"
+#include "PagedAudioSource.h"
 #include <limits>
 #include <set>
 
@@ -41,6 +42,64 @@ void TrackData::buildPeaks()
         auto q = [] (float e) { return (uint8_t) clampv (std::sqrt (e) * 640.0f, 0.0f, 255.0f); };
         peaks[(size_t) b] = { mn, mx, q (el * inv), q (em * inv), q (eh * inv) };
     }
+}
+
+
+bool TrackData::buildPeaksFromReader (juce::AudioFormatReader& reader, const std::function<bool()>& shouldAbort, juce::int64* failedAt)
+{
+    const juce::int64 n = numFrames;
+    if (failedAt != nullptr) *failedAt = 0;
+    if (n <= 0 || reader.numChannels < 1 || sampleRate <= 0.0) { peaks.clear(); return false; }
+
+    const juce::int64 blocks = n / kPeakStride + (n % kPeakStride != 0 ? 1 : 0);
+    if ((std::uint64_t) blocks > (std::uint64_t) std::numeric_limits<size_t>::max()) return false;
+    peaks.assign ((size_t) blocks, WavePeak());
+
+    constexpr int chunk = 65536; // divisible by kPeakStride, so peak blocks align between reads
+    juce::AudioBuffer<float> tmp (2, chunk);
+    const float a200 = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 200.0f / (float) sampleRate);
+    const float a2000 = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 2000.0f / (float) sampleRate);
+    float lp1 = 0.0f, lp2 = 0.0f;
+
+    for (juce::int64 pos = 0; pos < n; pos += chunk)
+    {
+        if (shouldAbort && shouldAbort()) return false;
+        const int count = (int) std::min<juce::int64> (chunk, n - pos);
+        tmp.clear();
+        if (! reader.read (&tmp, 0, count, pos, true, reader.numChannels > 1))
+        {
+            if (failedAt != nullptr) *failedAt = pos;
+            return false;
+        }
+        if (reader.numChannels == 1) tmp.copyFrom (1, 0, tmp, 0, 0, count);
+
+        for (int i = 0; i < count; ++i)
+        {
+            const juce::int64 frame = pos + i;
+            const juce::int64 block = frame / kPeakStride;
+            if (frame % kPeakStride == 0)
+            {
+                // The block is written once, after its last sample has been accumulated.
+            }
+            const float left = tmp.getSample (0, i), right = tmp.getSample (1, i);
+            const float mono = 0.5f * (left + right);
+            lp1 += a200 * (mono - lp1);
+            lp2 += a2000 * (mono - lp2);
+            auto& peak = peaks[(size_t) block];
+            if (frame % kPeakStride == 0) { peak.mn = 1.0e9f; peak.mx = -1.0e9f; peak.low = peak.mid = peak.high = 0; }
+            peak.mn = std::min (peak.mn, std::min (left, right));
+            peak.mx = std::max (peak.mx, std::max (left, right));
+            const float low = lp1, mid = lp2 - lp1, high = mono - lp2;
+            const auto quantise = [] (float e) { return (uint8_t) clampv (std::sqrt (e) * 640.0f, 0.0f, 255.0f); };
+            const float loEnergy = low * low, midEnergy = mid * mid, hiEnergy = high * high;
+            // Store a running RMS-equivalent peak. A maximum is used here because a
+            // streaming index cannot revisit the source after the decoder is handed off.
+            peak.low = std::max (peak.low, quantise (std::sqrt (loEnergy)));
+            peak.mid = std::max (peak.mid, quantise (std::sqrt (midEnergy)));
+            peak.high = std::max (peak.high, quantise (std::sqrt (hiEnergy)));
+        }
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------- ID3v2 (title / artist / album / artwork)
