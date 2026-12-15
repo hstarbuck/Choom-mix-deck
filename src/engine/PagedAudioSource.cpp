@@ -176,7 +176,6 @@ bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, double frameVelocity, f
     const double velocity = std::isfinite (frameVelocity) ? frameVelocity : 1.0;
     const auto horizon = (juce::int64) std::clamp (std::abs (velocity) * 4096.0,
                                                (double) kPageFrames, (double) kPageFrames * 8.0);
-    const auto maxFrame = std::numeric_limits<juce::int64>::max();
     const juce::int64 targetFrame = velocity < 0.0
         ? (validStart > horizon ? validStart - horizon : 0)
         : (validStart > maxFrame - horizon ? frames - 1 : std::min (frames - 1, validStart + horizon));
