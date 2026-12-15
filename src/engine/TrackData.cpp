@@ -13,6 +13,8 @@ void TrackData::buildPeaks()
     if (n <= 0 || n > std::numeric_limits<int>::max() || audio.getNumChannels() < 2)
     {
         peaks.clear();
+        peaksFailed.store (n > 0, std::memory_order_relaxed);
+        peaksReady.store (true, std::memory_order_release);
         return;
     }
     const juce::int64 nb64 = (n + kPeakStride - 1) / kPeakStride;
@@ -42,6 +44,8 @@ void TrackData::buildPeaks()
         auto q = [] (float e) { return (uint8_t) clampv (std::sqrt (e) * 640.0f, 0.0f, 255.0f); };
         peaks[(size_t) b] = { mn, mx, q (el * inv), q (em * inv), q (eh * inv) };
     }
+    peaksFailed.store (false, std::memory_order_relaxed);
+    peaksReady.store (true, std::memory_order_release);
 }
 
 
