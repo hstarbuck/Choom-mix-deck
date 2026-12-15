@@ -63,7 +63,7 @@ class TrackData
 public:
     // Declared first so it is destroyed LAST: the decode-memory reservation outlives the audio buffer it accounts for.
     DecodeBudget::Reservation reservation;
-    juce::AudioBuffer<float> audio;      // resident adapter backing store during the migration
+    juce::AudioBuffer<float> audio;      // populated only for resident sources; empty for paged tracks
     std::unique_ptr<AudioSource> source; // immutable after publication to the audio thread
     double sampleRate = 44100.0;
     juce::int64 numFrames = 0;
@@ -77,9 +77,8 @@ public:
     void buildPeaks();
     bool buildPeaksFromReader (juce::AudioFormatReader& reader, const std::function<bool()>& shouldAbort = {}, juce::int64* failedAt = nullptr);\n    void attachResidentSource() { source = std::make_unique<ResidentAudioSource> (audio, numFrames, sampleRate); }
 
-    /** Decode a whole file to memory. There is no per-track 1 GB cap: the process-wide
-        DecodeBudget admits or rejects the complete allocation. AudioBuffer still imposes
-        an int-sized frame limit; larger sources require the separate paged-source design.
+    /** Decode a file using resident PCM for small tracks and a bounded page cache for large tracks.
+        The process-wide DecodeBudget accounts for the selected storage, waveform index and scratch.
         Returns nullptr and sets error on failure. Runs on a background thread.
         reportOut (optional) receives structured diagnostics for every outcome, including failures. */
     static std::shared_ptr<TrackData> decode (const juce::File& f, juce::AudioFormatManager& fm,
