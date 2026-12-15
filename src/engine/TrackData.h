@@ -62,7 +62,8 @@ class TrackData
 public:
     // Declared first so it is destroyed LAST: the decode-memory reservation outlives the audio buffer it accounts for.
     DecodeBudget::Reservation reservation;
-    juce::AudioBuffer<float> audio;      // resident adapter backing store during the migration\n    std::unique_ptr<AudioSource> source; // immutable after publication to the audio thread
+    juce::AudioBuffer<float> audio;      // resident adapter backing store during the migration
+    std::unique_ptr<AudioSource> source; // immutable after publication to the audio thread
     double sampleRate = 44100.0;
     juce::int64 numFrames = 0;
     juce::String path, title, artist, album, decoderBackend;
