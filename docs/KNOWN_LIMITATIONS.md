@@ -23,7 +23,7 @@ This is the repository's canonical record of implemented behaviour, evidence and
 - The audio callback uses non-blocking reads; decoder calls and file I/O remain on manager workers.
 - The first two pages are primed before activation. Remaining pages are decoded and validated on demand.
 - Waveform indexing uses one shared process-wide worker; paged BPM/key analysis uses the shared application worker pool. Both run independently of initial track activation.
-- A process-wide decode-memory budget accounts for selected source storage, waveform index estimate, decode scratch and bounded analysis/scanner allocations.
+- A process-wide decode-memory admission budget accounts for selected source storage, waveform index estimate, decode scratch and bounded analysis/scanner allocations. It is not a cap on total process RAM; artwork, UI/library state, OS caches and internal codec allocations are outside its accounting.
 
 ### Multiresolution waveform
 

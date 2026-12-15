@@ -47,7 +47,7 @@ The base stride is 32 frames (about 0.73 ms at 44.1 kHz). The pyramid uses less 
 
 The process-wide `DecodeBudget` reserves resident PCM or the paged cache, the waveform index estimate, decode scratch and caller-declared scratch before allocation. Loaded tracks retain their reservation until the `TrackData` is destroyed. The default budget is 25% of reported physical RAM, clamped to 256–3,000 decimal MB (1,500 MB fallback if RAM size is unavailable). It can be overridden with `CHOOM_DECODE_BUDGET_MB` (minimum accepted override: 256 MB).
 
-The page manager's decoded-page ceiling (16 MiB) is separate from the broader decode budget. Paged BPM/key analysis reserves its bounded analysis window separately and releases it when complete. The independent MP3 scanner temporarily reserves its compressed-file copy.
+The page manager's decoded-page ceiling (16 MiB) is separate from the broader decode budget. Paged BPM/key analysis reserves its bounded analysis window separately and releases it when complete. The independent MP3 scanner temporarily reserves its compressed-file copy. This is an admission budget for allocations the application explicitly accounts for, not an operating-system process-memory limit; it does not include JUCE/UI state, artwork images, library metadata, OS caches or allocations internal to codec libraries.
 
 ## Remaining limits and verification boundaries
 

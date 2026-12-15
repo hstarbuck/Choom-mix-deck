@@ -23,7 +23,7 @@ This is an engineering implementation with meaningful software coverage. It is n
 | Real-time path | Four-sample reads from pinned pages; atomics and bounded request enqueue | No decode, file I/O, allocation, mutex, condition-variable wait or worker join in the audio callback |
 | Waveform | 32-frame base peaks plus 2x coarser levels through whole-track overview | Fine-level extrema retained; zoomed-out paint uses coarser levels |
 | Background work | Shared two-worker application pool for loading/analysis; one shared waveform worker; two shared page workers | Five application-level workers across both decks; initial playback activation does not wait for full waveform or analysis |
-| Memory admission | Process-wide decode budget reserves selected source storage, waveform estimate and scratch | 25% of physical RAM, clamped to 256–3,000 decimal MB (1,500 MB fallback); configurable with `CHOOM_DECODE_BUDGET_MB` |
+| Memory admission | Process-wide decode admission budget reserves selected source storage, waveform estimate and scratch | 25% of physical RAM, clamped to 256–3,000 decimal MB (1,500 MB fallback); configurable with `CHOOM_DECODE_BUDGET_MB`. This is not a total process-RAM cap. |
 
 The general load/analysis pool and the dedicated waveform lane are also shared across both decks; waveform scans are cancellable and serialized through one process-wide worker. The manager intentionally uses fixed source quotas. It is not a dynamic cache that borrows unused slots between decks. Requests are coalesced within a source; separate sources pointing at the same file are not deduplicated.
 
