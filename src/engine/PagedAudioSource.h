@@ -63,8 +63,8 @@ private:
     mutable std::array<std::atomic<std::uint64_t>, kPageSlots> queuedKeys {};
     mutable std::array<Request, kRequestCapacity> requests {};
     mutable std::atomic<std::uint64_t> writeIndex { 0 };
-    std::atomic<std::uint64_t> requestGeneration { 0 };
-    std::atomic<std::uint64_t> lastDemandPage { std::numeric_limits<std::uint64_t>::max() };
+    mutable std::atomic<std::uint64_t> requestGeneration { 0 };
+    mutable std::atomic<std::uint64_t> lastDemandPage { std::numeric_limits<std::uint64_t>::max() };
     std::atomic<std::uint64_t> readIndex { 0 };
     std::atomic<bool> stopping { false };
     std::atomic<std::uint64_t> failedPages { 0 };
