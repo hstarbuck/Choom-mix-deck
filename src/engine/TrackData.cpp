@@ -59,7 +59,13 @@ bool TrackData::buildPeaksFromReader (juce::AudioFormatReader& reader, const std
     juce::AudioBuffer<float> tmp (2, chunk);
     const float a200 = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 200.0f / (float) sampleRate);
     const float a2000 = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 2000.0f / (float) sampleRate);
-    float lp1 = 0.0f, lp2 = 0.0f;
+    float lp1 = 0.0f, lp2 = 0.0f, el = 0.0f, em = 0.0f, eh = 0.0f;
+    juce::int64 blockCount = 0;
+
+    auto quantise = [] (float energy, juce::int64 count)
+    {
+        return (uint8_t) clampv (std::sqrt (energy / (float) std::max<juce::int64> (1, count)) * 640.0f, 0.0f, 255.0f);
+    };
 
     for (juce::int64 pos = 0; pos < n; pos += chunk)
     {
@@ -76,27 +82,29 @@ bool TrackData::buildPeaksFromReader (juce::AudioFormatReader& reader, const std
         for (int i = 0; i < count; ++i)
         {
             const juce::int64 frame = pos + i;
-            const juce::int64 block = frame / kPeakStride;
+            auto& peak = peaks[(size_t) (frame / kPeakStride)];
             if (frame % kPeakStride == 0)
             {
-                // The block is written once, after its last sample has been accumulated.
+                peak.mn = 1.0e9f; peak.mx = -1.0e9f;
+                el = em = eh = 0.0f; blockCount = 0;
             }
+
             const float left = tmp.getSample (0, i), right = tmp.getSample (1, i);
             const float mono = 0.5f * (left + right);
             lp1 += a200 * (mono - lp1);
             lp2 += a2000 * (mono - lp2);
-            auto& peak = peaks[(size_t) block];
-            if (frame % kPeakStride == 0) { peak.mn = 1.0e9f; peak.mx = -1.0e9f; peak.low = peak.mid = peak.high = 0; }
+            const float low = lp1, mid = lp2 - lp1, high = mono - lp2;
             peak.mn = std::min (peak.mn, std::min (left, right));
             peak.mx = std::max (peak.mx, std::max (left, right));
-            const float low = lp1, mid = lp2 - lp1, high = mono - lp2;
-            const auto quantise = [] (float e) { return (uint8_t) clampv (std::sqrt (e) * 640.0f, 0.0f, 255.0f); };
-            const float loEnergy = low * low, midEnergy = mid * mid, hiEnergy = high * high;
-            // Store a running RMS-equivalent peak. A maximum is used here because a
-            // streaming index cannot revisit the source after the decoder is handed off.
-            peak.low = std::max (peak.low, quantise (std::sqrt (loEnergy)));
-            peak.mid = std::max (peak.mid, quantise (std::sqrt (midEnergy)));
-            peak.high = std::max (peak.high, quantise (std::sqrt (hiEnergy)));
+            el += low * low; em += mid * mid; eh += high * high;
+            ++blockCount;
+
+            if (frame % kPeakStride == kPeakStride - 1 || frame == n - 1)
+            {
+                peak.low = quantise (el, blockCount);
+                peak.mid = quantise (em, blockCount);
+                peak.high = quantise (eh, blockCount);
+            }
         }
     }
     return true;
