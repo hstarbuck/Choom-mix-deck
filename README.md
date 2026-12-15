@@ -41,7 +41,7 @@ Keep the executable and its accompanying files together—particularly `ffmpeg.e
 
 CHOOM MIX DECK is an early-development release. The published v0.1.0 download is a fixed snapshot; the `main` branch may contain later changes that are not included in that release. See [CHANGELOG.md](CHANGELOG.md) for release history and notable post-release changes, and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the current verification status and known limitations.
 
-[View the CI workflow and its latest runs](https://github.com/hstarbuck/Choom-mix-deck/actions/workflows/mp3-compat-ci.yml) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
+[View the CI workflow and its latest runs](https://github.com/hstarbuck/Choom-mix-deck/actions/workflows/mp3-compat-ci.yml) · [Audit status and verification matrix](docs/AUDIT_STATUS.md) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
 
 ## Versioning
 
