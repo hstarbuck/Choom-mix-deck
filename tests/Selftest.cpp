@@ -348,7 +348,7 @@ void testPagedAudioSource()
                 deckA.render (aL, aR, 128); deckB.render (bL, bR, 128);
             }
             check (deckA.status.pos.load() > 0.8 * 48000.0 && deckB.status.pos.load() > 0.8 * 48000.0,
-                   "Paged source: both decks advance simultaneously with independent page workers",
+                   "Paged source: both decks advance simultaneously through the shared page manager",
                    "A=" + juce::String (deckA.status.pos.load(), 0) + " B=" + juce::String (deckB.status.pos.load(), 0));
         }
         pagedB.reset();
@@ -398,16 +398,28 @@ void testPagedAudioSource()
                    longTrack ? "frames=" + juce::String (longTrack->numFrames) + " primed=" + juce::String (longReport.primedFrames) : longError);
             if (longTrack != nullptr && longTrack->source != nullptr)
             {
+                juce::String secondLongError;
+                auto secondLongTrack = TrackData::decode (longFile, fm, secondLongError);
+                check (secondLongTrack != nullptr && secondLongTrack->source != nullptr,
+                       "Paged source: a second long-form deck registers with the shared page manager", secondLongError);
                 const juce::int64 nearEnd = longFrames - 8;
-                bool endReady = longTrack->source->tryRead4 (nearEnd, 1.0, l, r);
-                for (int wait = 0; wait < 5000 && ! endReady; ++wait)
+                bool endReadyA = false, endReadyB = secondLongTrack != nullptr && secondLongTrack->source != nullptr
+                    ? secondLongTrack->source->tryRead4 (nearEnd, 1.0, l, r) : false;
+                endReadyA = longTrack->source->tryRead4 (nearEnd, 1.0, l, r);
+                float bL[4] {}, bR[4] {};
+                for (int wait = 0; wait < 5000 && (! endReadyA || ! endReadyB); ++wait)
                 {
                     juce::Thread::sleep (1);
-                    endReady = longTrack->source->tryRead4 (nearEnd, 1.0, l, r);
+                    if (! endReadyA) endReadyA = longTrack->source->tryRead4 (nearEnd, 1.0, l, r);
+                    if (! endReadyB && secondLongTrack != nullptr && secondLongTrack->source != nullptr)
+                        endReadyB = secondLongTrack->source->tryRead4 (nearEnd, 1.0, bL, bR);
                 }
-                bool silent = endReady;
-                for (int k = 0; k < 4 && silent; ++k) silent = std::abs (l[k]) < 1.0e-8f && std::abs (r[k]) < 1.0e-8f;
-                check (silent, "Paged source: 64-bit seek near the end of a 50-minute file decodes the correct page");
+                bool silent = endReadyA && endReadyB;
+                for (int k = 0; k < 4 && silent; ++k)
+                    silent = std::abs (l[k]) < 1.0e-8f && std::abs (r[k]) < 1.0e-8f
+                          && std::abs (bL[k]) < 1.0e-8f && std::abs (bR[k]) < 1.0e-8f;
+                check (silent, "Paged source: two independent 50-minute cold seeks are serviced concurrently by the shared workers");
+                secondLongTrack.reset();
             }
             longTrack.reset();
         }
