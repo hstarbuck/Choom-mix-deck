@@ -203,6 +203,33 @@ void testPagedAudioSource()
            "position=" + juce::String (deck.status.pos.load(), 0) + " misses=" + juce::String ((juce::int64) deck.status.sourceMisses.load()));
     }
 
+    juce::String secondError;
+    auto pagedB = TrackData::decode (file, fm, secondError, {}, nullptr, options);
+    check (pagedB != nullptr && pagedB->source != nullptr,
+           "Paged source: a second deck obtains an independent bounded cache", secondError);
+    if (pagedB != nullptr)
+    {
+        {
+            DeckEngine deckA (0), deckB (1);
+            deckA.prepare (48000.0); deckB.prepare (48000.0);
+            deckA.settings.inertia = deckB.settings.inertia = 0.0f;
+            deckA.settings.startTime = deckB.settings.startTime = 0.02f;
+            deckA.loadTrack (paged); deckB.loadTrack (pagedB);
+            deckA.drainCommands(); deckB.drainCommands();
+            deckA.post (Cmd::Play); deckB.post (Cmd::Play);
+            float aL[128], aR[128], bL[128], bR[128];
+            for (int n = 0; n < 48000 / 128; ++n)
+            {
+                deckA.drainCommands(); deckB.drainCommands();
+                deckA.render (aL, aR, 128); deckB.render (bL, bR, 128);
+            }
+            check (deckA.status.pos.load() > 0.8 * 48000.0 && deckB.status.pos.load() > 0.8 * 48000.0,
+                   "Paged source: both decks advance simultaneously with independent page workers",
+                   "A=" + juce::String (deckA.status.pos.load(), 0) + " B=" + juce::String (deckB.status.pos.load(), 0));
+        }
+        pagedB.reset();
+    }
+
     paged.reset(); original.reset(); dir.deleteRecursively();
 }
 
