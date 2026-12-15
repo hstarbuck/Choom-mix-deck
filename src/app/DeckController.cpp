@@ -171,6 +171,8 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     if (trk && trk != t) trk->backgroundCancel.store (true, std::memory_order_release);
     t->backgroundCancel.store (false, std::memory_order_release);
     lastSourceMisses = 0; sourceFailureReported = false;
+    engine.status.sourceMisses.store (0, std::memory_order_relaxed);
+    engine.status.sourceFailure.store (false, std::memory_order_release);
     t->analysis = a; trk = t;
     const double cueFrame = ti.cue > 0 ? ti.cue * t->sampleRate : 0.0;     // library stores seconds, engine wants frames
     engine.loadTrack (t, 0.0, cueFrame);
@@ -183,7 +185,7 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     if (onTrackChanged) onTrackChanged();
 }
 
-void DeckController::unload() { asyncState->serial.fetch_add (1, std::memory_order_acq_rel); if (trk) trk->backgroundCancel.store (true, std::memory_order_release); trk.reset(); lastSourceMisses = 0; sourceFailureReported = false; statusText.clear(); engine.unloadTrack(); engine.gridBpm.store (0); asyncState->status.store (0, std::memory_order_release); statusText = {}; if (onTrackChanged) onTrackChanged(); }
+void DeckController::unload() { asyncState->serial.fetch_add (1, std::memory_order_acq_rel); if (trk) trk->backgroundCancel.store (true, std::memory_order_release); trk.reset(); lastSourceMisses = 0; sourceFailureReported = false; engine.status.sourceMisses.store (0, std::memory_order_relaxed); engine.status.sourceFailure.store (false, std::memory_order_release); statusText.clear(); engine.unloadTrack(); engine.gridBpm.store (0); asyncState->status.store (0, std::memory_order_release); statusText = {}; if (onTrackChanged) onTrackChanged(); }
 
 void DeckController::tick()
 {
