@@ -51,6 +51,23 @@ int main()
       auto a = b.acquire (one), c = b.acquire (one); CHECK (a.status == DecodeBudget::Status::Granted && c.status == DecodeBudget::Status::Granted); CHECK (b.inUse() == two);
       auto d = b.acquire (one, {}, 40ms); CHECK (d.status == DecodeBudget::Status::TimedOut); }
 
+    // A 50-minute 44.1 kHz stereo-float mix is about 1.06 GB of PCM.
+    // It must not be rejected by an obsolete per-track 1 GB ceiling; admission
+    // is based on the complete reservation (PCM + peak index + decode chunk).
+    {
+      const std::uint64_t frames = 50ull * 60ull * 44100ull;
+      const std::uint64_t peaks = ((frames + 127ull) / 128ull) * 12ull;
+      const std::uint64_t reservation = DecodeBudget::safeBytes (frames, 2, sizeof(float), peaks + 65536ull * 2ull * sizeof(float));
+      DecodeBudget b (3000ull * 1000ull * 1000ull);
+      auto first = b.acquire (reservation);
+      auto second = b.acquire (reservation);
+      CHECK (reservation > 1000000000ull);
+      CHECK (first.status == DecodeBudget::Status::Granted);
+      CHECK (second.status == DecodeBudget::Status::Granted);
+      CHECK (b.inUse() == 2 * reservation);
+      CHECK (b.acquire (reservation, {}, 30ms).status == DecodeBudget::Status::TimedOut);
+    }
+
     // ---- DecodeBudget: overflow, boundary, reconfiguration
     { const auto mx = ~0ull; CHECK (DecodeBudget::safeBytes (mx, 2, 4) == mx); CHECK (DecodeBudget::safeBytes (mx / 2 + 1, 2, 1) == mx); CHECK (DecodeBudget::safeBytes (mx / 8, 2, 4, 100) == mx);
       CHECK (DecodeBudget::safeBytes (1000, 2, 4, 5) == 8005); CHECK (DecodeBudget::safeBytes (0, 2, 4) == 0); CHECK (DecodeBudget::safeBytes (10, 0, 4, 7) == 7);
