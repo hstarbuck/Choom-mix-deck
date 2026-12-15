@@ -70,7 +70,7 @@ void WaveformView::paint (juce::Graphics& g)
     else
     {
         const auto& pk = t->peakLevelForFramesPerPixel (fpp);
-        const int peakStride = t->peakStrideForFramesPerPixel (fpp);
+        const juce::int64 peakStride = t->peakStrideForFramesPerPixel (fpp);
         for (int x = 0; x < W; ++x)
         {
             const double f0 = left + x * fpp, f1 = f0 + fpp;
@@ -145,7 +145,7 @@ void OverviewView::paint (juce::Graphics& g)
         juce::Graphics cg (cache);
         const double framesPerPixel = (double) t->numFrames / W;
         const auto& pk = t->peakLevelForFramesPerPixel (framesPerPixel);
-        const int stride = t->peakStrideForFramesPerPixel (framesPerPixel);
+        const juce::int64 stride = t->peakStrideForFramesPerPixel (framesPerPixel);
         const double per = framesPerPixel / stride;
         for (int x = 0; x < W; ++x)
         {
