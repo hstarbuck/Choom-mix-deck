@@ -115,6 +115,14 @@ void testResidentAudioSource()
 // ============================================================================================ PAGED AUDIO SOURCE
 void testPagedAudioSource()
 {
+    const juce::int64 fiftyMinuteFrames = 50ll * 60ll * 44100ll;
+    const juce::int64 tenMinuteFrames = 10ll * 60ll * 44100ll;
+    check (TrackData::shouldUsePagedSource (fiftyMinuteFrames),
+           "Decode policy: a 50-minute 44.1 kHz stereo mix selects paged storage");
+    check (! TrackData::shouldUsePagedSource (tenMinuteFrames),
+           "Decode policy: a 10-minute 44.1 kHz stereo mix remains resident");
+    check (TrackData::shouldUsePagedSource ((juce::int64) std::numeric_limits<int>::max() + 1),
+           "Decode policy: frame counts beyond JUCE's int buffer range select paged storage");
     juce::AudioFormatManager fm; fm.registerBasicFormats();
     auto original = makeTrack ([] (double time, float& l, float& r)
     {

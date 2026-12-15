@@ -191,6 +191,15 @@ TrackTags TrackData::readTags (const juce::File& f, juce::AudioFormatManager& fm
 }
 
 // ---------------------------------------------------------------- decode memory budget
+bool TrackData::shouldUsePagedSource (juce::int64 frameCount, bool force) noexcept
+{
+    if (force) return true;
+    if (frameCount <= 0) return false;
+    if (frameCount > std::numeric_limits<int>::max()) return true;
+    const auto decodedBytes = DecodeBudget::safeBytes ((std::uint64_t) frameCount, 2, sizeof (float));
+    return decodedBytes > kResidentDecodedLimitBytes;
+}
+
 DecodeBudget& TrackData::budget()
 {
     static DecodeBudget& b = [] () -> DecodeBudget&

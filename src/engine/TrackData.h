@@ -91,6 +91,8 @@ public:
     /** Process-wide decode-memory budget.  Default 3 GB (judgement call, NOT a proven safe limit); override with the
         environment variable CHOOM_DECODE_BUDGET_MB (decimal MB, minimum 256).  Decoded tracks hold their reservation
         until they are destroyed, so loaded tracks count against it. */
+    static constexpr std::uint64_t kResidentDecodedLimitBytes = 256ull * 1024ull * 1024ull;
+    static bool shouldUsePagedSource (juce::int64 frameCount, bool force = false) noexcept;
     static DecodeBudget& budget();
     static constexpr juce::uint64 kDefaultBudgetBytes = 3000ull * 1000ull * 1000ull;
 };
