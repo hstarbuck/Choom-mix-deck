@@ -195,7 +195,7 @@ void testPagedAudioSource()
     for (int n = 0; n < 48000 / 128; ++n) { deck.drainCommands(); deck.render (outL, outR, 128); }
     check (deck.status.pos.load() > 0.8 * 48000.0, "Paged source: the real deck renderer advances during sequential paged playback");
 
-    const double seek = 5.0 * PagedAudioSource::kPageFrames + 100.0;
+    const double seek = 10.0 * PagedAudioSource::kPageFrames + 100.0;
     deck.post (Cmd::Seek, 0, seek);
     for (int n = 0; n < 48000 / 2 / 128; ++n) { deck.drainCommands(); deck.render (outL, outR, 128); }
     check (deck.status.pos.load() > seek + 0.1 * 48000.0,
