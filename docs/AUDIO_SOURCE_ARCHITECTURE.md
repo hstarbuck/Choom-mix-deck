@@ -1,44 +1,62 @@
 # Audio source architecture (audit branch)
 
+## Scope
+
+This document describes the implementation on `audit/audio-source-architecture`. It is not a claim that the branch is a production release. The desktop application remains a two-deck DJ engine; this work changes how track samples are stored, fetched and indexed without replacing transport, interpolation, scratching, loops, cues, mixer or effects.
+
 ## Playback model
 
 ```text
 TrackData
   ├── metadata / cues / analysis
-  ├── waveform peak index (published when ready)
+  ├── waveform peak index
+  │     ├── fine base level (32 source frames per peak)
+  │     └── 2x coarser levels, built to one peak
   └── AudioSource
-        ├── ResidentAudioSource  — small files, existing stereo float buffer
-        └── PagedAudioSource     — large files, bounded decoded-page cache
+        ├── ResidentAudioSource  — smaller tracks, stereo float buffer
+        └── PagedAudioSource     — large tracks, bounded decoded-page cache
 ```
 
-AudioSource::tryRead4() is the real-time sample-access seam. The deck still owns transport, interpolation, scratching, reverse, loops, cues and declick transitions. It asks the source for the same four adjacent samples used by the existing Catmull-Rom interpolator.
+`AudioSource::tryRead4()` is the real-time sample-access seam. The deck continues to own transport position, interpolation, scratching, reverse, loops, cues and declick transitions. It requests the same four adjacent samples used by the existing Catmull-Rom interpolator. Source misses are explicit and non-blocking.
 
-## Paged source
+## Paged source and shared resource manager
 
-- A page contains 16,384 stereo float frames.
-- Each paged source has 32 slots: 4 MiB of decoded PCM.
-- A single worker owns the AudioFormatReader and fills pages.
-- The audio callback uses a bounded SPSC request ring and atomics to pin published pages. A writer bit and reader pin count prevent a worker from replacing a page while the callback copies from it.
-- A miss is nonblocking. The deck holds its requested transport position; during a cold seek it continues the old audio window where available, then uses the existing short crossfade when the destination becomes readable.
-- The first two pages are decoded before the track is activated. This keeps the initial play action from starting on a cold page.
-- Decoder failures are remembered per slot so a corrupt page does not create an unbounded request/retry storm.
+- A page contains 16,384 stereo float frames (128 KiB).
+- Each source owns 32 slots (4 MiB). A source's cache quota is fixed; it cannot consume another deck's slots.
+- A process-wide `AudioPageManager` owns two decoder worker threads and fairly services up to four registered source contexts. Four contexts cover the two active decks plus in-flight replacement loads. The resulting hard ceiling for decoded page caches is 16 MiB.
+- Workers service source contexts in round-robin order. A source's current interpolation page is enqueued before its boundary and velocity-prefetch requests, so its local FIFO favours immediate playback demand. A source-level queued-key table coalesces duplicate requests for the same cache slot.
+- Each source's `AudioFormatReader` is accessed by at most one manager worker at a time. Different sources may decode concurrently.
+- A worker claims a source under the manager registry lock and increments its active-job count before releasing the lock. Source teardown unregisters it and waits for claimed work to finish; a queued raw source pointer cannot outlive the source.
+- The audio callback only pins published pages, copies four samples, updates atomics and enqueues misses. It does not decode, perform file I/O, allocate, take a mutex, wait on a condition variable or join a worker.
+- A miss holds the requested transport position. During a cold seek the deck can continue the previous audio window where available, then uses the existing short crossfade when the destination becomes readable.
+- The first two pages are decoded before activation. Decoder failures are remembered per slot to prevent an unbounded retry storm.
 
-No decoder call, file I/O, allocation, mutex, condition-variable wait or worker join occurs in tryRead4(). Worker shutdown is owned by the source lifetime and occurs outside the audio callback.
+The manager is deliberately small and deterministic: two workers, four source contexts and fixed per-source quotas. It is not a general-purpose dynamically resizing cache, and it does not coalesce reads across separate sources that happen to reference the same file.
+
+## Waveform index
+
+- The finest level stores min/max amplitude and three frequency-band magnitudes for each 32-frame source block.
+- Coarser levels combine pairs of child peaks, doubling the source-frame span at each level until one peak covers the track.
+- The UI chooses a level from source frames per screen pixel. Fine zoom uses the base index; wider views use progressively coarser levels, avoiding a scan through millions of fine peaks for every paint.
+- Coarse min/max values preserve extrema. Band magnitudes use the maximum of child magnitudes, a conservative visual aggregation rather than a mathematically exact recomputation of RMS across the larger interval.
+- Resident and paged tracks build the same index. Paged indexing uses a separate sequential reader on a background worker; the UI reads the vectors only after the release/acquire ready flag publishes the completed index.
+
+The base stride is 32 frames (about 0.73 ms at 44.1 kHz). The pyramid uses less than one additional base-level vector of storage. Decode admission reserves twice the base-index estimate, plus the decode chunk and source storage, before allocation.
 
 ## Memory accounting
 
-The decode budget reserves the selected source storage, waveform index, decode chunk and caller-declared scratch before allocation. Resident tracks reserve their complete stereo PCM buffer. Paged tracks reserve their fixed 4 MiB cache instead. The independent MP3 scanner reserves its compressed-file copy temporarily. Paged BPM/key analysis obtains a separate reservation for its bounded analysis window and releases it when complete.
+The process-wide `DecodeBudget` reserves resident PCM or the paged cache, the waveform index estimate, decode scratch and caller-declared scratch before allocation. Loaded tracks retain their reservation until the `TrackData` is destroyed. The default budget is 3,000 decimal MB and can be overridden with `CHOOM_DECODE_BUDGET_MB` (minimum accepted override: 256 MB).
 
-## Independent consumers
+The page manager's decoded-page ceiling (16 MiB) is separate from the broader decode budget. Paged BPM/key analysis reserves its bounded analysis window separately and releases it when complete. The independent MP3 scanner temporarily reserves its compressed-file copy.
 
-Paged tracks are activated after the opening pages are primed. Waveform peaks are built by a separate sequential reader in a background job; the UI does not read the peak vector until an atomic ready flag publishes it. BPM/key analysis uses a separate reader and a bounded first-four-minute window, also in the background. Neither operation requires the deck to retain whole-track PCM.
+## Remaining limits and verification boundaries
 
-## Current limitations / next engineering step
+1. The manager uses fixed quotas and round-robin worker scheduling. It has no dynamic quota borrowing, explicit priority classes, cross-source same-file coalescing, or loop-boundary-aware prefetch.
+2. Each source has one serial decoder lane. Two workers permit two independent files to decode concurrently; a third and fourth source wait fairly. Heavy decoder latency can still delay another source.
+3. The prefetch horizon is bounded (up to eight pages). Extreme scratch movement or repeated arbitrary seeks can outrun it. The hold/ghost policy avoids silently skipping unavailable audio but is not proof of zero audible interruption for every gesture.
+4. A paged track is activated after the opening pages are primed. Remaining pages are decoded and checked on demand; the full file is not pre-decoded or integrity-verified before activation. Paged loads remain reported as unverified.
+5. The application self-test includes a sparse 50-minute WAV, distant 64-bit seeks, simultaneous deck playback and concurrent cold seeks on two 50-minute sources. These are deterministic software tests, not a substitute for long real-world playback with physical audio hardware.
+6. Codec-wide long-file random-seek parity (WAV, AIFF, FLAC, OGG and MP3, including VBR and damaged inputs), worker-starvation stress, replacement/cancellation races, and low-memory recovery still require dedicated validation.
+7. Real audio-interface callback timing, dropout performance, MIDI controllers and physical scratch hardware cannot be certified by hosted CI.
 
-1. Each paged source currently owns one worker and one 4 MiB cache. A shared process-wide AudioPageManager with two-deck quotas, priority scheduling, cross-source request coalescing and explicit cancellation/generation handling remains the next architectural step.
-2. Prefetch prioritises the current page and follows platter velocity with a bounded horizon of up to eight pages. It is not yet loop-boundary-aware, and very fast scratch or rapid arbitrary seeks can still outrun the cache. The hold/ghost policy prevents the transport from silently skipping unavailable audio, but does not guarantee zero audible interruption under every gesture.
-3. Full-track integrity is not established before activation. The initial window is verified; later pages are verified as they are requested. Paged loads are intentionally reported as unverified.
-4. MP3, FLAC, OGG, AIFF and WAV need long-file random-seek parity tests, including VBR MP3 and damaged files. The current self-test exercises a forced-paged WAV fixture; codec-wide parity is not yet claimed.
-5. Simultaneous paged playback on both decks has a self-test. Simultaneous loading/playing, cache pressure, worker starvation, low-memory recovery, cancellation/replacement races and physical audio/MIDI hardware still require dedicated stress validation.
-
-The branch is an engineering test target. Do not infer production readiness from compilation or a passing self-test alone.
+Do not infer production readiness from a successful compile or self-test alone.
