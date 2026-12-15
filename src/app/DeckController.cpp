@@ -1,6 +1,7 @@
 #include "DeckController.h"
 #include "../analysis/BpmAnalyzer.h"
 #include "../ui/LookAndFeel.h"
+#include <limits>
 
 namespace choom
 {
