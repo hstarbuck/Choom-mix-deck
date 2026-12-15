@@ -56,6 +56,7 @@ public:
         std::atomic<double> hot[kNumHotCues];
         std::atomic<int>  loadSerial { 0 };
         std::atomic<std::uint64_t> sourceMisses { 0 };
+        std::atomic<bool> sourceFailure { false };
         Status() { for (auto& h : hot) h.store (-1.0); }
     } status;
 

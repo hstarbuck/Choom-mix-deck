@@ -109,7 +109,11 @@ void PagedAudioSource::decodePage (std::uint64_t pageKey) noexcept
         slot.failedKey.store (0, std::memory_order_relaxed);
         slot.pageKey.store (pageKey, std::memory_order_release);
     }
-    else slot.failedKey.store (pageKey, std::memory_order_release);
+    else
+    {
+        const auto previousFailure = slot.failedKey.exchange (pageKey, std::memory_order_acq_rel);
+        if (previousFailure != pageKey) failedPages.fetch_add (1, std::memory_order_relaxed);
+    }
     slot.guard.store (0, std::memory_order_release);
 }
 

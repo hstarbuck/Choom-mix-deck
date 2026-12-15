@@ -94,7 +94,7 @@ void DeckEngine::drainCommands()
         pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
         status.trackFrames.store ((double) p->numFrames); status.trackSR.store (p->sampleRate);
-        status.loaded.store (p->numFrames > 0); status.ended.store (false); status.sourceMisses.store (0);
+        status.loaded.store (p->numFrames > 0); status.ended.store (false); status.sourceMisses.store (0); status.sourceFailure.store (false);
         status.loopIn.store (-1); status.loopOut.store (-1); status.loopActive.store (false);
         status.cue.store (request->cueFrame);
         // Acknowledge last: this releases the previous track (and this request's predecessors) for reclamation.
@@ -307,6 +307,8 @@ void DeckEngine::render (float* outL, float* outR, int n)
             status.ended.store (frameStartEnded, std::memory_order_relaxed);
             if (ghostLeft == 0) { ghostPos = frameStartPos; ghostSpeed = frameStartSv; ghostLeft = ghostTotal = 192; }
             status.sourceMisses.fetch_add (1, std::memory_order_relaxed);
+            if (track != nullptr && track->source != nullptr && track->source->hasPermanentReadFailure())
+                status.sourceFailure.store (true, std::memory_order_release);
             if (ghostLeft > 0)
             {
                 // During a cold seek, keep the old audio running until the destination

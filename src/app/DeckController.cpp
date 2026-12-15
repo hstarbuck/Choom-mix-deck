@@ -170,6 +170,7 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     if (! ti.cacheValid() && a.valid) lib.storeAnalysis (path, a, f);
     if (trk && trk != t) trk->backgroundCancel.store (true, std::memory_order_release);
     t->backgroundCancel.store (false, std::memory_order_release);
+    lastSourceMisses = 0; sourceFailureReported = false;
     t->analysis = a; trk = t;
     const double cueFrame = ti.cue > 0 ? ti.cue * t->sampleRate : 0.0;     // library stores seconds, engine wants frames
     engine.loadTrack (t, 0.0, cueFrame);
@@ -182,12 +183,26 @@ void DeckController::finishLoad (std::shared_ptr<TrackData> t, Analysis a, juce:
     if (onTrackChanged) onTrackChanged();
 }
 
-void DeckController::unload() { asyncState->serial.fetch_add (1, std::memory_order_acq_rel); if (trk) trk->backgroundCancel.store (true, std::memory_order_release); trk.reset(); engine.unloadTrack(); engine.gridBpm.store (0); asyncState->status.store (0, std::memory_order_release); statusText = {}; if (onTrackChanged) onTrackChanged(); }
+void DeckController::unload() { asyncState->serial.fetch_add (1, std::memory_order_acq_rel); if (trk) trk->backgroundCancel.store (true, std::memory_order_release); trk.reset(); lastSourceMisses = 0; sourceFailureReported = false; statusText.clear(); engine.unloadTrack(); engine.gridBpm.store (0); asyncState->status.store (0, std::memory_order_release); statusText = {}; if (onTrackChanged) onTrackChanged(); }
 
 void DeckController::tick()
 {
     engine.collectGarbage();
     auto* ti = info(); if (ti == nullptr) return;
+    if (engine.status.sourceFailure.load (std::memory_order_acquire) && ! sourceFailureReported)
+    {
+        sourceFailureReported = true;
+        statusText = "AUDIO READ ERROR";
+        if (onError) onError ("An audio page could not be decoded for " + (trk != nullptr ? trk->path : juce::String ("this track")) + ". Playback has held its position rather than skipping the damaged audio.");
+    }
+    if (sourceFailureReported) statusText = "AUDIO READ ERROR";
+    else
+    {
+        const auto misses = engine.status.sourceMisses.load (std::memory_order_relaxed);
+        if (misses > lastSourceMisses) statusText = "BUFFERING";
+        else if (statusText == "BUFFERING") statusText = ti->title;
+        lastSourceMisses = misses;
+    }
     bool changed = false;
     for (int i = 0; i < kNumHotCues; ++i)
     {

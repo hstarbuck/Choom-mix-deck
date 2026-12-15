@@ -14,6 +14,7 @@ public:
     virtual ~AudioSource() = default;
     virtual juce::int64 frameCount() const noexcept = 0;
     virtual double sourceSampleRate() const noexcept = 0;
+    virtual bool hasPermanentReadFailure() const noexcept { return false; }
     virtual bool tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4]) const noexcept = 0;
 };
 

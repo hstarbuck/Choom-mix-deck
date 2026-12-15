@@ -29,6 +29,7 @@ public:
 
     juce::int64 frameCount() const noexcept override { return frames; }
     double sourceSampleRate() const noexcept override { return sampleRate; }
+    bool hasPermanentReadFailure() const noexcept override { return failedPages.load (std::memory_order_relaxed) > 0; }
     bool tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4]) const noexcept override;
     bool primeStart (int timeoutMs); // message/worker thread only; never call from the audio callback
 
@@ -63,6 +64,7 @@ private:
     mutable std::atomic<std::uint64_t> writeIndex { 0 };
     std::atomic<std::uint64_t> readIndex { 0 };
     std::atomic<bool> stopping { false };
+    std::atomic<std::uint64_t> failedPages { 0 };
     std::thread worker;
 };
 }

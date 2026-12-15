@@ -63,6 +63,8 @@ private:
     };
     std::shared_ptr<AsyncState> asyncState { std::make_shared<AsyncState>() };
     double lastHot[kNumHotCues]; double lastCue = -2; double lastLoopAutoBeats = 0;
+    std::uint64_t lastSourceMisses = 0;
+    bool sourceFailureReported = false;
     std::vector<double> taps;
 };
 }
