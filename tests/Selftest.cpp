@@ -368,9 +368,11 @@ void testPagedAudioSource()
         bool sparseWritten = false;
         {
             std::unique_ptr<juce::FileOutputStream> os (longFile.createOutputStream());
-            if (os && os->write (header.data(), (int) header.size())
-                && os->setPosition (longFileBytes - 1) && os->writeByte (0) && os->flush())
-                sparseWritten = true;
+            if (os && os->write (header.data(), (int) header.size()))
+            {
+                os->setPosition (longFileBytes - 1);
+                sparseWritten = os->writeByte (0) && os->flush();
+            }
         }
         check (sparseWritten && longFile.getSize() == longFileBytes,
                "Paged source: 50-minute sparse WAV fixture is valid", "bytes=" + juce::String (longFile.getSize()));
