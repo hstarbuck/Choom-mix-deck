@@ -136,7 +136,8 @@ void testPagedAudioSource()
     juce::String error;
     DecodeReport pagedReport;
     auto paged = TrackData::decode (file, fm, error, {}, &pagedReport, options);
-    check (paged != nullptr && paged->source != nullptr && paged->audio.getNumSamples() == 0 && ! paged->peaksReady.load()\n           && pagedReport.outcome == DecodeOutcome::CompleteUnverified && pagedReport.primedFrames == 2 * PagedAudioSource::kPageFrames,
+    check (paged != nullptr && paged->source != nullptr && paged->audio.getNumSamples() == 0 && ! paged->peaksReady.load()
+           && pagedReport.outcome == DecodeOutcome::CompleteUnverified && pagedReport.primedFrames == 2 * PagedAudioSource::kPageFrames,
            "Paged source: activates from a primed opening window before waveform indexing", paged ? "frames=" + juce::String (paged->numFrames) + " primed=" + juce::String (pagedReport.primedFrames) : error);
     if (paged == nullptr || paged->source == nullptr) { dir.deleteRecursively(); return; }
 
