@@ -3,6 +3,7 @@
 // output is known independently of the implementation. Nothing here opens an audio device.
 #include "Selftest.h"
 #include "engine/AudioEngine.h"
+#include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
 #include "engine/JogController.h"
 #include "engine/Eq3.h"
@@ -109,6 +110,84 @@ void testResidentAudioSource()
 
     check (t->source && t->source->frameCount() == 10 && std::abs (t->source->sourceSampleRate() - 10.0) < 1e-9,
            "Audio source: 64-bit frame-count and source-rate metadata are exposed");
+}
+
+// ============================================================================================ PAGED AUDIO SOURCE
+void testPagedAudioSource()
+{
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    auto original = makeTrack ([] (double time, float& l, float& r)
+    {
+        l = 0.35f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * time);
+        r = 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 733.0 * time);
+    }, 5.0, 48000.0);
+
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_paged_source_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    auto file = dir.getChildFile ("paged.wav");
+    juce::WavAudioFormat wav;
+    {
+        std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> writer (os ? wav.createWriterFor (os.get(), 48000.0, 2, 16, {}, 0) : nullptr);
+        if (writer) { os.release(); writer->writeFromAudioSampleBuffer (original->audio, 0, (int) original->numFrames); }
+    }
+
+    DecodeOptions options; options.forcePagedForTesting = true;
+    juce::String error;
+    auto paged = TrackData::decode (file, fm, error, {}, nullptr, options);
+    check (paged != nullptr && paged->source != nullptr && paged->audio.getNumSamples() == 0,
+           "Paged source: long-track storage path avoids a whole-track AudioBuffer", paged ? "frames=" + juce::String (paged->numFrames) : error);
+    if (paged == nullptr || paged->source == nullptr) { dir.deleteRecursively(); return; }
+
+    float l[4] {}, r[4] {};
+    g_allocCount = 0; g_freeCount = 0; g_trackAllocs = true;
+    const bool initialMiss = ! paged->source->tryRead4 (PagedAudioSource::kPageFrames - 2, l, r);
+    g_trackAllocs = false;
+    check (initialMiss && g_allocCount.load() == 0 && g_freeCount.load() == 0,
+           "Paged source: cold page request is nonblocking and performs no render-thread allocation");
+
+    bool boundaryReady = false;
+    for (int i = 0; i < 2000 && ! boundaryReady; ++i)
+    {
+        boundaryReady = paged->source->tryRead4 (PagedAudioSource::kPageFrames - 2, l, r);
+        if (! boundaryReady) juce::Thread::sleep (1);
+    }
+    bool boundaryMatches = boundaryReady;
+    for (int k = 0; k < 4 && boundaryMatches; ++k)
+    {
+        const int frame = PagedAudioSource::kPageFrames - 2 + k;
+        boundaryMatches = std::abs (l[k] - original->audio.getSample (0, frame)) < 0.0001f
+                       && std::abs (r[k] - original->audio.getSample (1, frame)) < 0.0001f;
+    }
+    check (boundaryMatches, "Paged source: four-point reads remain sample-accurate across a page boundary");
+
+    const juce::int64 coldSeekFrame = 8 * PagedAudioSource::kPageFrames + 100;
+    bool seekReady = false;
+    for (int i = 0; i < 2000 && ! seekReady; ++i)
+    {
+        seekReady = paged->source->tryRead4 (coldSeekFrame, l, r);
+        if (! seekReady) juce::Thread::sleep (1);
+    }
+    const bool randomMatches = seekReady
+        && std::abs (l[0] - original->audio.getSample (0, (int) coldSeekFrame)) < 0.0001f
+        && std::abs (r[0] - original->audio.getSample (1, (int) coldSeekFrame)) < 0.0001f;
+    check (randomMatches, "Paged source: a cold random seek is decoded asynchronously and returns the correct samples");
+
+    DeckEngine deck (0); deck.prepare (48000.0);
+    deck.settings.inertia = 0.0f; deck.settings.startTime = 0.02f;
+    deck.loadTrack (paged); deck.drainCommands(); deck.post (Cmd::Play);
+    float outL[128], outR[128];
+    for (int n = 0; n < 48000 / 128; ++n) { deck.drainCommands(); deck.render (outL, outR, 128); }
+    check (deck.status.pos.load() > 0.8 * 48000.0, "Paged source: the real deck renderer advances during sequential paged playback");
+
+    const double seek = 5.0 * PagedAudioSource::kPageFrames + 100.0;
+    deck.post (Cmd::Seek, 0, seek);
+    for (int n = 0; n < 48000 / 2 / 128; ++n) { deck.drainCommands(); deck.render (outL, outR, 128); }
+    check (deck.status.pos.load() > seek + 0.1 * 48000.0,
+           "Paged source: a cold deck seek waits for its page, then resumes transport",
+           "position=" + juce::String (deck.status.pos.load(), 0) + " misses=" + juce::String ((juce::int64) deck.status.sourceMisses.load()));
+
+    paged.reset(); original.reset(); dir.deleteRecursively();
 }
 
 // ============================================================================================ DECK / PLATTER
@@ -1210,7 +1289,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     g_verbose = verbose; g_fail = g_pass = 0;
     logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
     struct T { const char* name; void (*fn)(); };
-    const T all[] = { { "audiosource", testResidentAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
+    const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
