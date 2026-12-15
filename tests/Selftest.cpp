@@ -204,6 +204,24 @@ void testPagedAudioSource()
            "position=" + juce::String (deck.status.pos.load(), 0) + " misses=" + juce::String ((juce::int64) deck.status.sourceMisses.load()));
     }
 
+    juce::Random random (0x43484f4f);
+    bool randomStressMatches = true;
+    for (int i = 0; i < 100 && randomStressMatches; ++i)
+    {
+        const juce::int64 frame = random.nextInt ((int) paged->numFrames - 4);
+        const double velocity = (i & 1) == 0 ? 8.0 : -8.0;
+        bool ready = paged->source->tryRead4 (frame, velocity, l, r);
+        for (int wait = 0; wait < 2000 && ! ready; ++wait)
+        {
+            juce::Thread::sleep (1);
+            ready = paged->source->tryRead4 (frame, velocity, l, r);
+        }
+        randomStressMatches = ready
+            && std::abs (l[0] - original->audio.getSample (0, (int) frame)) < 0.0001f
+            && std::abs (r[0] - original->audio.getSample (1, (int) frame)) < 0.0001f;
+    }
+    check (randomStressMatches, "Paged source: repeated forward/reverse random seeks preserve source samples");
+
     juce::String secondError;
     auto pagedB = TrackData::decode (file, fm, secondError, {}, nullptr, options);
     check (pagedB != nullptr && pagedB->source != nullptr,
