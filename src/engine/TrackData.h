@@ -38,7 +38,8 @@ struct DecodeOptions
 {
     bool allowPartial = false;        // callers that cannot display a partial track must leave this false (fail closed)
     int budgetWaitMs = 60000;         // finite wait for decode memory
-    juce::int64 extraBytes = 0;       // caller-estimated scratch memory to reserve on top of the audio buffer
+    juce::int64 extraBytes = 0;       // caller-estimated scratch memory to reserve on top of the source cache/buffer
+    bool forcePagedForTesting = false; // deterministic coverage of the paged path with small fixtures
 };
 
 /** Structured diagnostics.  Positions named 'failedRequest*' are the START of a failed read request, not the exact failing frame. */
@@ -73,7 +74,8 @@ public:
     static constexpr int kPeakStride = 128;
 
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
-    void buildPeaks();\n    void attachResidentSource() { source = std::make_unique<ResidentAudioSource> (audio, numFrames, sampleRate); }
+    void buildPeaks();
+    bool buildPeaksFromReader (juce::AudioFormatReader& reader, const std::function<bool()>& shouldAbort = {}, juce::int64* failedAt = nullptr);\n    void attachResidentSource() { source = std::make_unique<ResidentAudioSource> (audio, numFrames, sampleRate); }
 
     /** Decode a whole file to memory. There is no per-track 1 GB cap: the process-wide
         DecodeBudget admits or rejects the complete allocation. AudioBuffer still imposes
