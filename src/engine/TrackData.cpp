@@ -443,7 +443,6 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     if (reader->numChannels < 1 || reader->sampleRate <= 0) return finish (DecodeOutcome::Failed, "Invalid stream parameters reported by the decoder");
     // Long tracks use a bounded page cache; only the resident adapter is constrained
     // by AudioBuffer's int-sized frame count. The source interface itself is 64-bit.
-    const auto decodedBytes = DecodeBudget::safeBytes ((std::uint64_t) reader->lengthInSamples, 2, sizeof (float));
     const bool usePaged = shouldUsePagedSource (reader->lengthInSamples, opts.forcePagedForTesting);
 
     // Independent MP3 evidence: a frame scan of the file bytes.  It does not use JUCE's reported length.
