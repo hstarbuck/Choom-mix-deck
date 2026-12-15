@@ -1,6 +1,7 @@
 #pragma once
 #include "Common.h"
 #include "DecodeBudget.h"
+#include "AudioSource.h"
 #include "RecoveryAssess.h"
 #include "Mp3Scan.h"
 #include <juce_graphics/juce_graphics.h>
@@ -61,7 +62,7 @@ class TrackData
 public:
     // Declared first so it is destroyed LAST: the decode-memory reservation outlives the audio buffer it accounts for.
     DecodeBudget::Reservation reservation;
-    juce::AudioBuffer<float> audio;      // always 2 channels, source sample rate
+    juce::AudioBuffer<float> audio;      // resident adapter backing store during the migration\n    std::unique_ptr<AudioSource> source; // immutable after publication to the audio thread
     double sampleRate = 44100.0;
     juce::int64 numFrames = 0;
     juce::String path, title, artist, album, decoderBackend;
@@ -71,7 +72,7 @@ public:
     static constexpr int kPeakStride = 128;
 
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
-    void buildPeaks();
+    void buildPeaks();\n    void attachResidentSource() { source = std::make_unique<ResidentAudioSource> (audio, numFrames, sampleRate); }
 
     /** Decode a whole file to memory. There is no per-track 1 GB cap: the process-wide
         DecodeBudget admits or rejects the complete allocation. AudioBuffer still imposes
