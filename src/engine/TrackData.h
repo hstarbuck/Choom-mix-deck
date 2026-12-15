@@ -77,7 +77,8 @@ public:
 
     double durationSec() const noexcept { return sampleRate > 0 ? (double) numFrames / sampleRate : 0.0; }
     void buildPeaks();
-    bool buildPeaksFromReader (juce::AudioFormatReader& reader, const std::function<bool()>& shouldAbort = {}, juce::int64* failedAt = nullptr);\n    void attachResidentSource() { source = std::make_unique<ResidentAudioSource> (audio, numFrames, sampleRate); }
+    bool buildPeaksFromReader (juce::AudioFormatReader& reader, const std::function<bool()>& shouldAbort = {}, juce::int64* failedAt = nullptr);
+    void attachResidentSource() { source = std::make_unique<ResidentAudioSource> (audio, numFrames, sampleRate); }
 
     /** Decode a file using resident PCM for small tracks and a bounded page cache for large tracks.
         The process-wide DecodeBudget accounts for the selected storage, waveform index and scratch.
