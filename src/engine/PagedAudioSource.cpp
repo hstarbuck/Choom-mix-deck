@@ -1,0 +1,184 @@
+#include "PagedAudioSource.h"
+#include <algorithm>
+#include <chrono>
+#include <limits>
+
+namespace choom
+{
+PagedAudioSource::PagedAudioSource (std::unique_ptr<juce::AudioFormatReader> r)
+    : reader (std::move (r)),
+      frames (reader != nullptr ? reader->lengthInSamples : 0),
+      sampleRate (reader != nullptr ? reader->sampleRate : 44100.0)
+{
+    worker = std::thread ([this] { workerLoop(); });
+}
+
+PagedAudioSource::~PagedAudioSource()
+{
+    stopping.store (true, std::memory_order_release);
+    if (worker.joinable()) worker.join();
+}
+
+bool PagedAudioSource::pinPage (std::uint64_t pageIndex, Slot*& result) const noexcept
+{
+    auto& slot = const_cast<Slot&> (slots[(size_t) (pageIndex % kPageSlots)]);
+    auto state = slot.guard.load (std::memory_order_acquire);
+    while ((state & kWriterBit) == 0 && (state & kReaderMask) != kReaderMask)
+    {
+        if (slot.guard.compare_exchange_weak (state, state + 1, std::memory_order_acq_rel, std::memory_order_acquire))
+        {
+            if (slot.pageKey.load (std::memory_order_acquire) == pageIndex + 1)
+            {
+                result = &slot;
+                return true;
+            }
+            slot.guard.fetch_sub (1, std::memory_order_release);
+            return false;
+        }
+    }
+    return false;
+}
+
+void PagedAudioSource::unpin (Slot* slot) const noexcept
+{
+    if (slot != nullptr) slot->guard.fetch_sub (1, std::memory_order_release);
+}
+
+bool PagedAudioSource::enqueue (std::uint64_t pageKey) const noexcept
+{
+    const auto pageIndex = pageKey - 1;
+    auto& queued = queuedKeys[(size_t) (pageIndex % kPageSlots)];
+    if (queued.load (std::memory_order_acquire) == pageKey) return true;
+
+    std::uint64_t empty = 0;
+    if (! queued.compare_exchange_strong (empty, pageKey, std::memory_order_acq_rel))
+        return false; // another page using this slot is already queued
+
+    const auto w = writeIndex.load (std::memory_order_relaxed);
+    const auto r = readIndex.load (std::memory_order_acquire);
+    if (w - r >= kRequestCapacity)
+    {
+        queued.compare_exchange_strong (pageKey, 0, std::memory_order_release);
+        return false;
+    }
+    requests[(size_t) (w % kRequestCapacity)].pageKey = pageKey;
+    writeIndex.store (w + 1, std::memory_order_release);
+    return true;
+}
+
+void PagedAudioSource::requestPage (std::uint64_t pageIndex) const noexcept
+{
+    const auto pageCount = (std::uint64_t) ((frames + kPageFrames - 1) / kPageFrames);
+    if (pageIndex >= pageCount) return;
+    const auto key = pageIndex + 1;
+    const auto& slot = slots[(size_t) (pageIndex % kPageSlots)];
+    if (slot.pageKey.load (std::memory_order_acquire) == key) return;
+    enqueue (key);
+}
+
+bool PagedAudioSource::dequeue (Request& request) noexcept
+{
+    const auto r = readIndex.load (std::memory_order_relaxed);
+    if (r == writeIndex.load (std::memory_order_acquire)) return false;
+    request = requests[(size_t) (r % kRequestCapacity)];
+    readIndex.store (r + 1, std::memory_order_release);
+    return true;
+}
+
+void PagedAudioSource::decodePage (std::uint64_t pageKey) noexcept
+{
+    if (reader == nullptr || pageKey == 0) return;
+    const auto pageIndex = pageKey - 1;
+    auto& slot = slots[(size_t) (pageIndex % kPageSlots)];
+    if (slot.pageKey.load (std::memory_order_acquire) == pageKey) return;
+
+    std::uint32_t empty = 0;
+    if (! slot.guard.compare_exchange_strong (empty, kWriterBit, std::memory_order_acq_rel)) return;
+
+    slot.pageKey.store (0, std::memory_order_relaxed);
+    slot.audio.clear();
+    const auto start = (juce::int64) (pageIndex * (std::uint64_t) kPageFrames);
+    const int count = (int) std::min<juce::int64> (kPageFrames, frames - start);
+    bool ok = count > 0 && reader->read (&slot.audio, 0, count, start, true, reader->numChannels > 1);
+    if (ok && reader->numChannels == 1)
+        slot.audio.copyFrom (1, 0, slot.audio, 0, 0, count);
+
+    if (ok) slot.pageKey.store (pageKey, std::memory_order_release);
+    slot.guard.store (0, std::memory_order_release);
+}
+
+void PagedAudioSource::workerLoop() noexcept
+{
+    while (! stopping.load (std::memory_order_acquire))
+    {
+        Request request;
+        if (! dequeue (request))
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            continue;
+        }
+
+        decodePage (request.pageKey);
+        const auto pageIndex = request.pageKey - 1;
+        auto& queued = queuedKeys[(size_t) (pageIndex % kPageSlots)];
+        auto expected = request.pageKey;
+        queued.compare_exchange_strong (expected, 0, std::memory_order_release);
+    }
+}
+
+bool PagedAudioSource::tryRead4 (juce::int64 firstFrame, float (&left)[4], float (&right)[4]) const noexcept
+{
+    for (int k = 0; k < 4; ++k) left[k] = right[k] = 0.0f;
+    if (frames <= 0) return false;
+
+    const auto maxFrame = std::numeric_limits<juce::int64>::max();
+    const auto lastFrame = firstFrame > maxFrame - 3 ? maxFrame : firstFrame + 3;
+    const auto validStart = std::max<juce::int64> (0, firstFrame);
+    const auto validEnd = std::min<juce::int64> (frames - 1, lastFrame);
+    if (validStart > validEnd) return true;
+
+    const auto firstPage = (std::uint64_t) (validStart / kPageFrames);
+    const auto lastPage = (std::uint64_t) (validEnd / kPageFrames);
+    // Request both directions around the active window. This covers forward playback,
+    // reverse playback, loop wraps and short scratch reversals without knowing velocity.
+    if (firstPage > 0) requestPage (firstPage - 1);
+    requestPage (firstPage);
+    requestPage (firstPage + 1);
+    if (lastPage != firstPage)
+    {
+        if (lastPage > 0) requestPage (lastPage - 1);
+        requestPage (lastPage);
+        requestPage (lastPage + 1);
+    }
+
+    Slot* firstSlot = nullptr;
+    Slot* lastSlot = nullptr;
+    if (! pinPage (firstPage, firstSlot)) return false;
+    if (lastPage != firstPage && ! pinPage (lastPage, lastSlot))
+    {
+        unpin (firstSlot);
+        return false;
+    }
+    if (lastPage == firstPage) lastSlot = firstSlot;
+
+    const float* firstL = firstSlot->audio.getReadPointer (0);
+    const float* firstR = firstSlot->audio.getReadPointer (1);
+    const float* lastL = lastSlot->audio.getReadPointer (0);
+    const float* lastR = lastSlot->audio.getReadPointer (1);
+    for (int k = 0; k < 4; ++k)
+    {
+        if (firstFrame > maxFrame - k) continue;
+        const auto frame = firstFrame + k;
+        if (frame < 0 || frame >= frames) continue;
+        const auto page = (std::uint64_t) (frame / kPageFrames);
+        const int offset = (int) (frame % kPageFrames);
+        if (page == firstPage) { left[k] = firstL[offset]; right[k] = firstR[offset]; }
+        else if (page == lastPage) { left[k] = lastL[offset]; right[k] = lastR[offset]; }
+        else { unpin (firstSlot); if (lastSlot != firstSlot) unpin (lastSlot); return false; }
+    }
+
+    unpin (firstSlot);
+    if (lastSlot != firstSlot) unpin (lastSlot);
+    return true;
+}
+}
