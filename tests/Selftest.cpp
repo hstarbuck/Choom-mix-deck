@@ -19,6 +19,9 @@
 #include <new>
 #include <thread>
 #include <functional>
+#include <array>
+#include <cstdint>
+#include <cstring>
 
 // ---- optional allocation tracker: proves the audio path performs no heap allocation
 static thread_local bool g_trackAllocs = false;
