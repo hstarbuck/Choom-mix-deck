@@ -487,6 +487,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     auto tags = readTags (f, fm);
     t->title = tags.title; t->artist = tags.artist; t->album = tags.album; t->artwork = tags.artwork;
     t->buildPeaks();
+    t->attachResidentSource();
     return t;
 }
 }
