@@ -79,7 +79,7 @@ void DeckController::loadFile (const juce::File& f)
             if (! state->alive.load (std::memory_order_acquire)
                 || state->serial.load (std::memory_order_acquire) != serial) return;
 
-            self->pool.addJob ([state, t, f, fm]
+            self->waveformPool.addJob ([state, t, f, fm]
             {
                 auto cancelled = [state, t]
                 {
