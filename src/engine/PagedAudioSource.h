@@ -31,7 +31,7 @@ public:
     juce::int64 frameCount() const noexcept override { return frames; }
     double sourceSampleRate() const noexcept override { return sampleRate; }
     bool hasPermanentReadFailure() const noexcept override { return failedPages.load (std::memory_order_relaxed) > 0; }
-    bool tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4]) const noexcept override;
+    bool tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4], bool primaryDemand = true) const noexcept override;
     bool primeStart (int timeoutMs); // message/worker thread only; never call from the audio callback
 
 private:
