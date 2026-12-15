@@ -85,18 +85,21 @@ void DeckController::loadFile (const juce::File& f)
 
         if (paged)
         {
+            // Playback may be reading an FFmpeg-generated WAV rather than the original MP3.
+            // Every background consumer must reopen the exact decoded source and retain TrackData.
+            const juce::File decoderFile = t->temporaryBackingFile != nullptr ? *t->temporaryBackingFile : f;
             std::lock_guard<std::mutex> callbackLock (state->callbackMutex);
             if (! state->alive.load (std::memory_order_acquire)
                 || state->serial.load (std::memory_order_acquire) != serial) return;
 
-            sharedWaveformPool().addJob ([state, t, f, fm]
+            sharedWaveformPool().addJob ([state, t, decoderFile, fm]
             {
                 auto cancelled = [state, t]
                 {
                     return ! state->alive.load (std::memory_order_acquire)
                         || t->backgroundCancel.load (std::memory_order_acquire);
                 };
-                std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (f));
+                std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (decoderFile));
                 const bool ok = reader != nullptr && t->buildPeaksFromReader (*reader, cancelled);
                 if (cancelled()) return;
                 if (! ok)
@@ -110,14 +113,14 @@ void DeckController::loadFile (const juce::File& f)
 
             if (! haveCache)
             {
-                self->pool.addJob ([state, self, t, f, fm]
+                self->pool.addJob ([state, self, t, decoderFile, path = f.getFullPathName(), fm]
                 {
                     auto cancelled = [state, t]
                     {
                         return ! state->alive.load (std::memory_order_acquire)
                             || t->backgroundCancel.load (std::memory_order_acquire);
                     };
-                    std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (f));
+                    std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (decoderFile));
                     if (reader == nullptr || reader->sampleRate <= 0.0 || cancelled()) return;
 
                     const auto analysisFrames = std::min<juce::int64> (t->numFrames, (juce::int64) std::ceil (reader->sampleRate * 240.0));
@@ -141,7 +144,7 @@ void DeckController::loadFile (const juce::File& f)
                     }
                     if (! readOk || cancelled())
                     {
-                        if (! cancelled()) juce::Logger::writeToLog ("[analysis] paged-track analysis read failed: " + f.getFileName());
+                        if (! cancelled()) juce::Logger::writeToLog ("[analysis] paged-track analysis read failed: " + decoderFile.getFileName());
                         return;
                     }
 

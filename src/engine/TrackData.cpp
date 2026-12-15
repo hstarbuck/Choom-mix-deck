@@ -338,7 +338,15 @@ void probeFailedRegion (juce::AudioFormatManager& fm, const juce::File& f, juce:
 
 namespace
 {
-struct ScopedFallbackFile { explicit ScopedFallbackFile (juce::File f) : file (std::move (f)) {} ~ScopedFallbackFile() { file.deleteFile(); } juce::File file; };
+// Shared ownership ties the temporary WAV lifetime to TrackData. The custom deleter runs only
+// after the paged reader and all waveform/analysis jobs release their TrackData references.
+std::shared_ptr<juce::File> makeTemporaryBackingFile()
+{
+    return std::shared_ptr<juce::File> (
+        new juce::File (juce::File::getSpecialLocation (juce::File::tempDirectory)
+                            .getNonexistentChildFile ("choom_mp3_fallback", ".wav", false)),
+        [] (juce::File* file) { if (file != nullptr) { file->deleteFile(); delete file; } });
+}
 
 std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::AudioFormatManager& fm,
                                                double preferredRate, juce::String& error,
@@ -378,13 +386,13 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
         launchVerified.insert (executable);
     }
 
-    ScopedFallbackFile output (juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("choom_mp3_fallback", ".wav", false));
+    auto output = makeTemporaryBackingFile();
     juce::StringArray args; args.add (executable);
     for (const auto* a : { "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-err_detect", "ignore_err", "-i" }) args.add (a);
     args.add (source.getFullPathName());
     for (const auto* a : { "-map", "0:a:0", "-vn", "-sn", "-dn", "-c:a", "pcm_f32le", "-ac", "2" }) args.add (a);
     if (preferredRate > 0.0) { args.add ("-ar"); args.add (juce::String ((int) std::round (preferredRate))); }
-    args.add (output.file.getFullPathName());
+    args.add (output->.getFullPathName());
     juce::ChildProcess process;
     if (! process.start (args, juce::ChildProcess::wantStdErr | juce::ChildProcess::wantStdOut))
     { error = "FFmpeg not found. Install FFmpeg or place ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
@@ -410,7 +418,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     // otherwise overload resolution may treat the value as a Unicode character.
     const auto exitCode = process.getExitCode();
     const auto exitCodeText = juce::String ((juce::int64) exitCode);
-    if (exitCode != 0 || ! output.file.existsAsFile() || output.file.getSize() <= 44)
+    if (exitCode != 0 || ! output->.existsAsFile() || output->.getSize() <= 44)
     {
         // Preserve the complete bounded FFmpeg stderr: the UI error dialog is deliberately short,
         // while this log gives us the actual decoder failure without requiring the user to resize it.
@@ -428,8 +436,8 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
                        << "Time: " << juce::Time::getCurrentTime().toISO8601 (true) << "\n"
                        << "Source: " << source.getFullPathName() << "\n"
                        << "FFmpeg exit code (unsigned decimal): " << exitCodeText << "\n"
-                       << "Output exists: " << (output.file.existsAsFile() ? "yes" : "no") << "\n"
-                       << "Output bytes: " << output.file.getSize() << "\n"
+                       << "Output exists: " << (output->.existsAsFile() ? "yes" : "no") << "\n"
+                       << "Output bytes: " << output->.getSize() << "\n"
                        << "Arguments (one per line):\n";
                 for (const auto& arg : args) report << "  " << arg << "\n";
                 report << "\nCaptured FFmpeg stderr (bounded to 8192 bytes):\n"
@@ -451,8 +459,9 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     }
 
     juce::String wavError;
-    auto recovered = TrackData::decode (output.file, fm, wavError, shouldAbort, nullptr, opts);
+    auto recovered = TrackData::decode (*output, fm, wavError, shouldAbort, nullptr, opts);
     if (! recovered) { error = "FFmpeg WAV could not be loaded: " + wavError; return nullptr; }
+    recovered->temporaryBackingFile = std::move (output);
     recovered->path = source.getFullPathName();
     recovered->decoderBackend = "FFmpeg compatibility fallback";
     error.clear(); return recovered;
@@ -473,6 +482,22 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
     const auto aborted = [&] { return shouldAbort && shouldAbort(); };
 
     const bool isMp3 = f.hasFileExtension ("mp3");
+    if (isMp3 && opts.forceMp3FallbackForTesting)
+    {
+        juce::String fallbackError;
+        auto recovered = decodeMp3Fallback (f, fm, 0.0, fallbackError, shouldAbort, opts);
+        if (recovered)
+        {
+            auto tags = readTags (f, fm);
+            recovered->title = tags.title; recovered->artist = tags.artist; recovered->album = tags.album; recovered->artwork = tags.artwork;
+            rep.backend = "FFmpeg"; rep.outcome = DecodeOutcome::CompleteUnverified; rep.recoveredFrames = recovered->numFrames;
+            rep.sampleRate = recovered->sampleRate; rep.message = "Forced test path: FFmpeg fallback succeeded; original MP3 completeness remains unverified.";
+            if (reportOut != nullptr) *reportOut = rep;
+            juce::Logger::writeToLog (rep.toString()); error.clear(); return recovered;
+        }
+        return finish (fallbackError == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed,
+                       "Forced FFmpeg fallback failed: " + fallbackError);
+    }
     std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
     if (reader == nullptr)
     {

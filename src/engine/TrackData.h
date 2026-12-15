@@ -40,6 +40,7 @@ struct DecodeOptions
     int budgetWaitMs = 60000;         // finite wait for decode memory
     juce::int64 extraBytes = 0;       // caller-estimated scratch memory to reserve on top of the source cache/buffer
     bool forcePagedForTesting = false; // deterministic coverage of the paged path with small fixtures
+    bool forceMp3FallbackForTesting = false; // exercise FFmpeg source lifetime without relying on decoder failure
 };
 
 /** Structured diagnostics.  Positions named 'failedRequest*' are the START of a failed read request, not the exact failing frame. */
@@ -63,6 +64,9 @@ class TrackData
 public:
     // Declared first so it is destroyed LAST: the decode-memory reservation outlives the audio buffer it accounts for.
     DecodeBudget::Reservation reservation;
+    // Keeps an FFmpeg-decoded WAV alive for the paged reader and all background consumers.
+    // Declared before audio/source so those readers are destroyed before the backing file.
+    std::shared_ptr<juce::File> temporaryBackingFile;
     juce::AudioBuffer<float> audio;      // populated only for resident sources; empty for paged tracks
     std::unique_ptr<AudioSource> source; // immutable after publication to the audio thread
     double sampleRate = 44100.0;

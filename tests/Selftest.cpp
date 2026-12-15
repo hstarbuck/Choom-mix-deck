@@ -1485,6 +1485,35 @@ void testDecode()
             juce::String err; auto t = TrackData::decode (mp3, fm, err);
             double e2 = 1e9; if (t) { double s = 0; int n = 0; for (int i = 20000; i < 100000; ++i) { s += std::abs (t->audio.getSample (0, i) - src->audio.getSample (0, i)); ++n; } e2 = s / n; }
             check (t != nullptr && e2 < 0.08, "Decode mp3 (built-in decoder, lame-encoded)", t ? "frames " + juce::String (t->numFrames) + ", mean abs error " + juce::String (e2, 4) : err);
+
+            // Exercise the production FFmpeg fallback and verify that its WAV stays reopenable
+            // for paged waveform indexing and is deleted only after the TrackData/source is released.
+            auto appDir = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
+           #if JUCE_WINDOWS
+            auto bundledFfmpeg = appDir.getChildFile ("ffmpeg.exe");
+           #else
+            auto bundledFfmpeg = appDir.getChildFile ("ffmpeg");
+           #endif
+            juce::ChildProcess ffmpegProbe;
+            const bool ffmpegAvailable = bundledFfmpeg.existsAsFile()
+                || (ffmpegProbe.start (juce::StringArray { "ffmpeg", "-hide_banner", "-version" }) && ffmpegProbe.waitForProcessToFinish (10000) && ffmpegProbe.getExitCode() == 0);
+            if (ffmpegAvailable)
+            {
+                DecodeOptions fallbackOptions; fallbackOptions.forcePagedForTesting = true; fallbackOptions.forceMp3FallbackForTesting = true;
+                DecodeReport fallbackReport; juce::String fallbackError;
+                auto fallbackTrack = TrackData::decode (mp3, fm, fallbackError, {}, &fallbackReport, fallbackOptions);
+                const juce::File retainedWav = fallbackTrack && fallbackTrack->temporaryBackingFile != nullptr ? *fallbackTrack->temporaryBackingFile : juce::File();
+                std::unique_ptr<juce::AudioFormatReader> fallbackReader (retainedWav.existsAsFile() ? fm.createReaderFor (retainedWav) : nullptr);
+                const bool fallbackWaveformBuilt = fallbackTrack != nullptr && fallbackTrack->source != nullptr
+                    && fallbackTrack->temporaryBackingFile != nullptr && fallbackReader != nullptr
+                    && fallbackTrack->buildPeaksFromReader (*fallbackReader)
+                    && ! fallbackTrack->peaks.empty() && ! fallbackTrack->peakPyramid.empty();
+                check (fallbackWaveformBuilt, "MP3 FFmpeg fallback: retained WAV reopens and builds paged waveform index",
+                       fallbackWaveformBuilt ? "frames " + juce::String (fallbackTrack->numFrames) : fallbackError);
+                fallbackReader.reset(); fallbackTrack.reset();
+                check (! retainedWav.existsAsFile(), "MP3 FFmpeg fallback: temporary WAV is removed after TrackData/source consumers release it");
+            }
+            else logf ("[SKIP] MP3 FFmpeg fallback lifecycle: FFmpeg executable unavailable\n");
         }
         else logf ("[SKIP] Decode mp3: 'lame' encoder not available on this machine\n");
     }
