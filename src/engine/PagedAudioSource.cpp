@@ -72,7 +72,7 @@ void PagedAudioSource::requestPage (std::uint64_t pageIndex) const noexcept
     if (pageIndex >= pageCount) return;
     const auto key = pageIndex + 1;
     const auto& slot = slots[(size_t) (pageIndex % kPageSlots)];
-    if (slot.pageKey.load (std::memory_order_acquire) == key) return;
+    if (slot.pageKey.load (std::memory_order_acquire) == key || slot.failedKey.load (std::memory_order_acquire) == key) return;
     enqueue (key);
 }
 
@@ -103,7 +103,12 @@ void PagedAudioSource::decodePage (std::uint64_t pageKey) noexcept
     if (ok && reader->numChannels == 1)
         slot.audio.copyFrom (1, 0, slot.audio, 0, 0, count);
 
-    if (ok) slot.pageKey.store (pageKey, std::memory_order_release);
+    if (ok)
+    {
+        slot.failedKey.store (0, std::memory_order_relaxed);
+        slot.pageKey.store (pageKey, std::memory_order_release);
+    }
+    else slot.failedKey.store (pageKey, std::memory_order_release);
     slot.guard.store (0, std::memory_order_release);
 }
 
