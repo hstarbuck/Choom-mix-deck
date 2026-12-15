@@ -157,6 +157,17 @@ void testPagedAudioSource()
     }
     check (boundaryMatches, "Paged source: four-point reads remain sample-accurate across a page boundary");
 
+    const juce::int64 fastTargetFrame = 4 * PagedAudioSource::kPageFrames + 100;
+    const bool velocityReadReady = paged->source->tryRead4 (100, 16.0, l, r);
+    bool velocityPrefetchReady = false;
+    for (int i = 0; i < 2000 && ! velocityPrefetchReady; ++i)
+    {
+        velocityPrefetchReady = paged->source->tryRead4 (fastTargetFrame, 1.0, l, r);
+        if (! velocityPrefetchReady) juce::Thread::sleep (1);
+    }
+    check (velocityReadReady && velocityPrefetchReady,
+           "Paged source: fast platter velocity prefetches several pages ahead without blocking the reader");
+
     bool seekReady = false;
     for (int i = 0; i < 2000 && ! seekReady; ++i)
     {
