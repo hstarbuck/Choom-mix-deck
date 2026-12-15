@@ -305,6 +305,7 @@ void DeckEngine::render (float* outL, float* outR, int n)
             pos = frameStartPos;
             speed = frameStartSpeed; sv = frameStartSv; motorOn = frameStartMotorOn;
             status.ended.store (frameStartEnded, std::memory_order_relaxed);
+            if (ghostLeft == 0) { ghostPos = frameStartPos; ghostSpeed = frameStartSv; ghostLeft = ghostTotal = 192; }
             status.sourceMisses.fetch_add (1, std::memory_order_relaxed);
             if (ghostLeft > 0)
             {
