@@ -67,6 +67,6 @@ private:
     std::uint64_t lastSourceMisses = 0;
     bool sourceFailureReported = false;
     std::vector<double> taps;
-    juce::ThreadPool waveformPool { 1 }; // keep full-track waveform scans off the load/analysis workers
+
 };
 }
