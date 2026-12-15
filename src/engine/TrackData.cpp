@@ -392,7 +392,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     args.add (source.getFullPathName());
     for (const auto* a : { "-map", "0:a:0", "-vn", "-sn", "-dn", "-c:a", "pcm_f32le", "-ac", "2" }) args.add (a);
     if (preferredRate > 0.0) { args.add ("-ar"); args.add (juce::String ((int) std::round (preferredRate))); }
-    args.add (output->.getFullPathName());
+    args.add (output->getFullPathName());
     juce::ChildProcess process;
     if (! process.start (args, juce::ChildProcess::wantStdErr | juce::ChildProcess::wantStdOut))
     { error = "FFmpeg not found. Install FFmpeg or place ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
@@ -418,7 +418,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     // otherwise overload resolution may treat the value as a Unicode character.
     const auto exitCode = process.getExitCode();
     const auto exitCodeText = juce::String ((juce::int64) exitCode);
-    if (exitCode != 0 || ! output->.existsAsFile() || output->.getSize() <= 44)
+    if (exitCode != 0 || ! output->existsAsFile() || output->getSize() <= 44)
     {
         // Preserve the complete bounded FFmpeg stderr: the UI error dialog is deliberately short,
         // while this log gives us the actual decoder failure without requiring the user to resize it.
@@ -436,8 +436,8 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
                        << "Time: " << juce::Time::getCurrentTime().toISO8601 (true) << "\n"
                        << "Source: " << source.getFullPathName() << "\n"
                        << "FFmpeg exit code (unsigned decimal): " << exitCodeText << "\n"
-                       << "Output exists: " << (output->.existsAsFile() ? "yes" : "no") << "\n"
-                       << "Output bytes: " << output->.getSize() << "\n"
+                       << "Output exists: " << (output->existsAsFile() ? "yes" : "no") << "\n"
+                       << "Output bytes: " << output->getSize() << "\n"
                        << "Arguments (one per line):\n";
                 for (const auto& arg : args) report << "  " << arg << "\n";
                 report << "\nCaptured FFmpeg stderr (bounded to 8192 bytes):\n"
