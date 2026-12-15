@@ -15,7 +15,7 @@ public:
     virtual juce::int64 frameCount() const noexcept = 0;
     virtual double sourceSampleRate() const noexcept = 0;
     virtual bool hasPermanentReadFailure() const noexcept { return false; }
-    virtual bool tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4]) const noexcept = 0;
+    virtual bool tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4], bool primaryDemand = true) const noexcept = 0;
 };
 
 /** Adapter for the existing fully-resident stereo buffer. This is the compatibility
@@ -30,7 +30,7 @@ public:
     juce::int64 frameCount() const noexcept override { return frames; }
     double sourceSampleRate() const noexcept override { return sampleRate; }
 
-    bool tryRead4 (juce::int64 firstFrame, double, float (&left)[4], float (&right)[4]) const noexcept override
+    bool tryRead4 (juce::int64 firstFrame, double, float (&left)[4], float (&right)[4], bool) const noexcept override
     {
         if (audio == nullptr || audio->getNumChannels() < 2 || frames <= 0)
         {
