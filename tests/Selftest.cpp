@@ -288,7 +288,7 @@ void testPagedAudioSource()
         jog.touch (false); pagedScratch.run (0.2);
         check (forwardScratch && minimumSpeed < -1.0,
                "Paged source: platter scratch preserves hand-following and reverse playback",
-               "forward=" + juce::String (forwardScratch) + " minSpeed=" + juce::String (minimumSpeed, 2));
+               "forward=" + juce::String (forwardScratch ? "yes" : "no") + " minSpeed=" + juce::String (minimumSpeed, 2));
     }
 
     {
