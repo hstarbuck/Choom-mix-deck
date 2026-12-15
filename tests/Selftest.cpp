@@ -160,7 +160,7 @@ void testPagedAudioSource()
     bool seekReady = false;
     for (int i = 0; i < 2000 && ! seekReady; ++i)
     {
-        seekReady = paged->source->tryRead4 (coldSeekFrame, l, r);
+        seekReady = paged->source->tryRead4 (coldSeekFrame, 1.0, l, r);
         if (! seekReady) juce::Thread::sleep (1);
     }
     const bool randomMatches = seekReady

@@ -327,7 +327,7 @@ void DeckEngine::render (float* outL, float* outR, int n)
             if (ghostLeft > 0)
             {
                 float gl = 0.0f, gr = 0.0f;
-                if (readFrame (ghostPos, gl, gr))
+                if (readFrame (ghostPos, ghostSpeed, gl, gr))
                 {
                     const float gg = (float) std::min (1.0, std::abs (ghostSpeed / srRatio) * 20.0);
                     const float w = (float) ghostLeft / (float) ghostTotal;
