@@ -381,7 +381,8 @@ void testPagedAudioSource()
             {
                 os->setPosition (longFileBytes - 1);
                 os->writeByte (0);
-                sparseWritten = os->flush();
+                os->flush();
+                sparseWritten = os->getStatus().wasOk();
             }
         }
         check (sparseWritten && longFile.getSize() == longFileBytes,
