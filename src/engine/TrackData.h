@@ -99,6 +99,6 @@ public:
     static constexpr std::uint64_t kResidentDecodedLimitBytes = 256ull * 1000ull * 1000ull;
     static bool shouldUsePagedSource (juce::int64 frameCount, bool force = false) noexcept;
     static DecodeBudget& budget();
-    static constexpr juce::uint64 kDefaultBudgetBytes = 3000ull * 1000ull * 1000ull;
+    static constexpr juce::uint64 kMaxBudgetBytes = 3000ull * 1000ull * 1000ull;
 };
 }
