@@ -117,7 +117,7 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 ## Important limitations
 
 - **No key-lock/time-stretching:** pitch and tempo are coupled, as on a traditional turntable.
-- **Tracks are decoded into memory:** this is not streaming playback; very large decoded tracks can be refused by the memory limit.
+- **Tracks are decoded into memory:** this is not streaming playback. There is no fixed 1 GB per-track cutoff; loading is admitted against the shared decode-memory budget (3 GB by default), so long mixes can load when the complete reservation fits. The decoder still uses JUCE's int-sized in-memory buffer, and tracks larger than that frame range require paged playback.
 - **SYNC is one-shot:** it matches tempo and aligns the beat position; it is not continuous phase locking.
 - **Analysis is heuristic:** BPM, beat-grid, downbeat and key estimates have been validated on synthetic material. Always check analysis against the actual track, especially for live, variable-tempo or rhythmically unusual music.
 - **Extreme scratch speeds can alias:** the current interpolation does not include a dedicated anti-alias filter.
