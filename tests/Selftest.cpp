@@ -231,6 +231,22 @@ void testPagedAudioSource()
     }
     check (randomStressMatches, "Paged source: repeated forward/reverse random seeks preserve source samples");
 
+    bool cacheWarm = true;
+    const juce::int64 pageCount = paged->numFrames / PagedAudioSource::kPageFrames
+                               + (paged->numFrames % PagedAudioSource::kPageFrames != 0 ? 1 : 0);
+    for (juce::int64 page = 0; page < pageCount && cacheWarm; ++page)
+    {
+        const juce::int64 frame = std::min<juce::int64> (paged->numFrames - 4, page * PagedAudioSource::kPageFrames + 100);
+        bool ready = paged->source->tryRead4 (frame, 1.0, l, r);
+        for (int wait = 0; wait < 2000 && ! ready; ++wait)
+        {
+            juce::Thread::sleep (1);
+            ready = paged->source->tryRead4 (frame, 1.0, l, r);
+        }
+        cacheWarm = ready;
+    }
+    check (cacheWarm, "Paged source: all pages in a short fixture can be prewarmed before transport parity tests");
+
     {
         Rig pagedScratch (paged);
         pagedScratch.d.settings.inertia = 0.0f; pagedScratch.d.settings.startTime = 0.1f;
