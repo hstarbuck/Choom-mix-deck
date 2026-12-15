@@ -231,6 +231,74 @@ void testPagedAudioSource()
     }
     check (randomStressMatches, "Paged source: repeated forward/reverse random seeks preserve source samples");
 
+    {
+        Rig pagedScratch (paged);
+        pagedScratch.d.settings.inertia = 0.0f; pagedScratch.d.settings.startTime = 0.1f;
+        pagedScratch.d.post (Cmd::Play); pagedScratch.run (1.0);
+        JogController jog (pagedScratch.d);
+        jog.touch (true); pagedScratch.run (0.15);
+        const double held = pagedScratch.posSec();
+        for (int k = 0; k < 50; ++k)
+        {
+            jog.scratchDelta (juce::MathConstants<double>::halfPi / 50.0, 0.002);
+            pagedScratch.run (0.002);
+        }
+        pagedScratch.run (0.1);
+        const bool forwardScratch = std::abs (pagedScratch.posSec() - (held + 0.45)) < 0.01;
+        double minimumSpeed = 0.0;
+        for (int k = 0; k < 20; ++k)
+        {
+            jog.scratchDelta (-0.12, 0.005);
+            pagedScratch.run (0.005);
+            minimumSpeed = std::min (minimumSpeed, pagedScratch.d.status.speed.load());
+        }
+        for (int k = 0; k < 20; ++k)
+        {
+            jog.scratchDelta (0.12, 0.005);
+            pagedScratch.run (0.005);
+        }
+        jog.touch (false); pagedScratch.run (0.2);
+        check (forwardScratch && minimumSpeed < -1.0,
+               "Paged source: platter scratch preserves hand-following and reverse playback",
+               "forward=" + juce::String (forwardScratch) + " minSpeed=" + juce::String (minimumSpeed, 2));
+    }
+
+    {
+        Rig pagedLoop (paged);
+        pagedLoop.d.settings.inertia = 0.0f; pagedLoop.d.settings.startTime = 0.02f;
+        pagedLoop.d.setGrid (120.0, 0.0); pagedLoop.d.settings.quantize = true;
+        pagedLoop.d.post (Cmd::Seek, 0, 1.07 * 48000.0); pagedLoop.run (0.02);
+        pagedLoop.d.post (Cmd::AutoLoop, 0, 4.0); pagedLoop.run (0.01);
+        const double loopIn = pagedLoop.d.status.loopIn.load(), loopOut = pagedLoop.d.status.loopOut.load();
+        pagedLoop.d.post (Cmd::Play); pagedLoop.run (4.0);
+        check (std::abs (loopIn / 48000.0 - 1.0) < 0.002
+               && std::abs ((loopOut - loopIn) / 48000.0 - 2.0) < 0.002
+               && pagedLoop.d.status.loopActive.load()
+               && pagedLoop.d.status.pos.load() >= loopIn - 200
+               && pagedLoop.d.status.pos.load() <= loopOut + 400,
+               "Paged source: quantised loop boundaries remain stable through repeated wraps");
+    }
+
+    {
+        Rig pagedCue (paged);
+        pagedCue.d.settings.inertia = 0.0f;
+        pagedCue.d.post (Cmd::Seek, 0, 1.0 * 48000.0); pagedCue.run (0.02);
+        pagedCue.d.post (Cmd::CueDown); pagedCue.run (0.01); pagedCue.d.post (Cmd::CueUp); pagedCue.run (0.01);
+        const double cue = pagedCue.d.status.cue.load();
+        pagedCue.d.post (Cmd::Play); pagedCue.run (0.5);
+        pagedCue.d.post (Cmd::CueDown); pagedCue.run (0.05);
+        const bool cueRestored = ! pagedCue.d.status.playing.load()
+            && std::abs (pagedCue.d.status.pos.load() - cue) < 1.0;
+        pagedCue.d.post (Cmd::Seek, 0, 2.0 * 48000.0); pagedCue.run (0.02);
+        pagedCue.d.post (Cmd::HotCueDown, 2); pagedCue.d.post (Cmd::HotCueUp, 2); pagedCue.run (0.02);
+        const double hot = pagedCue.d.status.hot[2].load();
+        pagedCue.d.post (Cmd::Seek, 0, 4.0 * 48000.0); pagedCue.run (0.02);
+        pagedCue.d.post (Cmd::Play); pagedCue.run (0.1);
+        pagedCue.d.post (Cmd::HotCueDown, 2); pagedCue.run (0.01);
+        check (cueRestored && std::abs (pagedCue.d.status.pos.load() - hot) < 400,
+               "Paged source: cue return and hot-cue jumps preserve transport semantics");
+    }
+
     juce::String secondError;
     auto pagedB = TrackData::decode (file, fm, secondError, {}, nullptr, options);
     check (pagedB != nullptr && pagedB->source != nullptr,
