@@ -554,7 +554,7 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
                 const juce::String msg = "The reader declares " + secs (rep.recoveredFrames, sr) + " but the independent MP3 scan finds about " + secs (rep.scanExpectedFrames, sr) + " of audio (about " + juce::String (recovery.missingSeconds, 1) + " s discrepancy)." + scanSummary();
                 return finish (DecodeOutcome::Partial, msg + " Paged source not activated.");
             }
-            if (recovery.state == RecoveryState::LengthMismatch)
+            if (recovery.state == RecoveryState::Failed)
                 note += " Independent MP3 length disagrees with the reader; full completeness remains unverified.";
         }
     }
