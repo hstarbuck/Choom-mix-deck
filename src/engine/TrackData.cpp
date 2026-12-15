@@ -6,30 +6,38 @@ namespace choom
 {
 void TrackData::buildPeaks()
 {
-    const int n = (int) numFrames;
-    const int nb = (n + kPeakStride - 1) / kPeakStride;
-    peaks.assign ((size_t) nb, WavePeak());
+    // AudioBuffer's sample count is int-sized, but do the peak-count and block
+    // arithmetic in 64 bits so the final partial block cannot overflow.
+    const juce::int64 n = numFrames;
+    if (n <= 0 || n > std::numeric_limits<int>::max() || audio.getNumChannels() < 2)
+    {
+        peaks.clear();
+        return;
+    }
+    const juce::int64 nb64 = (n + kPeakStride - 1) / kPeakStride;
+    peaks.assign ((size_t) nb64, WavePeak());
     const float* l = audio.getReadPointer (0);
     const float* r = audio.getReadPointer (1);
     // two one-pole low-passes split the signal into three bands for colouring
     const float a200  = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 200.0f  / (float) sampleRate);
     const float a2000 = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 2000.0f / (float) sampleRate);
     float lp1 = 0, lp2 = 0;
-    for (int b = 0; b < nb; ++b)
+    for (juce::int64 b = 0; b < nb64; ++b)
     {
         float mn = 1e9f, mx = -1e9f, el = 0, em = 0, eh = 0;
-        const int s0 = b * kPeakStride, s1 = std::min (n, s0 + kPeakStride);
-        for (int i = s0; i < s1; ++i)
+        const juce::int64 s0 = b * kPeakStride;
+        const juce::int64 s1 = std::min (n, s0 + kPeakStride);
+        for (juce::int64 i = s0; i < s1; ++i)
         {
-            const float m = 0.5f * (l[i] + r[i]);
-            mn = std::min (mn, std::min (l[i], r[i]));
-            mx = std::max (mx, std::max (l[i], r[i]));
+            const float m = 0.5f * (l[(int) i] + r[(int) i]);
+            mn = std::min (mn, std::min (l[(int) i], r[(int) i]));
+            mx = std::max (mx, std::max (l[(int) i], r[(int) i]));
             lp1 += a200 * (m - lp1);
             lp2 += a2000 * (m - lp2);
             const float lo = lp1, mid = lp2 - lp1, hi = m - lp2;
             el += lo * lo; em += mid * mid; eh += hi * hi;
         }
-        const float inv = 1.0f / (float) std::max (1, s1 - s0);
+        const float inv = 1.0f / (float) std::max<juce::int64> (1, s1 - s0);
         auto q = [] (float e) { return (uint8_t) clampv (std::sqrt (e) * 640.0f, 0.0f, 255.0f); };
         peaks[(size_t) b] = { mn, mx, q (el * inv), q (em * inv), q (eh * inv) };
     }
@@ -360,15 +368,10 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
             return finish (e == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, "JUCE MP3 length exceeds frame limit; FFmpeg fallback failed: " + e); }
         return finish (DecodeOutcome::Failed, "Track has too many frames for an in-memory buffer (" + juce::String (reader->lengthInSamples) + ")");
     }
-    const double bytes = (double) reader->lengthInSamples * 2.0 * sizeof (float);
-    if (bytes > kMaxBytes)
-    {
-        const auto sizeError = "Track too long to decode into memory (" + juce::String (bytes / 1.0e6, 0) + " MB > " + juce::String (kMaxBytes / 1.0e6, 0) + " MB limit). Streaming playback is not implemented.";
-        if (isMp3) { const double sr = reader->sampleRate; reader.reset(); juce::String e; auto recovered = decodeMp3Fallback (f, fm, sr, e, shouldAbort, opts);
-            if (recovered) { auto tags = readTags (f, fm); recovered->title = tags.title; recovered->artist = tags.artist; recovered->album = tags.album; recovered->artwork = tags.artwork; error.clear(); return recovered; }
-            return finish (e == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, sizeError + " FFmpeg fallback failed: " + e); }
-        return finish (DecodeOutcome::Failed, sizeError);
-    }
+    // There is deliberately no per-track 1 GB ceiling. The process-wide DecodeBudget
+    // below is the single admission authority and accounts for decoded stereo PCM,
+    // waveform peaks, the decode chunk and caller-declared scratch memory. Keep the
+    // AudioBuffer int-frame limit above: removing it would require a paged source.
 
     // Independent MP3 evidence: a frame scan of the file bytes.  It does not use JUCE's reported length.
     // isMp3 was classified from the source file extension above.
