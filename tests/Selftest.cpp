@@ -1537,21 +1537,49 @@ void testDecode()
                    && longEncoder.getExitCode() == 0 && longMp3.existsAsFile();
                 if (longCreated)
                 {
+                    // Deliberately corrupt only the Xing/Info frame-count hint, leaving the
+                    // MPEG audio frames untouched. Some readers trust this duration and report
+                    // a file longer than its real decodable content.
+                    bool xingCountPatched = false;
+                    {
+                        juce::MemoryBlock encoded;
+                        if (longMp3.loadFileAsData (encoded))
+                        {
+                            auto* bytes = static_cast<uint8_t*> (encoded.getData());
+                            for (size_t i = 0; i + 12 < encoded.getSize(); ++i)
+                            {
+                                if (std::memcmp (bytes + i, "Xing", 4) != 0 && std::memcmp (bytes + i, "Info", 4) != 0) continue;
+                                const uint32_t flags = ((uint32_t) bytes[i + 4] << 24) | ((uint32_t) bytes[i + 5] << 16)
+                                                     | ((uint32_t) bytes[i + 6] << 8) | bytes[i + 7];
+                                if ((flags & 1u) == 0) continue;
+                                const uint32_t frames = ((uint32_t) bytes[i + 8] << 24) | ((uint32_t) bytes[i + 9] << 16)
+                                                      | ((uint32_t) bytes[i + 10] << 8) | bytes[i + 11];
+                                const uint32_t overstated = frames * 2u;
+                                bytes[i + 8] = (uint8_t) (overstated >> 24); bytes[i + 9] = (uint8_t) (overstated >> 16);
+                                bytes[i + 10] = (uint8_t) (overstated >> 8); bytes[i + 11] = (uint8_t) overstated;
+                                xingCountPatched = longMp3.replaceWithData (encoded.getData(), encoded.getSize());
+                                break;
+                            }
+                        }
+                    }
+                    check (xingCountPatched, "50-minute MP3 fixture: deliberately overstate Xing frame count");
                     DecodeOptions longOptions; longOptions.forcePagedForTesting = true;
                     DecodeReport longReport; juce::String longError;
                     auto longTrack = TrackData::decode (longMp3, fm, longError, {}, &longReport, longOptions);
                     std::unique_ptr<juce::AudioFormatReader> longReader (
                         longTrack != nullptr ? fm.createReaderFor (longTrack->decodedAudioFile()) : nullptr);
                     juce::int64 failedFrame = -1;
+                    const bool recoveredDuration = ! xingCountPatched
+                        || (longTrack != nullptr && longReport.backend == "FFmpeg" && longTrack->temporaryBackingFile != nullptr);
                     const bool longWaveformBuilt = longTrack != nullptr && longTrack->source != nullptr
                         && longReader != nullptr && longTrack->numFrames >= (juce::int64) (2990.0 * 44100.0)
-                        && longTrack->buildPeaksFromReader (*longReader, {}, &failedFrame)
+                        && recoveredDuration && longTrack->buildPeaksFromReader (*longReader, {}, &failedFrame)
                         && ! longTrack->peaks.empty() && ! longTrack->peakPyramid.empty();
                     check (longWaveformBuilt, "50-minute MP3: paged playback decode and complete independent waveform scan",
                            longWaveformBuilt ? "frames=" + juce::String (longTrack->numFrames)
                                              : "frames=" + juce::String (longTrack != nullptr ? longTrack->numFrames : 0)
-                                               + " failedAt=" + juce::String (failedFrame) + " decode=" + longReport.toString()
-                                               + " error=" + longError);
+                                               + " failedAt=" + juce::String (failedFrame) + " recoveredDuration=" + juce::String (recoveredDuration ? "yes" : "no")
+                                               + " decode=" + longReport.toString() + " error=" + longError);
                     longReader.reset(); longTrack.reset();
                 }
                 else logf ("[SKIP] 50-minute MP3 waveform regression: FFmpeg fixture encoding failed\\n");
