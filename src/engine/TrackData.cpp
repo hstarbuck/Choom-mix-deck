@@ -102,7 +102,7 @@ juce::int64 TrackData::peakStrideForFramesPerPixel (double framesPerPixel) const
 bool TrackData::buildPeaksFromReader (juce::AudioFormatReader& reader, const std::function<bool()>& shouldAbort, juce::int64* failedAt)
 {
     const juce::int64 n = numFrames;
-    if (failedAt != nullptr) *failedAt = 0;
+    if (failedAt != nullptr) *failedAt = -1;
     if (n <= 0 || reader.numChannels < 1 || sampleRate <= 0.0) { peaks.clear(); return false; }
 
     const juce::int64 blocks = n / kPeakStride + (n % kPeakStride != 0 ? 1 : 0);
