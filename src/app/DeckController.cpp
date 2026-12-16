@@ -100,14 +100,33 @@ void DeckController::loadFile (const juce::File& f)
                         || t->backgroundCancel.load (std::memory_order_acquire);
                 };
                 std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (decoderFile));
-                const bool ok = reader != nullptr && t->buildPeaksFromReader (*reader, cancelled);
+                juce::int64 failedAt = -1;
+                bool ok = false;
+                juce::String failure;
+                try
+                {
+                    if (reader == nullptr) failure = "Could not reopen decoded audio for waveform scan";
+                    else if (! t->buildPeaksFromReader (*reader, cancelled, &failedAt))
+                        failure = cancelled() ? juce::String() : (failedAt >= 0
+                            ? "Decoder read failed at " + juce::String (failedAt) + " frames"
+                            : "Waveform peak allocation or indexing failed");
+                }
+                catch (const std::bad_alloc&) { failure = "Not enough memory to allocate waveform index"; }
+                catch (...) { failure = "Unexpected exception while building waveform index"; }
                 if (cancelled()) return;
                 if (! ok)
                 {
-                    t->peaks.clear();
+                    t->peaks.clear(); t->peakPyramid.clear();
+                    t->peaksFailedAtFrame = failedAt;
+                    t->peaksFailureReason = failure.isNotEmpty() ? failure : "Unknown waveform indexing failure";
+                    juce::Logger::writeToLog ("[waveform] " + decoderFile.getFileName() + ": " + t->peaksFailureReason);
                     t->peaksFailed.store (true, std::memory_order_relaxed);
                 }
-                else t->peaksFailed.store (false, std::memory_order_relaxed);
+                else
+                {
+                    t->peaksFailedAtFrame = -1; t->peaksFailureReason.clear();
+                    t->peaksFailed.store (false, std::memory_order_relaxed);
+                }
                 t->peaksReady.store (true, std::memory_order_release);
             });
 
