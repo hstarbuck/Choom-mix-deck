@@ -65,7 +65,7 @@ void WaveformView::paint (juce::Graphics& g)
     else if (t->peaksFailed.load (std::memory_order_relaxed))
     {
         g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (11.0f, juce::Font::bold)));
-        g.drawText ("WAVEFORM INDEX UNAVAILABLE", 0, H - 18, W, 16, juce::Justification::centred);
+        g.drawText ("WAVEFORM FAILED: " + (t->peaksFailureReason.isNotEmpty() ? t->peaksFailureReason : juce::String ("unknown reason")), 6, H - 18, W - 12, 16, juce::Justification::centred);
     }
     else
     {
@@ -135,7 +135,7 @@ void OverviewView::paint (juce::Graphics& g)
     if (t->peaksFailed.load (std::memory_order_relaxed))
     {
         g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
-        g.drawText ("WAVEFORM UNAVAILABLE", b, juce::Justification::centred); return;
+        g.drawText ("WAVEFORM FAILED: " + (t->peaksFailureReason.isNotEmpty() ? t->peaksFailureReason : juce::String ("unknown reason")), b, juce::Justification::centred); return;
     }
     if (t->peaks.empty()) return;
     const int W = b.getWidth(), H = b.getHeight();
