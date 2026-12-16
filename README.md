@@ -51,13 +51,13 @@ The canonical project version is stored in [`VERSION`](VERSION) and currently re
 
 The application uses JUCE's audio readers for supported formats, including **WAV, AIFF, FLAC, OGG and MP3**. MP3 loading has an additional compatibility path:
 
-1. The application first attempts its normal JUCE decode path.
-2. If that path cannot decode the MP3 successfully, it can invoke **FFmpeg as a separate process** to decode the source to a temporary WAV.
-3. The temporary file is passed back through the normal track-loading path and cleaned up afterwards.
+1. The application first attempts its normal JUCE decode path and independently checks MP3 frame length against the reader's declared duration.
+2. If decoding fails, or the reader reports a materially inconsistent duration, the application can invoke **FFmpeg as a separate process** to recover the source to a temporary WAV.
+3. The recovered WAV is used as the track's backing audio and retained for the lifetime of that loaded track; it is cleaned up when the owning track data is destroyed.
 
 The Windows release package places a genuine `ffmpeg.exe` beside the application so the fallback is available without relying on a system-wide FFmpeg installation. If you are running a self-built copy and need the fallback, install FFmpeg or place a compatible FFmpeg executable beside CHOOM MIX DECK.
 
-A deck marked `[FFMPEG]` used the compatibility fallback. Check the reported duration and listen through the track when validating a recovered file: successful fallback playback is not proof that every frame in the original source was intact. If fallback decoding fails, the application writes diagnostic information under the user's application-data directory in `CHOOM MIX DECK/Logs`.
+A deck marked `[FFMPEG]` used the compatibility fallback. Very long tracks can require substantial temporary disk space: a 50-minute, stereo, 44.1 kHz, 32-bit-float WAV is approximately 529,200,000 bytes (about 505 MiB), excluding filesystem overhead. This disk usage is separate from the in-memory decode budget. Check the reported duration and listen through the track when validating a recovered file: successful fallback playback is not proof that every frame in the original source was intact. If fallback decoding fails, the application writes diagnostic information under the user's application-data directory in `CHOOM MIX DECK/Logs`.
 
 ## Build from source
 
@@ -117,7 +117,7 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 ## Important limitations
 
 - **No key-lock/time-stretching:** pitch and tempo are coupled, as on a traditional turntable.
-- **Long-track playback uses bounded paging:** small tracks remain resident; tracks above 256 MB decoded PCM or JUCE's int-frame range use a 32-page, 16,384-frame stereo-float cache (4 MiB per paged source). A process-wide page manager shares two decoder workers fairly across up to four source contexts (16 MiB aggregate page-cache ceiling). Both decks also share one waveform-index worker and a two-worker load/analysis pool. Waveforms use a 32-frame fine index plus a 2x peak pyramid. A process-wide decode budget defaults to 25% of physical RAM (clamped to 256–3,000 decimal MB; 1,500 MB fallback) and accounts for source storage, the waveform index, decode scratch and analysis windows.
+- **Long-track playback uses bounded paging:** small tracks remain resident; tracks above 256 MB decoded PCM or JUCE's int-frame range use a 32-page, 16,384-frame stereo-float cache (4 MiB per paged source). A process-wide page manager shares two decoder workers fairly across up to four source contexts (16 MiB aggregate page-cache ceiling). Both decks also share one waveform-index worker and a two-worker load/analysis pool. Waveforms use a 32-frame fine index plus a 2x peak pyramid. A process-wide decode budget defaults to 25% of physical RAM (clamped to 256–3,000 decimal MB; 1,500 MB fallback) and accounts for source storage, the waveform index, decode scratch and analysis windows. The budget is not a total process-RAM cap and does not include temporary FFmpeg WAV disk usage.
 - **SYNC is one-shot:** it matches tempo and aligns the beat position; it is not continuous phase locking.
 - **Analysis is heuristic:** BPM, beat-grid, downbeat and key estimates have been validated on synthetic material. Always check analysis against the actual track, especially for live, variable-tempo or rhythmically unusual music.
 - **Extreme scratch speeds can alias:** the current interpolation does not include a dedicated anti-alias filter.
