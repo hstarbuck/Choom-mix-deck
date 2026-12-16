@@ -24,8 +24,8 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 
 The Windows x64 preview **v0.1.1** is published as a GitHub pre-release. Download the [v0.1.1 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip) from the [v0.1.1 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1). The previous [v0.1.0 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.0) remains available.
 
-1. Open the **[CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases)**.
-2. Select the release and download its **Windows x64 ZIP** asset.
+1. The direct v0.1.1 download link above is the simplest route. Alternatively, open the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases) and choose **v0.1.1 — Windows x64 preview** (marked *Pre-release*). Do not choose v0.1.0 if you want the current preview.
+2. Download the **Windows x64 ZIP** asset.
 3. (Recommended) Verify the ZIP against the SHA-256 digest below. The same digest is provided in the repository checksum sidecar [`CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256`](https://github.com/hstarbuck/Choom-mix-deck/blob/main/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256).
 
    **SHA-256**
@@ -131,6 +131,7 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 - `tests/` — application self-tests and UI tests
 - `tools/` — build and test support
 - `docs/ARCHITECTURE.md` — application architecture
+- `docs/AUDIT_STATUS.md` — release audit, verification evidence, architecture bounds and remaining acceptance gaps
 - `docs/BUILD_WINDOWS.md` — Windows build instructions and CI platform scope
 - `docs/KNOWN_LIMITATIONS.md` — canonical verification status and known limitations
 - `docs/TEST_CHECKLIST.md` — manual test checklist
