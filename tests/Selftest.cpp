@@ -1557,6 +1557,40 @@ void testDecode()
                 }
                 else logf ("[SKIP] 25-minute MP3 waveform regression: FFmpeg fixture encoding failed\n");
 
+
+                // Production-scale regression: the reported failure occurs on a 50-minute mix.
+                // Generate a low-complexity 44.1 kHz stereo MP3 so the test exercises the same
+                // compressed-file duration without checking in a huge media fixture.
+                auto longMp3 = dir.getChildFile ("long_50min.mp3");
+                juce::ChildProcess longEncoder;
+                const bool longCreated = longEncoder.start (juce::StringArray {
+                    "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100",
+                    "-t", "3000", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "192k",
+                    "-write_xing", "1", longMp3.getFullPathName()
+                }) && longEncoder.waitForProcessToFinish (300000)
+                   && longEncoder.getExitCode() == 0 && longMp3.existsAsFile();
+                if (longCreated)
+                {
+                    DecodeOptions longOptions; longOptions.forcePagedForTesting = true;
+                    DecodeReport longReport; juce::String longError;
+                    auto longTrack = TrackData::decode (longMp3, fm, longError, {}, &longReport, longOptions);
+                    std::unique_ptr<juce::AudioFormatReader> longReader (
+                        longTrack != nullptr ? fm.createReaderFor (longTrack->decodedAudioFile()) : nullptr);
+                    juce::int64 failedFrame = -1;
+                    const bool longWaveformBuilt = longTrack != nullptr && longTrack->source != nullptr
+                        && longReader != nullptr && longTrack->numFrames >= (juce::int64) (2990.0 * 44100.0)
+                        && longTrack->buildPeaksFromReader (*longReader, {}, &failedFrame)
+                        && ! longTrack->peaks.empty() && ! longTrack->peakPyramid.empty();
+                    check (longWaveformBuilt, "50-minute MP3: paged playback decode and complete independent waveform scan",
+                           longWaveformBuilt ? "frames=" + juce::String (longTrack->numFrames)
+                                             : "frames=" + juce::String (longTrack != nullptr ? longTrack->numFrames : 0)
+                                               + " failedAt=" + juce::String (failedFrame) + " decode=" + longReport.toString()
+                                               + " error=" + longError);
+                    longReader.reset(); longTrack.reset();
+                }
+                else logf ("[SKIP] 50-minute MP3 waveform regression: FFmpeg fixture encoding failed\\n");
+
             else logf ("[SKIP] MP3 FFmpeg fallback lifecycle: FFmpeg executable unavailable\n");
         }
         else logf ("[SKIP] Decode mp3: neither lame nor an FFmpeg libmp3lame encoder is available\n");
