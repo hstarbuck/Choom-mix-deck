@@ -77,6 +77,8 @@ public:
     std::vector<WavePeak> peaks; // finest level; one peak per kPeakStride source frames
     std::vector<std::vector<WavePeak>> peakPyramid; // progressively coarser 2x levels, built before peaksReady is published
     std::atomic<bool> peaksReady { false }, peaksFailed { false }; // publish the immutable index to waveform paint with release/acquire
+    juce::String peaksFailureReason; // written before peaksReady release; read by UI after acquire
+    juce::int64 peaksFailedAtFrame = -1;
     std::atomic<bool> backgroundCancel { false }; // stop waveform/analysis workers when this asset is replaced or unloaded
     static constexpr int kPeakStride = 32;
     void buildPeakPyramid();
