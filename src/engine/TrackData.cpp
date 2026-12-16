@@ -649,7 +649,38 @@ std::shared_ptr<TrackData> TrackData::decode (const juce::File& f, juce::AudioFo
                 return finish (DecodeOutcome::Partial, msg + " Paged source not activated.");
             }
             if (recovery.state == RecoveryState::Failed)
-                note += " Independent MP3 length disagrees with the reader; full completeness remains unverified.";
+            {
+                const juce::String mismatch = "JUCE reports " + secs (rep.recoveredFrames, sr)
+                    + " but the independent MP3 frame scan finds about " + secs (rep.scanExpectedFrames, sr)
+                    + "; the decoder's declared duration is materially too long.";
+
+                // A paged source would otherwise advertise frames that do not exist. Playback
+                // can appear to load because only the opening pages are primed, while the later
+                // waveform scan eventually reaches the false end-of-file and fails. Recover the
+                // complete source before publishing it instead of accepting a known-bad length.
+                if (isMp3 && ! aborted())
+                {
+                    reader.reset(); t.reset(); // release the JUCE reader and its budget reservation before retry
+                    juce::String fallbackError;
+                    auto recovered = decodeMp3Fallback (f, fm, sr, fallbackError, shouldAbort, opts);
+                    if (recovered)
+                    {
+                        auto tags = readTags (f, fm);
+                        recovered->title = tags.title; recovered->artist = tags.artist;
+                        recovered->album = tags.album; recovered->artwork = tags.artwork;
+                        rep.backend = "FFmpeg"; rep.outcome = DecodeOutcome::CompleteUnverified;
+                        rep.recoveredFrames = recovered->numFrames; rep.sampleRate = recovered->sampleRate;
+                        rep.message = mismatch + " FFmpeg recovery succeeded; completeness remains unverified.";
+                        if (reportOut != nullptr) *reportOut = rep;
+                        juce::Logger::writeToLog (rep.toString());
+                        error.clear();
+                        return recovered;
+                    }
+                    return finish (fallbackError == "Cancelled" ? DecodeOutcome::Cancelled : DecodeOutcome::Failed,
+                                   mismatch + " FFmpeg recovery failed: " + fallbackError);
+                }
+                return finish (aborted() ? DecodeOutcome::Cancelled : DecodeOutcome::Failed, mismatch);
+            }
         }
     }
     auto tags = readTags (f, fm);
