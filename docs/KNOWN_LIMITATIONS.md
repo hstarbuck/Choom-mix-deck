@@ -7,7 +7,7 @@ This is the repository's canonical record of implemented behaviour, evidence and
 | Area | What is verified | Boundary |
 |---|---|---|
 | Windows application | Windows CI builds the JUCE 8.0.9 application with Visual Studio 2022/MSVC, runs the application self-test and UI smoke test, then validates the staged ZIP and relocation behaviour. | CI run #224 passed on candidate commit `4f4500559133dfc1136ca4fa2db236ff4e98baa8`; promotion commits need their own run. UI smoke is not physical audio playback. |
-| Linux | CI runs standalone decoder/policy tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer configurations, plus generated-MP3 fixture tests. | CI run #224 passed on candidate commit. CI does not build or launch the JUCE desktop application on Linux. |
+| Linux | CI runs standalone decoder/policy tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer configurations, plus generated-MP3 fixture tests. | CI run #231 passed on the pre-version-bump main candidate; the v0.1.1 versioned candidate requires its own run. CI does not build or launch the JUCE desktop application on Linux. |
 | Manual long-track test | User reported two real 50+ minute MP3s playing simultaneously, then a third long MP3 replacing either deck while both were playing. | Successful functional spot-check on one machine/files; not an extended measured dropout or hardware compatibility study. |
 | Audio hardware | Hosted CI has no physical audio interface. | Device-specific WASAPI/DirectSound behaviour, callback timing, latency and dropouts require extended manual testing. |
 | MIDI | Mapping logic is tested with synthetic MIDI messages. | Individual controller encodings and device behaviour require hardware testing. |
@@ -38,7 +38,7 @@ This is the repository's canonical record of implemented behaviour, evidence and
 
 Candidate code commit: [`4f4500559133dfc1136ca4fa2db236ff4e98baa8`](https://github.com/hstarbuck/Choom-mix-deck/commit/4f4500559133dfc1136ca4fa2db236ff4e98baa8). [CI run #224](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49699756148) passed both Windows and Linux jobs. The Windows job completed application build, self-test, UI smoke, standalone policy/scanner tests, MP3 fixtures, staging, launch, relocation and package checksum steps. Linux plain, TSan, ASan/UBSan and MP3 fixture jobs passed. The [Windows CI ZIP](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49699756148/artifacts/16955082845) is an unsigned test artifact, not a release.
 
-The user separately reported a real-app test with three 50+ minute MP3s: two decks playing concurrently and a third file replacing either deck mid-play. The tested waveforms rendered and tracks remained playable. Exact device/driver/buffer details and duration were not recorded.
+The user reported a real-app test with three 50+ minute MP3s: two decks playing concurrently and a third file replacing either deck mid-play. The tested waveforms rendered and tracks remained playable. The user has also confirmed completion of the planned soak test. Exact device/driver/buffer details, soak duration and measured dropout telemetry were not recorded.
 
 ## Remaining gaps
 

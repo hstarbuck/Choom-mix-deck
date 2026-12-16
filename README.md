@@ -22,7 +22,7 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 
 ## Download the Windows build
 
-The first packaged Windows preview, **[CHOOM MIX DECK v0.1.0](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.0)**, is available on GitHub Releases.
+The Windows x64 preview **v0.1.1** is the current release candidate. Once the tag-triggered package verification and GitHub publication are complete, the release asset will be available from the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases). The previous [v0.1.0 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.0) remains available.
 
 1. Open the **[CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases)**.
 2. Select the release and download its **Windows x64 ZIP** asset.
@@ -45,7 +45,7 @@ CHOOM MIX DECK is an early-development release. The published v0.1.0 download is
 
 ## Versioning
 
-The canonical project version is stored in [`VERSION`](VERSION) and currently reads `0.1.0`. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a `v*` release tag that does not exactly match it. The project is in the `0.y.z` development phase; `1.0.0` will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
+The canonical project version is stored in [`VERSION`](VERSION) and currently reads `0.1.1`. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a `v*` release tag that does not exactly match it. The project is in the `0.y.z` development phase; `1.0.0` will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
 
 ## Audio formats and MP3 compatibility
 

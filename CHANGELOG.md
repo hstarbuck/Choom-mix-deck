@@ -2,7 +2,9 @@
 
 Notable changes to CHOOM MIX DECK are recorded here. This file captures release history and significant changes made after a published release; it is not a substitute for the current [known limitations and verification status](docs/KNOWN_LIMITATIONS.md).
 
-## Unreleased — changes on `main` after v0.1.0
+## v0.1.1 — 2026-12-16
+
+Windows x64 preview release. This release collects the post-v0.1.0 reliability, long-track audio, waveform and resource-management work described below.
 
 ### Library recovery and save integrity
 
@@ -46,10 +48,10 @@ Notable changes to CHOOM MIX DECK are recorded here. This file captures release 
 
 ### Verification
 
-- The latest verified application/test commit is [`4ed9185`](https://github.com/hstarbuck/Choom-mix-deck/commit/4ed9185dedfdc32077f89a6781ea1c9de12d2892).
-- [CI run #92](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49278523658) passed: Windows JUCE application build, 126 self-tests (126 passed, 0 failed), real-window/component-tree UI smoke, standalone policy/scanner and FFmpeg fixture checks, staged-package launch/relocation/checksum validation, and Linux standalone plain/ThreadSanitizer/ASan+UBSan plus FFmpeg fixture checks.
+- The pre-release `main` verification run [#231](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49703322050) passed both Windows and Linux jobs. The release-versioned candidate must also pass the tag-triggered verification workflow before publication.
+- [CI run #92](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49278523658) passed for the earlier v0.1.0 post-release baseline: Windows JUCE application build, 126 self-tests (126 passed, 0 failed), real-window/component-tree UI smoke, standalone policy/scanner and FFmpeg fixture checks, staged-package launch/relocation/checksum validation, and Linux standalone plain/ThreadSanitizer/ASan+UBSan plus FFmpeg fixture checks.
 - The Linux job is a standalone decoder/policy and fixture test path; it does not build or run the JUCE desktop application.
-- The above post-release changes are on `main`; they are **not included in the published v0.1.0 ZIP**. No later version or release has been published for them.
+- The changes in this section are included in the v0.1.1 source candidate. The v0.1.1 tag-triggered build and public release asset must be verified separately; the Windows ZIP is an unsigned preview package, not a signed installer.
 
 ## v0.1.0 — 2026-12-13
 

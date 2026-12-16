@@ -1,9 +1,11 @@
 # CHOOM MIX DECK — engineering audit status
 
 **Current promotion candidate:** long-track paging, shared resource management, waveform indexing and MP3 recovery.
-**Candidate code commit:** [`4f4500559133dfc1136ca4fa2db236ff4e98baa8`](https://github.com/hstarbuck/Choom-mix-deck/commit/4f4500559133dfc1136ca4fa2db236ff4e98baa8)
-**Verification:** [CI run #224](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49699756148) — Windows and Linux jobs passed.
-**Release status:** engineering-verified promotion candidate; not a signed release. Physical audio/MIDI hardware acceptance remains open.
+**Release candidate:** v0.1.1 (version metadata and release documentation prepared on `main`).
+**Candidate code baseline:** [`2b3b7a61da2d87a4db969788bc7081f405193d1d`](https://github.com/hstarbuck/Choom-mix-deck/commit/2b3b7a61da2d87a4db969788bc7081f405193d1d).
+**Baseline verification:** [CI run #231](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49703322050) — Windows and Linux jobs passed before the v0.1.1 version-only/documentation commit.
+**Manual validation:** user confirms the long-track dual-deck soak test is complete, in addition to the three-file live-replacement test documented below.
+**Release status:** release candidate preparation; the versioned candidate still requires its own CI run, tag and published asset. Windows ZIP is unsigned; physical audio/MIDI hardware acceptance remains a documented boundary.
 
 ## Executive summary
 
@@ -11,7 +13,7 @@ CHOOM now stores large tracks in bounded paged audio sources rather than requiri
 
 MP3 recovery now checks the reader's declared length against an independent MPEG-frame scan. A materially inconsistent MP3 length is not allowed to proceed as a known-good paged source: the decode path attempts FFmpeg recovery to a temporary WAV and reports the recovery backend. Waveform indexing publishes actionable failure diagnostics rather than only a generic unavailable state.
 
-The user has also performed a real application test with three separate 50+ minute MP3s: one loaded and played on Deck A; a second loaded on Deck B while A was playing, then both played; a third was dragged onto either deck while both were playing, replacing that deck's track and remaining playable. The user reported the waveforms loaded and playback continued. This is valuable manual evidence for the tested machine/files, not a substitute for extended hardware testing or a general codec guarantee.
+The user has also performed a real application test with three separate 50+ minute MP3s: one loaded and played on Deck A; a second loaded on Deck B while A was playing, then both played; a third was dragged onto either deck while both were playing, replacing that deck's track and remaining playable. The user reported the waveforms loaded and playback continued. This is valuable manual evidence for the tested machine/files. The user has since confirmed that the planned soak test is complete; exact duration, device/driver, sample rate, buffer size and measured dropout telemetry were not captured here, so this does not establish universal hardware compatibility or a general codec guarantee.
 
 ## Implemented architecture and bounds
 
@@ -77,11 +79,11 @@ This is a successful functional spot-check, not a measured long-duration dropout
 - [x] Candidate code has successful Linux plain, TSan, ASan/UBSan and MP3 fixture jobs.
 - [x] Synthetic 50-minute MP3 with deliberately inconsistent Xing/Info duration is covered by the application self-test.
 - [x] User manually verified two simultaneous 50+ minute MP3 decks and live replacement by a third long MP3.
-- [ ] Extended physical audio-interface playback and dropout testing.
+- [x] User-reported long-track/two-deck soak test completed. Exact duration, audio device/driver, buffer settings and measured dropout telemetry were not recorded; this is manual acceptance evidence, not a hardware compatibility certification.
 - [ ] Physical MIDI controller and jog-wheel acceptance.
 - [ ] Codec-wide long-file random-access and damaged-file matrix.
 - [ ] Four-source saturation, repeated replacement and low-disk/low-memory stress.
-- [ ] Final promotion commit has its own green CI run and matching package metadata.
+- [ ] Final v0.1.1 versioned commit has its own green CI run and matching package metadata.
 
 ## Branch and release boundary
 
