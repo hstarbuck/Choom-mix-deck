@@ -48,10 +48,12 @@ Windows x64 preview release. This release collects the post-v0.1.0 reliability, 
 
 ### Verification
 
-- The pre-release `main` verification run [#231](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49703322050) passed both Windows and Linux jobs. The release-versioned candidate must also pass the tag-triggered verification workflow before publication.
-- [CI run #92](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49278523658) passed for the earlier v0.1.0 post-release baseline: Windows JUCE application build, 126 self-tests (126 passed, 0 failed), real-window/component-tree UI smoke, standalone policy/scanner and FFmpeg fixture checks, staged-package launch/relocation/checksum validation, and Linux standalone plain/ThreadSanitizer/ASan+UBSan plus FFmpeg fixture checks.
+- **Release-tagged CI run [#233](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49709262876)** passed on tag `v0.1.1`, commit [`45a143c`](https://github.com/hstarbuck/Choom-mix-deck/commit/45a143cb85432b1bfd874285d82eaa094f7b6ea2). Both `windows` and `linux-standalone` jobs completed successfully.
+- **Windows verification:** MSVC Release application build, canonical version check, genuine FFmpeg executable validation, application self-test, real-window UI smoke, standalone policy/scanner tests, generated-MP3 fixture suite, dependency verification, staged-package launch, relocation with spaces/restricted PATH, ZIP finalisation and artifact upload all passed.
+- **Linux verification:** standalone plain, ThreadSanitizer, AddressSanitizer/UndefinedBehaviorSanitizer and generated-MP3 fixture tests passed. This job does not build or launch the JUCE desktop application on Linux.
+- **Published Windows package:** [download the v0.1.1 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip). Size: 45,576,437 bytes. SHA-256: `be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716`. The checksum is recorded in the repository sidecar [`CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256`](../CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256).
+- The ZIP is an unsigned Windows x64 preview package, not a signed installer. CI validates build, self-test, UI smoke, fixtures, staging, launch and relocation; it does not certify physical audio hardware or prove every real-world MP3 decodes correctly.
 - The Linux job is a standalone decoder/policy and fixture test path; it does not build or run the JUCE desktop application.
-- The changes in this section are included in the v0.1.1 source candidate. The v0.1.1 tag-triggered build and public release asset must be verified separately; the Windows ZIP is an unsigned preview package, not a signed installer.
 
 ## v0.1.0 — 2026-12-13
 

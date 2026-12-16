@@ -22,14 +22,15 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 
 ## Download the Windows build
 
-The Windows x64 preview **v0.1.1** is the current release candidate. Once the tag-triggered package verification and GitHub publication are complete, the release asset will be available from the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases). The previous [v0.1.0 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.0) remains available.
+The Windows x64 preview **v0.1.1** is published as a GitHub pre-release. Download the [v0.1.1 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip) from the [v0.1.1 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1). The previous [v0.1.0 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.0) remains available.
 
 1. Open the **[CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases)**.
 2. Select the release and download its **Windows x64 ZIP** asset.
-3. (Recommended) Verify the download's SHA-256 digest against the digest shown for that exact asset on the GitHub release page. In PowerShell, run:
+3. (Recommended) Verify the ZIP against the SHA-256 digest below. The same digest is provided in the repository checksum sidecar [`CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256`](https://github.com/hstarbuck/Choom-mix-deck/blob/main/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256).
 
-   ```powershell
-   Get-FileHash .\CHOOM-MIX-DECK-Windows-x64-v0.1.0.zip -Algorithm SHA256
+   **SHA-256**
+   ```text
+   be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716
    ```
 
 4. Extract the complete folder.
@@ -39,7 +40,7 @@ Keep the executable and its accompanying files together—particularly `ffmpeg.e
 
 ## About the project
 
-CHOOM MIX DECK is an early-development release. The published v0.1.0 download is a fixed snapshot; the `main` branch may contain later changes that are not included in that release. See [CHANGELOG.md](CHANGELOG.md) for release history and notable post-release changes, and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the current verification status and known limitations.
+CHOOM MIX DECK is an early-development release. The published v0.1.1 download is a fixed snapshot; the `main` branch may contain later changes that are not included in that release. See [CHANGELOG.md](CHANGELOG.md) for release history and notable post-release changes, and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the current verification status and known limitations.
 
 [View the CI workflow and its latest runs](https://github.com/hstarbuck/Choom-mix-deck/actions/workflows/mp3-compat-ci.yml) · [Audit status and verification matrix](docs/AUDIT_STATUS.md) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
 
@@ -144,4 +145,4 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 
 The application uses **JUCE 8.0.9**. Review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistributing builds, particularly for closed-source distribution.
 
-The Windows v0.1.0 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes `--enable-gpl` and `--enable-version3`, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under `licenses/ffmpeg/` and summarised in `THIRD_PARTY_NOTICES.txt` inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.
+The Windows v0.1.1 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes `--enable-gpl` and `--enable-version3`, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under `licenses/ffmpeg/` and summarised in `THIRD_PARTY_NOTICES.txt` inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.
