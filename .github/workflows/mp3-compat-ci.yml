@@ -8,7 +8,7 @@ name: mp3-compat-ci
 # Only the log upload uses always().  A green run does not prove audio playback or that any particular MP3 loads.
 on:
   push:
-    branches: [ audit/mp3-compat, audit/audio-source-architecture, main ]
+    branches: [ audit/mp3-compat, audit/audio-source-architecture, experiment/waveform-mp3-longtrack, main ]
     tags: [ 'v*' ]
   workflow_dispatch:
 
