@@ -106,10 +106,13 @@ void DeckController::loadFile (const juce::File& f)
                 try
                 {
                     if (reader == nullptr) failure = "Could not reopen decoded audio for waveform scan";
-                    else if (! t->buildPeaksFromReader (*reader, cancelled, &failedAt))
-                        failure = cancelled() ? juce::String() : (failedAt >= 0
+                    else
+                    {
+                        ok = t->buildPeaksFromReader (*reader, cancelled, &failedAt);
+                        if (! ok) failure = cancelled() ? juce::String() : (failedAt >= 0
                             ? "Decoder read failed at " + juce::String (failedAt) + " frames"
                             : "Waveform peak allocation or indexing failed");
+                    }
                 }
                 catch (const std::bad_alloc&) { failure = "Not enough memory to allocate waveform index"; }
                 catch (...) { failure = "Unexpected exception while building waveform index"; }
