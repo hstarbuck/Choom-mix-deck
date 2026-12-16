@@ -1,106 +1,88 @@
 # CHOOM MIX DECK — engineering audit status
 
-**Target:** `audit/audio-source-architecture`  
-**Purpose:** reviewable engineering branch for long-track storage, paging, waveform indexing and bounded background work.  
-**Release status:** not a release candidate; do not merge or distribute this branch as a production build based only on CI.
+**Current promotion candidate:** long-track paging, shared resource management, waveform indexing and MP3 recovery.
+**Candidate code commit:** [`4f4500559133dfc1136ca4fa2db236ff4e98baa8`](https://github.com/hstarbuck/Choom-mix-deck/commit/4f4500559133dfc1136ca4fa2db236ff4e98baa8)
+**Verification:** [CI run #224](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49699756148) — Windows and Linux jobs passed.
+**Release status:** engineering-verified promotion candidate; not a signed release. Physical audio/MIDI hardware acceptance remains open.
 
 ## Executive summary
 
-The audit branch replaces whole-track decoded PCM residency for large tracks with a bounded paged source. A process-wide manager shares two decoder workers across up to four live source contexts. The scrolling and overview waveforms use a multiresolution peak index generated without retaining the full decoded recording.
+CHOOM now stores large tracks in bounded paged audio sources rather than requiring a whole-track decoded PCM buffer. A process-wide page manager shares decoder workers across live sources; loading/analysis and waveform indexing are also shared across decks. Waveforms use a fine peak index and multiresolution pyramid.
 
-The design preserves the existing deck transport and DSP path. It does not rewrite the mixer, effects, limiter, recording, MIDI mapping or user-facing deck controls.
+MP3 recovery now checks the reader's declared length against an independent MPEG-frame scan. A materially inconsistent MP3 length is not allowed to proceed as a known-good paged source: the decode path attempts FFmpeg recovery to a temporary WAV and reports the recovery backend. Waveform indexing publishes actionable failure diagnostics rather than only a generic unavailable state.
 
-This is an engineering implementation with meaningful software coverage. It is not yet proof of dropout-free long-form DJ playback on physical hardware or every supported codec.
+The user has also performed a real application test with three separate 50+ minute MP3s: one loaded and played on Deck A; a second loaded on Deck B while A was playing, then both played; a third was dragged onto either deck while both were playing, replacing that deck's track and remaining playable. The user reported the waveforms loaded and playback continued. This is valuable manual evidence for the tested machine/files, not a substitute for extended hardware testing or a general codec guarantee.
 
-## What is implemented
+## Implemented architecture and bounds
 
-| Area | Implementation | Resource / behaviour bound |
+| Area | Implementation | Bound / qualification |
 |---|---|---|
-| Track storage | Resident source for smaller files; paged source above 256 MB decoded stereo PCM or JUCE's int frame limit | Large tracks do not allocate one whole-track stereo float buffer |
-| Page cache | 16,384 stereo frames per page; 32 slots per source | 4 MiB per source |
-| Shared decode scheduling | Process-wide `AudioPageManager`; two workers; round-robin source service | Up to four registered sources; 16 MiB aggregate page-cache ceiling |
-| Reader safety | One active decoder lane per source; worker claims source under registry lock; teardown unregisters and waits for active jobs | No worker retains a source pointer past source destruction |
-| Real-time path | Four-sample reads from pinned pages; atomics and bounded request enqueue | No decode, file I/O, allocation, mutex, condition-variable wait or worker join in the audio callback |
-| Waveform | 32-frame base peaks plus 2x coarser levels through whole-track overview | Fine-level extrema retained; zoomed-out paint uses coarser levels |
-| Background work | Shared two-worker application pool for loading/analysis; one shared waveform worker; two shared page workers | Five application-level workers across both decks; initial playback activation does not wait for full waveform or analysis |
-| Memory admission | Process-wide decode admission budget reserves selected source storage, waveform estimate and scratch | 25% of physical RAM, clamped to 256–3,000 decimal MB (1,500 MB fallback); configurable with `CHOOM_DECODE_BUDGET_MB`. This is not a total process-RAM cap. |
+| Track storage | Resident source for smaller tracks; paged source for large decoded PCM or JUCE int-frame overflow | Avoids whole-track stereo-float PCM residency for large tracks |
+| Page size/cache | 16,384 stereo frames per page; 32 slots per source | 4 MiB per source |
+| Page scheduling | Process-wide `AudioPageManager`; two workers; round-robin source service | Up to four source contexts; 16 MiB aggregate decoded-page cache |
+| Reader lifetime | One active decoder lane per source; unregister and drain claimed work before destruction | Prevents worker use-after-free during source teardown |
+| Real-time path | Four-sample reads from published pages; atomics and bounded request enqueue | No decode, file I/O, allocation, mutex wait or worker join in audio callback |
+| Waveform | 32-frame base peaks plus 2x coarser levels | Fine extrema retained; overview avoids traversing all fine peaks |
+| Background work | Two load/analysis workers, one waveform worker, two page workers | Five application-level workers shared across both decks |
+| Admission budget | Process-wide reservations for selected source storage, waveform estimate and declared scratch | 25% physical RAM, clamped to 256–3,000 decimal MB; 1,500 MB fallback; `CHOOM_DECODE_BUDGET_MB` override. Not a total process-RAM cap. |
 
-The general load/analysis pool and the dedicated waveform lane are also shared across both decks; waveform scans are cancellable and serialized through one process-wide worker. The manager intentionally uses fixed source quotas. It is not a dynamic cache that borrows unused slots between decks. Requests are coalesced within a source; separate sources pointing at the same file are not deduplicated.
+The manager uses fixed source quotas; it does not dynamically borrow unused cache slots. The page manager does not deduplicate separate sources that reference the same file. Codec-internal allocations, UI/library state, artwork, OS caches and temporary FFmpeg WAV files are outside the decode-budget accounting.
 
-## Test coverage present in the branch
+## MP3 length reconciliation and recovery
 
-The application self-test contains the following relevant cases:
+The MP3 path independently scans MPEG frame headers and compares the resulting expected frame count with the reader's declared duration. If the reader materially overstates the available audio, the paged reader is rejected before it can be published as a valid source. For MP3, the decoder attempts FFmpeg recovery to a temporary WAV; a successful recovery is returned with the FFmpeg backend recorded and the temporary backing file retained for the lifetime of the loaded track. If recovery fails, decoding fails closed with the mismatch and fallback error recorded.
 
-- Resident source sample-window and end-of-track padding.
-- Forced-paged WAV decode and opening-page priming.
-- Cold page misses are non-blocking and do not allocate in the render path.
-- Four-sample reads across a page boundary.
-- Velocity prefetch and asynchronous cold random seeks.
-- Forward and reverse random sample parity.
-- Sequential paged playback through the actual deck renderer.
-- Scratch hand-following, reverse platter motion, quantised loop wraps, cue return and hot-cue jumps.
-- Two-deck simultaneous paged playback.
-- Sparse 50-minute PCM WAV activation with a 4 MiB source cache and a 64-bit seek near the end.
-- Concurrent cold seeks near the end of two independent 50-minute sources through the shared page manager.
-- Peak-pyramid construction and zoom-level selection.
+This policy addresses a failure mode where initial page priming can succeed even though an incorrect Xing/Info frame count causes a later full-track waveform scan to run beyond the actual decodable frames. The 50-minute synthetic MP3 regression deliberately corrupts Xing/Info duration metadata while leaving the encoded audio frames intact, then checks FFmpeg recovery and a full waveform scan.
 
-The Linux CI job separately runs standalone decode-policy/scanner tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer configurations, plus generated-MP3 fixture tests.
+A temporary stereo 44.1 kHz, 32-bit-float WAV for a 50-minute track is approximately 529,200,000 bytes (about 505 MiB), before filesystem overhead. This disk requirement is separate from the in-memory decode budget. The file must remain available while the recovered track is loaded and should be removed when its owning track data is destroyed.
 
-The Windows CI workflow builds the JUCE application with MSVC and, on a successful run, executes the application self-test, UI smoke test, packaging/dependency checks and relocation test.
+## Verification evidence
 
-**Always assess the workflow run for the exact branch HEAD.** A green run on an earlier commit does not validate later changes. The [branch Actions history](https://github.com/hstarbuck/Choom-mix-deck/actions?query=branch%3Aaudit%2Faudio-source-architecture) is the live evidence; inspect both Windows and Linux jobs and their logs.
+Exact candidate code commit: [`4f4500559133dfc1136ca4fa2db236ff4e98baa8`](https://github.com/hstarbuck/Choom-mix-deck/commit/4f4500559133dfc1136ca4fa2db236ff4e98baa8).
 
-## Latest verified audit-branch CI
+[CI run #224](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49699756148) completed successfully:
 
-**Verified code commit:** [`e4f3a6a`](https://github.com/hstarbuck/Choom-mix-deck/commit/e4f3a6a68befd84ecb1a76e64550f1adc35796fb)  
-**Workflow:** [run #205 — Windows and Linux both passed](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49576038198)
+- **Windows:** MSVC Release application build; canonical version check; application self-test; real-window UI smoke test; MSVC standalone policy/scanner tests; FFmpeg-generated MP3 fixture suite; staged package dependency checks; package launch; relocation test; ZIP finalisation and upload.
+- **Linux:** standalone plain, ThreadSanitizer, AddressSanitizer/UndefinedBehaviorSanitizer tests and FFmpeg-generated MP3 fixture suite.
+- **Windows package:** [CI artifact](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49699756148/artifacts/16955082845), 45,576,409 bytes. SHA-256: `0524641fb741a14ab75d49e9ed03fa1efbfeeec68731c225fc19fb3d1da1e7c2`. This is a CI test ZIP, not a signed release.
 
-- Windows MSVC application build and canonical version check: passed.
-- Application self-test: **152 passed, 0 failed**.
-- Real-window UI smoke test: passed.
-- MSVC standalone policy/scanner tests and FFmpeg-generated MP3 fixture suite: passed.
-- Staged package dependency checks, launch, relocation and ZIP checksum verification: passed.
-- Linux plain, ThreadSanitizer, AddressSanitizer/UndefinedBehaviorSanitizer and MP3 fixture jobs: passed.
+The application self-test includes a 50-minute MP3 whose Xing/Info frame count is deliberately overstated, verifies FFmpeg recovery, opens the recovered backing file and scans the waveform through the end. CI does not establish audible output through physical audio hardware.
 
-**Windows test package:** [Download from workflow artifact](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49576038198/artifacts/16898187469)  
-Artifact: `CHOOM-MIX-DECK-Windows-x64-v0.1.0-205-e4f3a6a68befd84ecb1a76e64550f1adc35796fb` · 45,569,616 bytes · expires 29 December 2026
+### Manual real-application evidence reported by the user
 
-**ZIP SHA-256:** `B5B51ACF4EF89FF243F69404D65F6CFF82D0945A29E240B2A701283615809029`
+- 50+ minute MP3 loaded on Deck A; waveform rendered; playback worked.
+- Another 50+ minute MP3 loaded on Deck B while Deck A was playing; both decks played.
+- A third 50+ minute MP3 was dragged onto either deck while both were playing; replacement loaded and could play.
+- The user reported this sequence worked on their actual Windows application and real MP3 files.
 
-The current branch head is later than this verified code commit, but the intervening commits only update documentation and audit instructions; no application or test source changed after `e4f3a6a`. The package is an unsigned CI test ZIP, not a published release or installer. Physical audio/MIDI hardware testing remains outstanding.
+This is a successful functional spot-check, not a measured long-duration dropout test. The exact files, audio device, driver, sample rate, buffer size and duration of the simultaneous playback were not captured in this report.
 
-## Known risks and remaining work
+## Remaining limits and release gates
 
-| Priority | Risk / gap | Why it matters | Required evidence before release |
-|---|---|---|---|
-| Critical | Real hardware playback not covered by hosted CI | Software rendering tests cannot establish actual device callback timing or audible dropout behaviour | Extended listening tests on representative Windows audio devices, including both decks and recording |
-| High | Aggressive scratch / rapid seek under cache pressure | A bounded prefetch horizon can be outrun; the transport holds on misses but that is not a guarantee of uninterrupted sound | Repeatable high-velocity, reverse, direction-reversal and arbitrary-seek stress tests with miss/underrun telemetry |
-| High | Codec-wide paged random access | Decoder seek behaviour differs between WAV, AIFF, FLAC, OGG and MP3/VBR | Long-file seek/sample-parity and damaged-file tests for each supported codec |
-| High | Manager saturation and replacement races | The manager has two workers and four source contexts; simultaneous loads, cancellation and destruction must remain safe | Stress test four live sources, repeated replacement, queue pressure, worker starvation and teardown under load |
-| Medium | Fixed cache quotas and no dynamic borrowing | One deck cannot use spare cache capacity from another; four contexts are the fixed maximum | Measure real workloads before considering quota borrowing or a more complex scheduler |
-| Medium | Waveform coarse band aggregation | Coarse min/max preserves peaks, but band magnitudes use max-child aggregation rather than exact RMS recomputation | Compare waveform appearance against representative music and decide whether exact coarse RMS is worth the storage/CPU cost |
-| Medium | Full-file integrity is deferred | A paged track is activated after the first two pages; a later page can still fail during playback | Validate damaged/truncated files and user-visible recovery behaviour across distant pages |
-| Medium | Analysis is heuristic | BPM/key estimates are not guaranteed for live or variable-tempo music | Corpus-based accuracy assessment; user can always correct the grid |
+| Priority | Gap | Evidence still required |
+|---|---|---|
+| Critical | Physical audio hardware behaviour | Extended two-deck playback on representative Windows audio devices; measure/dropout-check callback stability |
+| High | Scratch and rapid seek under cache pressure | Repeat high-velocity, reverse, direction-reversal and arbitrary-seek stress with miss/underrun telemetry |
+| High | Codec-wide long-file parity | Long-file seek/sample parity and damaged/VBR tests across WAV, AIFF, FLAC, OGG and MP3 |
+| High | Manager saturation/replacement races | Four-source pressure, cancellation, repeated replacement, worker starvation and teardown stress |
+| Medium | Fixed quotas/no dynamic borrowing | Measure real workloads before considering a more complex scheduler |
+| Medium | Coarse waveform band aggregation | Compare against representative music; band magnitudes use max-child aggregation rather than exact larger-window RMS |
+| Medium | Full-file integrity | Paged files are activated after opening-page priming; later pages can still fail on demand |
+| Medium | Temporary recovery disk space | Low-disk-space handling and cleanup under cancellation/crash need further validation |
+| Medium | Analysis accuracy | Corpus-based BPM/key assessment on real and variable-tempo material |
 
 ## Audit acceptance checklist
 
-- [ ] Exact branch HEAD has a successful Windows build and full Windows workflow.
-- [ ] Exact branch HEAD has successful Linux standalone, TSan, ASan/UBSan and MP3 fixture jobs.
-- [ ] Self-test report contains no failures, including the sparse 50-minute and two-source contention cases.
-- [ ] No audio callback path performs I/O, allocation, blocking or lock acquisition.
-- [ ] Manager registration, queue overflow, cancellation and teardown have been reviewed under stress.
-- [ ] Long-file random access has been exercised across supported codecs.
-- [ ] Physical audio hardware has been used for extended two-deck playback and scratch testing.
-- [ ] Documentation and package metadata describe the exact tested commit.
-- [ ] Human review approves any merge or release decision.
+- [x] Candidate code has successful Windows build and full Windows workflow.
+- [x] Candidate code has successful Linux plain, TSan, ASan/UBSan and MP3 fixture jobs.
+- [x] Synthetic 50-minute MP3 with deliberately inconsistent Xing/Info duration is covered by the application self-test.
+- [x] User manually verified two simultaneous 50+ minute MP3 decks and live replacement by a third long MP3.
+- [ ] Extended physical audio-interface playback and dropout testing.
+- [ ] Physical MIDI controller and jog-wheel acceptance.
+- [ ] Codec-wide long-file random-access and damaged-file matrix.
+- [ ] Four-source saturation, repeated replacement and low-disk/low-memory stress.
+- [ ] Final promotion commit has its own green CI run and matching package metadata.
 
-## Files to review
+## Branch and release boundary
 
-- [Audio source architecture](AUDIO_SOURCE_ARCHITECTURE.md) — storage, manager, worker and waveform design.
-- [Known limitations](KNOWN_LIMITATIONS.md) — canonical implementation and verification boundaries.
-- [Windows build and CI scope](BUILD_WINDOWS.md) — toolchain and platform details.
-- [Test checklist](TEST_CHECKLIST.md) — manual verification steps.
-
-## Branch boundary
-
-This work is isolated to `audit/audio-source-architecture`. It does not merge to `main`, create a release, or replace the published v0.1.0 package. Keep the audit branch as the proving ground until the acceptance checklist is satisfied.
+This document records the candidate and evidence above. CI artifacts are test packages, not signed releases. Do not infer release readiness from CI or the reported manual spot-check alone. The published v0.1.0 release remains an immutable earlier snapshot; any future distribution requires an explicitly versioned release and its own verification.
