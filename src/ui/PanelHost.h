@@ -31,7 +31,7 @@ public:
         g.fillRoundedRectangle (getLocalBounds().toFloat(), 5.0f);
         g.setColour (Col::edge);
         g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 5.0f, 1.0f);
-        g.setColour (Col::raised);
+        g.setColour (Col::panelHi);
         g.fillRoundedRectangle (getLocalBounds().removeFromTop (headerHeight).toFloat(), 5.0f);
         g.setColour (Col::text);
         g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
