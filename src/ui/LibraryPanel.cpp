@@ -157,7 +157,8 @@ void LibraryPanel::refresh()
         };
         std::stable_sort (view.begin(), view.end(), key);
     }
-    wallSelected = juce::jlimit (-1, (int) view.size() - 1, wallSelected);
+    wallSelected = view.empty() ? -1 : juce::jlimit (0, (int) view.size() - 1, wallSelected);
+    wallScrollY = juce::jmax (0, wallScrollY);
     table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint(); repaint();
 }
 
@@ -287,69 +288,179 @@ void LibraryPanel::crateMenu (int row)
 void LibraryPanel::paint (juce::Graphics& g)
 {
     paintPanel (g, getLocalBounds().toFloat());
-    if (wallMode)
+    if (! wallMode) return;
+
+    const auto bounds = getLocalBounds();
+    g.setColour (Col::text);
+    g.setFont (choom::mkFont (choom::FO (16.0f, juce::Font::bold)));
+    g.drawText ("THE WALL", wallBounds.getX(), wallBounds.getY() - 45, 180, 24, juce::Justification::centredLeft);
+    g.setColour (Col::dim);
+    g.setFont (choom::mkFont (choom::FO (10.5f, juce::Font::bold)));
+    g.drawText ("YOUR COLLECTION  /  FOLLOW THE THREAD", wallBounds.getX(), wallBounds.getY() - 23, 310, 16, juce::Justification::centredLeft);
+    g.drawText (juce::String (view.size()) + " TRACKS", wallBounds.getRight() - 100, wallBounds.getY() - 23, 94, 16, juce::Justification::centredRight);
+
+    g.setColour (Col::panel.withAlpha (0.8f));
+    g.fillRoundedRectangle (wallBounds.toFloat(), 7.0f);
+    g.saveState();
+    g.reduceClipRegion (wallBounds);
+
+    constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
+    const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
+    wallContentHeight = inset * 2 + ((int) view.size() + columns - 1) / columns * (tileH + gap);
+    const int rows = ((int) view.size() + columns - 1) / columns;
+    for (int i = 0; i < (int) view.size(); ++i)
     {
-        g.saveState();
-        g.reduceClipRegion (wallBounds);
-        const int tileW = 132, tileH = 150, gap = 9;
-        const int columns = juce::jmax (1, (wallBounds.getWidth() + gap) / (tileW + gap));
-        for (int i = 0; i < (int) view.size(); ++i)
+        const int x = wallBounds.getX() + inset + (i % columns) * (tileW + gap);
+        const int y = wallBounds.getY() + inset + (i / columns) * (tileH + gap) - wallScrollY;
+        juce::Rectangle<int> card (x, y, tileW, tileH);
+        if (! wallBounds.intersects (card)) continue;
+        const auto& t = *view[(size_t) i];
+        const auto hue = (float) (std::abs (t.title.hashCode()) % 360) / 360.0f;
+        const auto tint = juce::Colour::fromHSV (hue, 0.56f, 0.62f, 1.0f);
+        const bool focused = i == wallSelected;
+        const bool hovered = i == wallHover;
+        auto cardF = card.toFloat();
+        g.setColour (juce::Colours::black.withAlpha (0.30f));
+        g.fillRoundedRectangle (cardF.translated (0.0f, 3.0f), 9.0f);
+        g.setColour (focused ? Col::deckA.withAlpha (0.22f) : hovered ? Col::panelHi.brighter (0.18f) : Col::panelHi);
+        g.fillRoundedRectangle (cardF, 9.0f);
+
+        auto cover = card.removeFromTop (118).reduced (5);
+        juce::ColourGradient coverGradient (tint.brighter (0.28f), cover.getTopLeft().toFloat(),
+                                            tint.darker (0.78f), cover.getBottomRight().toFloat(), false);
+        g.setGradientFill (coverGradient);
+        g.fillRoundedRectangle (cover.toFloat(), 6.0f);
+        // Graphic cover treatment keeps the wall visually rich even when a file has no embedded artwork.
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.fillEllipse (cover.getRight() - 66, cover.getY() - 22, 92.0f, 92.0f);
+        g.fillEllipse (cover.getX() - 30, cover.getBottom() - 48, 82.0f, 82.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.88f));
+        g.setFont (choom::mkFont (choom::FO (34.0f, juce::Font::bold)));
+        const auto glyph = t.title.isNotEmpty() ? t.title.substring (0, 1).toUpperCase() : juce::String ("♪");
+        g.drawText (glyph, cover.reduced (8), juce::Justification::centred);
+
+        auto info = card.withTrimmedTop (120).reduced (9, 2);
+        g.setColour (Col::text);
+        g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
+        g.drawFittedText (t.title.isNotEmpty() ? t.title : juce::File (t.path).getFileNameWithoutExtension(),
+                          info.removeFromTop (18), juce::Justification::centredLeft, 1);
+        g.setColour (Col::dim);
+        g.setFont (choom::mkFont (choom::FO (10.5f)));
+        g.drawFittedText (t.artist.isNotEmpty() ? t.artist : "UNKNOWN ARTIST",
+                          info.removeFromTop (15), juce::Justification::centredLeft, 1);
+
+        juce::String tags;
+        if (t.analysed && t.bpm > 0.0) tags << juce::String (t.bpm, 1);
+        if (t.analysed && t.key >= 0) tags << (tags.isEmpty() ? "" : "  /  ") << KeyAnalyzer::camelot (t.key);
+        g.setColour (focused ? Col::deckA : Col::amber);
+        g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+        g.drawFittedText (tags.isEmpty() ? "NOT ANALYSED" : tags, info, juce::Justification::centredLeft, 1);
+
+        if (focused)
         {
-            const int x = wallBounds.getX() + 8 + (i % columns) * (tileW + gap);
-            const int y = wallBounds.getY() + 8 + (i / columns) * (tileH + gap);
-            juce::Rectangle<int> card (x, y, tileW, tileH);
-            if (! wallBounds.intersects (card)) continue;
-            auto& t = *view[(size_t) i];
-            const auto hue = (float) (std::abs (t.title.hashCode()) % 360) / 360.0f;
-            const auto tint = juce::Colour::fromHSV (hue, 0.46f, 0.42f, 1.0f);
-            g.setColour (i == wallSelected ? Col::deckA.withAlpha (0.28f) : Col::panelHi);
-            g.fillRoundedRectangle (card.toFloat(), 7.0f);
-            auto art = card.removeFromTop (96).reduced (4);
-            g.setGradientFill (juce::ColourGradient (tint.brighter (0.22f), art.getTopLeft().toFloat(), tint.darker (0.65f), art.getBottomRight().toFloat(), false));
-            g.fillRoundedRectangle (art.toFloat(), 5.0f);
-            if (i == wallSelected && artwork.isValid()) g.drawImage (artwork, art.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
-            g.setColour (juce::Colours::white.withAlpha (0.9f));
-            g.setFont (choom::mkFont (choom::FO (25.0f, juce::Font::bold)));
-            g.drawText (t.title.isNotEmpty() ? t.title.substring (0, 1).toUpperCase() : "♪", art, juce::Justification::centred);
-            auto info = card.withTrimmedTop (98).reduced (7, 2);
-            g.setColour (i == wallSelected ? Col::text : Col::text);
-            g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
-            g.drawFittedText (t.title, info.removeFromTop (19), juce::Justification::centredLeft, 1);
-            g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.5f)));
-            g.drawFittedText (t.artist, info.removeFromTop (16), juce::Justification::centredLeft, 1);
-            juce::String musical;
-            if (t.analysed && t.bpm > 0.0) musical << juce::String (t.bpm, 1) << " BPM";
-            if (t.analysed && t.key >= 0) musical << (musical.isEmpty() ? "" : "  ·  ") << KeyAnalyzer::camelot (t.key);
-            g.setColour (Col::amber); g.drawFittedText (musical, info, juce::Justification::centredLeft, 1);
-            if (i == wallSelected) { g.setColour (Col::deckA); g.drawRoundedRectangle (juce::Rectangle<float> (x, y, tileW, tileH).reduced (1.0f), 7.0f, 2.0f); }
+            g.setColour (Col::deckA);
+            g.drawRoundedRectangle (cardF.reduced (1.0f), 9.0f, 2.0f);
+            g.setColour (Col::deckA.withAlpha (0.10f));
+            g.fillRoundedRectangle (juce::Rectangle<float> (cardF.getX(), cardF.getY(), cardF.getWidth(), 3.0f), 1.5f);
         }
-        if (view.empty())
+        else if (hovered)
         {
-            g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (15.0f)));
-            g.drawText ("Your wall is waiting. Add some music to get started.", wallBounds, juce::Justification::centred);
+            g.setColour (Col::text.withAlpha (0.45f));
+            g.drawRoundedRectangle (cardF.reduced (0.5f), 9.0f, 1.0f);
         }
-        g.restoreState();
     }
-    if (artwork.isValid()) { auto r = getLocalBounds().removeFromRight (96).removeFromTop (96).reduced (6).toFloat(); g.drawImage (artwork, r, juce::RectanglePlacement::centred); }
-    else if (selectedPath().isNotEmpty()) { auto r = getLocalBounds().removeFromRight (96).removeFromTop (96).reduced (6); g.setColour (Col::panelHi); g.fillRoundedRectangle (r.toFloat(), 4.0f); drawCaption (g, r, "NO ART"); }
+    if (view.empty())
+    {
+        g.setColour (Col::dim);
+        g.setFont (choom::mkFont (choom::FO (15.0f)));
+        g.drawText ("YOUR WALL IS WAITING", wallBounds.reduced (20), juce::Justification::centred);
+    }
+    g.restoreState();
+
+    // The focus rail turns a selected tile into a useful DJ decision point.
+    g.setColour (Col::panel);
+    g.fillRoundedRectangle (wallDetailBounds.toFloat(), 8.0f);
+    g.setColour (Col::edge);
+    g.drawRoundedRectangle (wallDetailBounds.toFloat().reduced (0.5f), 8.0f, 1.0f);
+    auto detail = wallDetailBounds.reduced (12);
+    g.setColour (Col::amber);
+    g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+    g.drawText ("IN FOCUS", detail.removeFromTop (18), juce::Justification::centredLeft);
+    auto coverBox = detail.removeFromTop (156).reduced (3);
+    if (artwork.isValid())
+        g.drawImage (artwork, coverBox.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+    else
+    {
+        const auto* t = wallSelected >= 0 && wallSelected < (int) view.size() ? view[(size_t) wallSelected] : nullptr;
+        const auto hue = t != nullptr ? (float) (std::abs (t->title.hashCode()) % 360) / 360.0f : 0.58f;
+        const auto colour = juce::Colour::fromHSV (hue, 0.56f, 0.62f, 1.0f);
+        g.setGradientFill (juce::ColourGradient (colour.brighter (0.2f), coverBox.getTopLeft().toFloat(),
+                                                colour.darker (0.7f), coverBox.getBottomRight().toFloat(), false));
+        g.fillRoundedRectangle (coverBox.toFloat(), 6.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.9f));
+        g.setFont (choom::mkFont (choom::FO (42.0f, juce::Font::bold)));
+        g.drawText (t != nullptr && t->title.isNotEmpty() ? t->title.substring (0, 1).toUpperCase() : "♪",
+                    coverBox, juce::Justification::centred);
+    }
+
+    if (wallSelected >= 0 && wallSelected < (int) view.size())
+    {
+        const auto& t = *view[(size_t) wallSelected];
+        g.setColour (Col::text);
+        g.setFont (choom::mkFont (choom::FO (14.0f, juce::Font::bold)));
+        g.drawFittedText (t.title, detail.removeFromTop (38), juce::Justification::centredLeft, 2);
+        g.setColour (Col::dim);
+        g.setFont (choom::mkFont (choom::FO (11.0f)));
+        g.drawFittedText (t.artist.isNotEmpty() ? t.artist : "Unknown artist", detail.removeFromTop (24), juce::Justification::centredLeft, 1);
+        detail.removeFromTop (5);
+        auto metric = detail.removeFromTop (28);
+        g.setColour (Col::deckA);
+        g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
+        const auto bpm = t.analysed && t.bpm > 0.0 ? juce::String (t.bpm, 1) + " BPM" : "BPM —";
+        const auto key = t.analysed && t.key >= 0 ? KeyAnalyzer::camelot (t.key) : "KEY —";
+        g.drawText (bpm + "   " + key, metric, juce::Justification::centredLeft);
+        g.setColour (Col::dim);
+        g.setFont (choom::mkFont (choom::FO (10.5f)));
+        const auto duration = juce::String ((int) t.duration / 60) + ":" + juce::String ((int) t.duration % 60).paddedLeft ('0', 2);
+        g.drawText (duration + "  /  " + juce::File (t.path).getFileName(), detail.removeFromTop (30), juce::Justification::centredLeft, true);
+        detail.removeFromTop (8);
+        g.setColour (Col::dim);
+        g.drawText ("LOAD TO DECK", detail.removeFromTop (16), juce::Justification::centredLeft);
+    }
+    else
+    {
+        g.setColour (Col::dim);
+        g.setFont (choom::mkFont (choom::FO (12.0f)));
+        g.drawFittedText ("Choose a track to bring it into focus.", detail, juce::Justification::topLeft, 2);
+    }
 }
 
 void LibraryPanel::resized()
 {
-    auto r = getLocalBounds().reduced (6);
-    auto right = r.removeFromRight (96); right.removeFromTop (96);
-    loadA.setBounds (right.removeFromTop (28).reduced (2)); loadB.setBounds (right.removeFromTop (28).reduced (2));
-    auto bar = r.removeFromTop (26); wallBtn.setBounds (bar.removeFromRight (58).reduced (1)); addFiles.setBounds (bar.removeFromLeft (78).reduced (1)); addFolder.setBounds (bar.removeFromLeft (84).reduced (1)); newCrateBtn.setBounds (bar.removeFromLeft (84).reduced (1)); search.setBounds (bar.reduced (3, 1));
-    r.removeFromTop (3);
-    crateList.setBounds (r.removeFromLeft (130)); r.removeFromLeft (4); wallBounds = r; table.setBounds (r); table.setVisible (! wallMode);
+    auto r = getLocalBounds().reduced (8);
+    auto bar = r.removeFromTop (28);
+    wallBtn.setBounds (bar.removeFromRight (76).reduced (1));
+    addFiles.setBounds (bar.removeFromLeft (76).reduced (1));
+    addFolder.setBounds (bar.removeFromLeft (82).reduced (1));
+    newCrateBtn.setBounds (bar.removeFromLeft (82).reduced (1));
+    search.setBounds (bar.reduced (3, 1));
+    r.removeFromTop (8);
+    crateList.setBounds (r.removeFromLeft (118));
+    r.removeFromLeft (8);
+    wallDetailBounds = r.removeFromRight (196);
+    r.removeFromRight (8);
+    wallBounds = r;
+    table.setBounds (r);
+    table.setVisible (! wallMode);
 }
 
 void LibraryPanel::mouseDown (const juce::MouseEvent& e)
 {
     if (! wallMode || ! wallBounds.contains (e.getPosition())) return;
-    const int tileW = 132, tileH = 150, gap = 9;
-    const int columns = juce::jmax (1, (wallBounds.getWidth() + gap) / (tileW + gap));
-    const int x = e.x - wallBounds.getX() - 8, y = e.y - wallBounds.getY() - 8;
+    constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
+    const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
+    const int x = e.x - wallBounds.getX() - inset;
+    const int y = e.y - wallBounds.getY() - inset + wallScrollY;
     if (x < 0 || y < 0) return;
     const int col = x / (tileW + gap), row = y / (tileH + gap);
     if (col >= columns || x % (tileW + gap) >= tileW || y % (tileH + gap) >= tileH) return;
@@ -365,6 +476,14 @@ void LibraryPanel::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (wallMode && wallBounds.contains (e.getPosition()) && wallSelected >= 0)
         loadRow (wallSelected, -1);
+}
+
+void LibraryPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! wallMode || ! wallBounds.contains (e.getPosition())) return;
+    const int maxScroll = juce::jmax (0, wallContentHeight - wallBounds.getHeight());
+    wallScrollY = juce::jlimit (0, maxScroll, wallScrollY - (int) (wheel.deltaY * 220.0f));
+    repaint (wallBounds);
 }
 
 } // namespace choom::ui
