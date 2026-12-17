@@ -15,7 +15,7 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.setSortColumnId (1, true);
     table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
     crateList.setRowHeight (22);
-    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn }) addAndMakeVisible (*c);
+    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
     loadA.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 1); };
@@ -30,9 +30,31 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& fc) { import (fc.getResults(), true); });
     };
     newCrateBtn.onClick = [this] { newCrate(); };
+    wallContext.addItem ("AT HOME", 1); wallContext.addItem ("AT THE STUDIO", 2); wallContext.addItem ("LIVE", 3);
+    wallJourney.addItem ("FAMILIAR TERRITORY", 1); wallJourney.addItem ("CROSS-GENRE EXPLORATION", 2);
+    wallJourney.addItem ("CONTRAST & SURPRISE", 3); wallJourney.addItem ("OPEN EXPLORATION", 4);
+    wallPriority.addItem ("RHYTHM & BPM", 1); wallPriority.addItem ("HARMONIC FLOW", 2);
+    wallPriority.addItem ("GENRE & IDENTITY", 3); wallPriority.addItem ("ENERGY & ATMOSPHERE", 4);
+    wallPriority.addItem ("UNEXPECTED CONNECTIONS", 5);
+    wallContext.setSelectedId (1); wallJourney.setSelectedId (4); wallPriority.setSelectedId (5);
+    for (auto* combo : { &wallContext, &wallJourney, &wallPriority })
+    {
+        combo->setColour (juce::ComboBox::backgroundColourId, Col::panelHi);
+        combo->setColour (juce::ComboBox::textColourId, Col::text);
+        combo->setColour (juce::ComboBox::outlineColourId, Col::edge);
+        combo->setColour (juce::ComboBox::arrowColourId, Col::amber);
+    }
+    buildWallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
+    buildWallBtn.onClick = [this]
+    {
+        wallSetupComplete = true;
+        wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false);
+        rebuildWallOrder(); requestVisibleArtwork(); repaint();
+    };
     wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
     wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
     wallBtn.setButtonText ("SHOW LIST");
+    wallContext.setVisible (true); wallJourney.setVisible (true); wallPriority.setVisible (true); buildWallBtn.setVisible (true);
     wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); wallBtn.setButtonText (wallMode ? "SHOW LIST" : "SHOW WALL"); table.setVisible (! wallMode); resized(); repaint(); };
     startTimerHz (4);
     refresh();
@@ -278,7 +300,14 @@ void LibraryPanel::rebuildWallOrder()
     if (wallSelected < 0 || wallSelected >= (int) view.size()) return;
 
     const auto& anchor = *view[(size_t) wallSelected];
-    auto distance = [&anchor] (const TrackInfo& candidate)
+    const int priority = wallPriority.getSelectedId();
+    const int journey = wallJourney.getSelectedId();
+    double bpmWeight = priority == 1 ? 3.0 : priority == 2 ? 0.7 : priority == 3 ? 0.8 : priority == 4 ? 0.9 : 0.55;
+    double keyWeight = priority == 2 ? 2.4 : priority == 1 ? 0.35 : priority == 3 ? 0.8 : priority == 4 ? 0.45 : 0.55;
+    if (journey == 1) { bpmWeight *= 1.5; keyWeight *= 1.5; }
+    if (journey == 2) { bpmWeight *= 0.65; keyWeight *= 0.65; }
+    const bool contrast = journey == 3 || priority == 5;
+    auto distance = [&anchor, bpmWeight, keyWeight] (const TrackInfo& candidate)
     {
         if (&candidate == &anchor) return -1.0;
         double score = 0.0;
@@ -287,7 +316,7 @@ void LibraryPanel::rebuildWallOrder()
             double ratio = candidate.bpm / anchor.bpm;
             while (ratio < 0.5) ratio *= 2.0;
             while (ratio > 2.0) ratio *= 0.5;
-            score += std::abs (std::log2 (ratio)) * 2.0;
+            score += std::abs (std::log2 (ratio)) * bpmWeight;
         }
         else score += 1.25;
 
@@ -295,17 +324,18 @@ void LibraryPanel::rebuildWallOrder()
         {
             const int a = anchor.key % 12, b = candidate.key % 12;
             const int delta = std::abs (a - b);
-            score += (double) juce::jmin (delta, 12 - delta) * 0.22;
-            if (anchor.key / 12 != candidate.key / 12) score += 0.18;
+            score += (double) juce::jmin (delta, 12 - delta) * 0.22 * keyWeight;
+            if (anchor.key / 12 != candidate.key / 12) score += 0.18 * keyWeight;
         }
         else score += 0.8;
         return score;
     };
 
-    std::stable_sort (wallOrder.begin(), wallOrder.end(), [this, &distance] (int a, int b)
+    std::stable_sort (wallOrder.begin(), wallOrder.end(), [this, &distance, contrast] (int a, int b)
     {
         if (a == wallSelected || b == wallSelected) return a == wallSelected && b != wallSelected;
-        return distance (*view[(size_t) a]) < distance (*view[(size_t) b]);
+        return contrast ? distance (*view[(size_t) a]) > distance (*view[(size_t) b])
+                        : distance (*view[(size_t) a]) < distance (*view[(size_t) b]);
     });
 }
 
@@ -317,7 +347,7 @@ juce::Image LibraryPanel::cachedArtworkFor (const juce::String& path) const
 
 void LibraryPanel::requestVisibleArtwork()
 {
-    if (! wallMode || wallBounds.isEmpty() || view.empty()) return;
+    if (! wallMode || ! wallSetupComplete || wallBounds.isEmpty() || view.empty()) return;
     constexpr int tileH = 178, gap = 12, inset = 12, tileW = 148;
     const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
     const int firstRow = juce::jmax (0, wallScrollY / (tileH + gap));
@@ -402,6 +432,26 @@ void LibraryPanel::paint (juce::Graphics& g)
 {
     paintPanel (g, getLocalBounds().toFloat());
     if (! wallMode) return;
+    if (! wallSetupComplete)
+    {
+        const auto welcome = wallBounds.getUnion (wallDetailBounds).toFloat();
+        g.setColour (Col::panel); g.fillRoundedRectangle (welcome, 10.0f);
+        g.setColour (Col::edge); g.drawRoundedRectangle (welcome.reduced (0.5f), 10.0f, 1.0f);
+        auto hero = wallBounds.getUnion (wallDetailBounds);
+        g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (11.0f, juce::Font::bold)));
+        g.drawText ("WELCOME TO CHOOM", hero.getX() + 30, hero.getY() + 34, hero.getWidth() - 60, 18, juce::Justification::centredLeft);
+        g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (25.0f, juce::Font::bold)));
+        g.drawText ("LET'S SET THE SCENE.", hero.getX() + 30, hero.getY() + 58, hero.getWidth() - 60, 38, juce::Justification::centredLeft);
+        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (12.0f)));
+        g.drawText ("Three quick signals. Then we'll build your first wall from the music you already own.",
+                   hero.getX() + 30, hero.getY() + 100, hero.getWidth() - 60, 24, juce::Justification::centredLeft);
+        g.drawText ("01  WHERE WILL YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 20, wallContext.getWidth(), 17, juce::Justification::centredLeft);
+        g.drawText ("02  WHAT KIND OF JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 20, wallJourney.getWidth(), 17, juce::Justification::centredLeft);
+        g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 20, wallPriority.getWidth(), 17, juce::Justification::centredLeft);
+        g.drawText ("Nothing is locked in. The wall learns as you explore.", hero.getX() + 30, buildWallBtn.getY() + 8,
+                    hero.getWidth() - 60, 18, juce::Justification::centredLeft);
+        return;
+    }
 
     g.setColour (Col::text);
     g.setFont (choom::mkFont (choom::FO (16.0f, juce::Font::bold)));
@@ -580,6 +630,16 @@ void LibraryPanel::resized()
     wallDetailBounds = r.removeFromRight (196);
     r.removeFromRight (8);
     wallBounds = r;
+    auto welcome = wallBounds.getUnion (wallDetailBounds);
+    const int comboWidth = juce::jmin (340, welcome.getWidth() - 60);
+    const int comboX = welcome.getCentreX() - comboWidth / 2;
+    int comboY = welcome.getY() + 150;
+    wallContext.setBounds (comboX, comboY, comboWidth, 32); comboY += 72;
+    wallJourney.setBounds (comboX, comboY, comboWidth, 32); comboY += 72;
+    wallPriority.setBounds (comboX, comboY, comboWidth, 32); comboY += 58;
+    buildWallBtn.setBounds (comboX, comboY, comboWidth, 38);
+    const bool showWelcome = ! wallSetupComplete && wallMode;
+    wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome); buildWallBtn.setVisible (showWelcome);
     auto loadButtons = wallDetailBounds.reduced (12).removeFromBottom (62);
     loadA.setBounds (loadButtons.removeFromTop (29).reduced (1));
     loadB.setBounds (loadButtons.removeFromTop (29).reduced (1));
@@ -589,7 +649,7 @@ void LibraryPanel::resized()
 
 void LibraryPanel::mouseDown (const juce::MouseEvent& e)
 {
-    if (! wallMode || ! wallBounds.contains (e.getPosition())) return;
+    if (! wallMode || ! wallSetupComplete || ! wallBounds.contains (e.getPosition())) return;
     constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
     const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
     const int x = e.x - wallBounds.getX() - inset;
@@ -617,7 +677,7 @@ void LibraryPanel::mouseDoubleClick (const juce::MouseEvent& e)
 
 void LibraryPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (! wallMode || ! wallBounds.contains (e.getPosition())) return;
+    if (! wallMode || ! wallSetupComplete || ! wallBounds.contains (e.getPosition())) return;
     const int maxScroll = juce::jmax (0, wallContentHeight - wallBounds.getHeight());
     wallScrollY = juce::jlimit (0, maxScroll, wallScrollY - (int) (wheel.deltaY * 220.0f));
     repaint (wallBounds);
@@ -626,7 +686,7 @@ void LibraryPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
 void LibraryPanel::mouseMove (const juce::MouseEvent& e)
 {
     int nextHover = -1;
-    if (wallMode && wallBounds.contains (e.getPosition()))
+    if (wallMode && wallSetupComplete && wallBounds.contains (e.getPosition()))
     {
         constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
         const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
