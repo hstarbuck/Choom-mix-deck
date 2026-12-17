@@ -32,7 +32,8 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     newCrateBtn.onClick = [this] { newCrate(); };
     wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
     wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
-    wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); table.setVisible (! wallMode); repaint(); };
+    wallBtn.setButtonText ("SHOW LIST");
+    wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); wallBtn.setButtonText (wallMode ? "SHOW LIST" : "SHOW WALL"); table.setVisible (! wallMode); resized(); repaint(); };
     startTimerHz (4);
     refresh();
 }
@@ -280,8 +281,9 @@ void LibraryPanel::requestVisibleArtwork()
     const int last = juce::jmin ((int) view.size(), lastRow * columns);
     auto request = [this] (const juce::String& path)
     {
-        if (path.isEmpty() || cachedArtworkFor (path).isValid() || wallArtPending.contains (path)) return;
+        if (path.isEmpty() || cachedArtworkFor (path).isValid() || wallArtPending.contains (path) || wallArtAttempted.contains (path)) return;
         wallArtPending.add (path);
+        wallArtAttempted.add (path);
         const auto aliveFlag = alive;
         auto* self = this;
         auto* fm = &formats;
@@ -499,6 +501,9 @@ void LibraryPanel::resized()
     wallDetailBounds = r.removeFromRight (196);
     r.removeFromRight (8);
     wallBounds = r;
+    auto loadButtons = wallDetailBounds.reduced (12).removeFromBottom (62);
+    loadA.setBounds (loadButtons.removeFromTop (29).reduced (1));
+    loadB.setBounds (loadButtons.removeFromTop (29).reduced (1));
     table.setBounds (r);
     table.setVisible (! wallMode);
 }
