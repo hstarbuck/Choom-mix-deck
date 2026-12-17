@@ -15,7 +15,7 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.setSortColumnId (1, true);
     table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
     crateList.setRowHeight (22);
-    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn }) addAndMakeVisible (*c);
+    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn, (juce::Component*) &wallGoodBtn, (juce::Component*) &wallBadBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
     loadA.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 1); };
@@ -45,6 +45,39 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
         combo->setColour (juce::ComboBox::arrowColourId, Col::amber);
     }
     buildWallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
+    wallGoodBtn.setClickingTogglesState (true);
+    wallBadBtn.setClickingTogglesState (true);
+    wallGoodBtn.setColour (juce::TextButton::buttonOnColourId, Col::led);
+    wallGoodBtn.setColour (juce::TextButton::textColourOffId, Col::dim);
+    wallBadBtn.setColour (juce::TextButton::buttonOnColourId, Col::red);
+    wallBadBtn.setColour (juce::TextButton::textColourOffId, Col::dim);
+    wallGoodBtn.onClick = [this]
+    {
+        const auto path = selectedPath();
+        if (path.isEmpty()) return;
+        if (wallGoodBtn.getToggleState())
+        {
+            wallPositive.addIfNotAlreadyThere (path); wallNegative.removeString (path);
+            wallBadBtn.setToggleState (false, juce::dontSendNotification);
+        }
+        else wallPositive.removeString (path);
+        while (wallPositive.size() > 16) wallPositive.remove (0);
+        rebuildWallOrder(); repaint();
+    };
+    wallBadBtn.onClick = [this]
+    {
+        const auto path = selectedPath();
+        if (path.isEmpty()) return;
+        if (wallBadBtn.getToggleState())
+        {
+            wallNegative.addIfNotAlreadyThere (path); wallPositive.removeString (path);
+            wallGoodBtn.setToggleState (false, juce::dontSendNotification);
+        }
+        else wallNegative.removeString (path);
+        while (wallNegative.size() > 16) wallNegative.remove (0);
+        rebuildWallOrder(); repaint();
+    };
+
     skipWallBtn.setColour (juce::TextButton::buttonColourId, Col::panelHi);
     skipWallBtn.setColour (juce::TextButton::textColourOffId, Col::dim);
     buildWallBtn.onClick = [this]
@@ -198,7 +231,13 @@ void LibraryPanel::refresh()
     table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
     const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
     loadA.setEnabled (hasSelection); loadB.setEnabled (hasSelection);
-    updateArtwork(); repaint();
+    updateArtwork();
+    const auto focusPath = selectedPath();
+    wallGoodBtn.setToggleState (wallPositive.contains (focusPath), juce::dontSendNotification);
+    wallBadBtn.setToggleState (wallNegative.contains (focusPath), juce::dontSendNotification);
+    const bool feedbackEnabled = wallSetupComplete && focusPath.isNotEmpty();
+    wallGoodBtn.setEnabled (feedbackEnabled); wallBadBtn.setEnabled (feedbackEnabled);
+    repaint();
 }
 
 void LibraryPanel::paintRowBackground (juce::Graphics& g, int row, int, int, bool sel)
@@ -325,26 +364,39 @@ void LibraryPanel::rebuildWallOrder()
     if (journey == 1) { bpmWeight *= 1.5; keyWeight *= 1.5; }
     if (journey == 2) { bpmWeight *= 0.65; keyWeight *= 0.65; }
     const bool contrast = journey == 3 || priority == 5;
-    auto distance = [&anchor, bpmWeight, keyWeight] (const TrackInfo& candidate)
+
+    auto musicalDistance = [bpmWeight, keyWeight] (const TrackInfo& reference, const TrackInfo& candidate)
     {
         double score = 0.0;
-        if (anchor.analysed && candidate.analysed && anchor.bpm > 0.0 && candidate.bpm > 0.0)
+        if (reference.analysed && candidate.analysed && reference.bpm > 0.0 && candidate.bpm > 0.0)
         {
-            double ratio = candidate.bpm / anchor.bpm;
+            double ratio = candidate.bpm / reference.bpm;
             while (ratio < 0.5) ratio *= 2.0;
             while (ratio > 2.0) ratio *= 0.5;
             score += std::abs (std::log2 (ratio)) * bpmWeight;
         }
         else score += 1.25;
 
-        if (anchor.key >= 0 && candidate.key >= 0)
+        if (reference.key >= 0 && candidate.key >= 0)
         {
-            const int a = anchor.key % 12, b = candidate.key % 12;
+            const int a = reference.key % 12, b = candidate.key % 12;
             const int delta = std::abs (a - b);
             score += (double) juce::jmin (delta, 12 - delta) * 0.22 * keyWeight;
-            if (anchor.key / 12 != candidate.key / 12) score += 0.18 * keyWeight;
+            if (reference.key / 12 != candidate.key / 12) score += 0.18 * keyWeight;
         }
         else score += 0.8;
+        return score;
+    };
+
+    auto rank = [this, &anchor, &musicalDistance, contrast] (const TrackInfo& candidate)
+    {
+        double score = musicalDistance (anchor, candidate);
+        if (contrast) score = -score;
+        // Session feedback gently propagates to tracks with similar tempo/key signatures.
+        for (const auto& path : wallPositive)
+            if (auto* signal = lib.find (path)) score -= 0.45 / (1.0 + musicalDistance (*signal, candidate));
+        for (const auto& path : wallNegative)
+            if (auto* signal = lib.find (path)) score += 0.65 / (1.0 + musicalDistance (*signal, candidate));
         return score;
     };
 
@@ -353,8 +405,7 @@ void LibraryPanel::rebuildWallOrder()
     for (int i = 0; i < (int) view.size(); ++i) if (i != wallSelected) neighbours.push_back (i);
     std::stable_sort (neighbours.begin(), neighbours.end(), [&] (int a, int b)
     {
-        return contrast ? distance (*view[(size_t) a]) > distance (*view[(size_t) b])
-                        : distance (*view[(size_t) a]) < distance (*view[(size_t) b]);
+        return rank (*view[(size_t) a]) < rank (*view[(size_t) b]);
     });
     anchorPosition = juce::jlimit (0, (int) neighbours.size(), anchorPosition);
     wallOrder = std::move (neighbours);
@@ -667,6 +718,11 @@ void LibraryPanel::resized()
     wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome);
     buildWallBtn.setVisible (showWelcome); skipWallBtn.setVisible (showWelcome);
     auto loadButtons = wallDetailBounds.reduced (12).removeFromBottom (62);
+    auto feedbackButtons = wallDetailBounds.reduced (12).removeFromBottom (122);
+    wallGoodBtn.setBounds (feedbackButtons.removeFromTop (29).reduced (1));
+    wallBadBtn.setBounds (feedbackButtons.removeFromTop (29).reduced (1));
+    wallGoodBtn.setVisible (wallMode && wallSetupComplete); wallBadBtn.setVisible (wallMode && wallSetupComplete);
+    auto loadButtons = wallDetailBounds.reduced (12).removeFromBottom (62);
     loadA.setBounds (loadButtons.removeFromTop (29).reduced (1));
     loadB.setBounds (loadButtons.removeFromTop (29).reduced (1));
     loadA.setVisible (! wallMode || wallSetupComplete); loadB.setVisible (! wallMode || wallSetupComplete);
@@ -690,6 +746,9 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     wallSelected = index;
     rebuildWallOrder();
     loadA.setEnabled (true); loadB.setEnabled (true);
+    wallGoodBtn.setToggleState (wallPositive.contains (selectedPath()), juce::dontSendNotification);
+    wallBadBtn.setToggleState (wallNegative.contains (selectedPath()), juce::dontSendNotification);
+    wallGoodBtn.setEnabled (true); wallBadBtn.setEnabled (true);
     updateArtwork();
     if (e.mods.isPopupMenu()) rowMenu (index);
     repaint();
