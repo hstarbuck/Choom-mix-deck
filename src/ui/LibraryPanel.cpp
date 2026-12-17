@@ -307,6 +307,7 @@ void LibraryPanel::paint (juce::Graphics& g)
             auto art = card.removeFromTop (96).reduced (4);
             g.setGradientFill (juce::ColourGradient (tint.brighter (0.22f), art.getTopLeft().toFloat(), tint.darker (0.65f), art.getBottomRight().toFloat(), false));
             g.fillRoundedRectangle (art.toFloat(), 5.0f);
+            if (i == wallSelected && artwork.isValid()) g.drawImage (artwork, art.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
             g.setColour (juce::Colours::white.withAlpha (0.9f));
             g.setFont (choom::mkFont (choom::FO (25.0f, juce::Font::bold)));
             g.drawText (t.title.isNotEmpty() ? t.title.substring (0, 1).toUpperCase() : "♪", art, juce::Justification::centred);
@@ -356,6 +357,7 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     const int index = row * columns + col;
     if (index < 0 || index >= (int) view.size()) return;
     wallSelected = index;
+    updateArtwork();
     if (e.mods.isPopupMenu()) rowMenu (index);
     repaint();
 }
