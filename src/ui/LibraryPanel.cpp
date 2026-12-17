@@ -262,10 +262,58 @@ void LibraryPanel::analyseRow (int row)
     });
 }
 
+juce::Image LibraryPanel::cachedArtworkFor (const juce::String& path) const
+{
+    for (const auto& item : wallArtCache) if (item.path == path) return item.image;
+    return {};
+}
+
+void LibraryPanel::requestVisibleArtwork()
+{
+    if (! wallMode || wallBounds.isEmpty() || view.empty()) return;
+    constexpr int tileH = 178, gap = 12, inset = 12, tileW = 148;
+    const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
+    const int firstRow = juce::jmax (0, wallScrollY / (tileH + gap));
+    const int lastRow = juce::jmin ((int) view.size() / columns + 1,
+                                    (wallScrollY + wallBounds.getHeight()) / (tileH + gap) + 1);
+    const int first = firstRow * columns;
+    const int last = juce::jmin ((int) view.size(), lastRow * columns);
+    auto request = [this] (const juce::String& path)
+    {
+        if (path.isEmpty() || cachedArtworkFor (path).isValid() || wallArtPending.contains (path)) return;
+        wallArtPending.add (path);
+        const auto aliveFlag = alive;
+        auto* self = this;
+        auto* fm = &formats;
+        pool.addJob ([aliveFlag, self, fm, path]
+        {
+            juce::Image image;
+            try { image = TrackData::readTags (juce::File (path), *fm).artwork; } catch (...) {}
+            juce::MessageManager::callAsync ([aliveFlag, self, path, image]
+            {
+                if (! aliveFlag->load (std::memory_order_acquire)) return;
+                self->wallArtPending.removeString (path);
+                if (image.isValid())
+                {
+                    self->wallArtCache.push_back ({ path, image });
+                    if (self->wallArtCache.size() > 256) self->wallArtCache.erase (self->wallArtCache.begin());
+                }
+                if (self->artFor == path) self->artwork = image;
+                self->repaint();
+            });
+        });
+    };
+    for (int i = first; i < last; ++i) request (view[(size_t) i]->path);
+    if (wallSelected >= 0 && wallSelected < (int) view.size()) request (view[(size_t) wallSelected]->path);
+}
+
 void LibraryPanel::updateArtwork()
 {
-    const auto p = selectedPath(); if (p == artFor) return; artFor = p; artwork = {};
-    if (p.isNotEmpty()) artwork = TrackData::readTags (juce::File (p), formats).artwork;
+    const auto p = selectedPath();
+    if (p == artFor) return;
+    artFor = p;
+    artwork = p.isNotEmpty() ? cachedArtworkFor (p) : juce::Image();
+    requestVisibleArtwork();
     repaint();
 }
 
@@ -387,8 +435,9 @@ void LibraryPanel::paint (juce::Graphics& g)
     g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
     g.drawText ("IN FOCUS", detail.removeFromTop (18), juce::Justification::centredLeft);
     auto coverBox = detail.removeFromTop (156).reduced (3);
-    if (artwork.isValid())
-        g.drawImage (artwork, coverBox.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+    const auto focusedArt = artwork.isValid() ? artwork : (wallSelected >= 0 && wallSelected < (int) view.size() ? cachedArtworkFor (view[(size_t) wallSelected]->path) : juce::Image());
+    if (focusedArt.isValid())
+        g.drawImage (focusedArt, coverBox.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
     else
     {
         const auto* t = wallSelected >= 0 && wallSelected < (int) view.size() ? view[(size_t) wallSelected] : nullptr;
@@ -484,6 +533,33 @@ void LibraryPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
     const int maxScroll = juce::jmax (0, wallContentHeight - wallBounds.getHeight());
     wallScrollY = juce::jlimit (0, maxScroll, wallScrollY - (int) (wheel.deltaY * 220.0f));
     repaint (wallBounds);
+}
+
+void LibraryPanel::mouseMove (const juce::MouseEvent& e)
+{
+    int nextHover = -1;
+    if (wallMode && wallBounds.contains (e.getPosition()))
+    {
+        constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
+        const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
+        const int x = e.x - wallBounds.getX() - inset;
+        const int y = e.y - wallBounds.getY() - inset + wallScrollY;
+        if (x >= 0 && y >= 0)
+        {
+            const int col = x / (tileW + gap), row = y / (tileH + gap);
+            if (col < columns && x % (tileW + gap) < tileW && y % (tileH + gap) < tileH)
+            {
+                const int index = row * columns + col;
+                if (index >= 0 && index < (int) view.size()) nextHover = index;
+            }
+        }
+    }
+    if (nextHover != wallHover) { wallHover = nextHover; repaint (wallBounds); }
+}
+
+void LibraryPanel::mouseExit (const juce::MouseEvent&)
+{
+    if (wallHover >= 0) { wallHover = -1; repaint (wallBounds); }
 }
 
 } // namespace choom::ui
