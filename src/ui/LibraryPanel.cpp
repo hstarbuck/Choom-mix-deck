@@ -15,7 +15,7 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.setSortColumnId (1, true);
     table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
     crateList.setRowHeight (22);
-    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn }) addAndMakeVisible (*c);
+    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
     loadA.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 1); };
@@ -45,16 +45,24 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
         combo->setColour (juce::ComboBox::arrowColourId, Col::amber);
     }
     buildWallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
+    skipWallBtn.setColour (juce::TextButton::buttonColourId, Col::panelHi);
+    skipWallBtn.setColour (juce::TextButton::textColourOffId, Col::dim);
     buildWallBtn.onClick = [this]
     {
         wallSetupComplete = true;
-        wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false);
+        wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false); skipWallBtn.setVisible (false);
+        rebuildWallOrder(); requestVisibleArtwork(); resized(); repaint();
+    };
+    skipWallBtn.onClick = [this]
+    {
+        wallContext.setSelectedId (1); wallJourney.setSelectedId (4); wallPriority.setSelectedId (5);
+        wallSetupComplete = true;
         rebuildWallOrder(); requestVisibleArtwork(); resized(); repaint();
     };
     wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
     wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
     wallBtn.setButtonText ("SHOW LIST");
-    wallContext.setVisible (true); wallJourney.setVisible (true); wallPriority.setVisible (true); buildWallBtn.setVisible (true);
+    wallContext.setVisible (true); wallJourney.setVisible (true); wallPriority.setVisible (true); buildWallBtn.setVisible (true); skipWallBtn.setVisible (true);
     wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); wallBtn.setButtonText (wallMode ? "SHOW LIST" : "SHOW WALL"); table.setVisible (! wallMode); resized(); repaint(); };
     startTimerHz (4);
     refresh();
@@ -448,7 +456,7 @@ void LibraryPanel::paint (juce::Graphics& g)
         g.drawText ("01  WHERE WILL YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 20, wallContext.getWidth(), 17, juce::Justification::centredLeft);
         g.drawText ("02  WHAT KIND OF JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 20, wallJourney.getWidth(), 17, juce::Justification::centredLeft);
         g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 20, wallPriority.getWidth(), 17, juce::Justification::centredLeft);
-        g.drawText ("Nothing is locked in. The wall learns as you explore.", hero.getX() + 30, buildWallBtn.getY() + 8,
+        g.drawText ("Nothing is locked in. The wall learns as you explore.", hero.getX() + 30, buildWallBtn.getY() - 20,
                     hero.getWidth() - 60, 18, juce::Justification::centredLeft);
         return;
     }
@@ -638,9 +646,12 @@ void LibraryPanel::resized()
     wallContext.setBounds (comboX, comboY, comboWidth, 30); comboY += 54;
     wallJourney.setBounds (comboX, comboY, comboWidth, 30); comboY += 54;
     wallPriority.setBounds (comboX, comboY, comboWidth, 30); comboY += 46;
-    buildWallBtn.setBounds (comboX, comboY, comboWidth, 36);
+    const int primaryWidth = comboWidth * 2 / 3 - 4;
+    buildWallBtn.setBounds (comboX, comboY, primaryWidth, 36);
+    skipWallBtn.setBounds (comboX + primaryWidth + 8, comboY, comboWidth - primaryWidth - 8, 36);
     const bool showWelcome = ! wallSetupComplete && wallMode;
-    wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome); buildWallBtn.setVisible (showWelcome);
+    wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome);
+    buildWallBtn.setVisible (showWelcome); skipWallBtn.setVisible (showWelcome);
     auto loadButtons = wallDetailBounds.reduced (12).removeFromBottom (62);
     loadA.setBounds (loadButtons.removeFromTop (29).reduced (1));
     loadB.setBounds (loadButtons.removeFromTop (29).reduced (1));
