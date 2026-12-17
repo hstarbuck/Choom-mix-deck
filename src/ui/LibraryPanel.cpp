@@ -390,24 +390,28 @@ void LibraryPanel::rebuildWallOrder()
         return score;
     };
 
-    auto rank = [this, &anchor, &musicalDistance, contrast] (const TrackInfo& candidate)
+    std::vector<const TrackInfo*> positiveRefs, negativeRefs;
+    for (const auto& path : wallPositive) if (auto* signal = lib.find (path)) positiveRefs.push_back (signal);
+    for (const auto& path : wallNegative) if (auto* signal = lib.find (path)) negativeRefs.push_back (signal);
+
+    auto rank = [&anchor, &musicalDistance, &positiveRefs, &negativeRefs, contrast] (const TrackInfo& candidate)
     {
         double score = musicalDistance (anchor, candidate);
         if (contrast) score = -score;
         // Session feedback gently propagates to tracks with similar tempo/key signatures.
-        for (const auto& path : wallPositive)
-            if (auto* signal = lib.find (path)) score -= 0.45 / (1.0 + musicalDistance (*signal, candidate));
-        for (const auto& path : wallNegative)
-            if (auto* signal = lib.find (path)) score += 0.65 / (1.0 + musicalDistance (*signal, candidate));
+        for (const auto* signal : positiveRefs) score -= 0.45 / (1.0 + musicalDistance (*signal, candidate));
+        for (const auto* signal : negativeRefs) score += 0.65 / (1.0 + musicalDistance (*signal, candidate));
         return score;
     };
 
     std::vector<int> neighbours;
+    std::vector<double> scores (view.size(), 0.0);
     neighbours.reserve (view.size() > 0 ? view.size() - 1 : 0);
-    for (int i = 0; i < (int) view.size(); ++i) if (i != wallSelected) neighbours.push_back (i);
-    std::stable_sort (neighbours.begin(), neighbours.end(), [&] (int a, int b)
+    for (int i = 0; i < (int) view.size(); ++i)
+        if (i != wallSelected) { neighbours.push_back (i); scores[(size_t) i] = rank (*view[(size_t) i]); }
+    std::stable_sort (neighbours.begin(), neighbours.end(), [&scores] (int a, int b)
     {
-        return rank (*view[(size_t) a]) < rank (*view[(size_t) b]);
+        return scores[(size_t) a] < scores[(size_t) b];
     });
     anchorPosition = juce::jlimit (0, (int) neighbours.size(), anchorPosition);
     wallOrder = std::move (neighbours);
