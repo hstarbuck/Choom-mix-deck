@@ -373,8 +373,11 @@ void LibraryPanel::rebuildWallOrder()
         if (reference.analysed && candidate.analysed && reference.bpm > 0.0 && candidate.bpm > 0.0)
         {
             double ratio = candidate.bpm / reference.bpm;
-            while (ratio < 0.5) ratio *= 2.0;
-            while (ratio > 2.0) ratio *= 0.5;
+            // Fold half/double-time equivalents onto the same tempo neighbourhood.
+            constexpr double octaveFoldLow = 0.7071067811865476;
+            constexpr double octaveFoldHigh = 1.4142135623730951;
+            while (ratio < octaveFoldLow) ratio *= 2.0;
+            while (ratio > octaveFoldHigh) ratio *= 0.5;
             score += std::abs (std::log2 (ratio)) * bpmWeight;
         }
         else score += 1.25;
