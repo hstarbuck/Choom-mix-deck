@@ -49,7 +49,7 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     {
         wallSetupComplete = true;
         wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false);
-        rebuildWallOrder(); requestVisibleArtwork(); repaint();
+        rebuildWallOrder(); requestVisibleArtwork(); resized(); repaint();
     };
     wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
     wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
@@ -188,7 +188,7 @@ void LibraryPanel::refresh()
     wallScrollY = 0;
     rebuildWallOrder();
     table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
-    const bool hasSelection = wallMode ? wallSelected >= 0 : table.getSelectedRow() >= 0;
+    const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
     loadA.setEnabled (hasSelection); loadB.setEnabled (hasSelection);
     updateArtwork(); repaint();
 }
@@ -443,8 +443,8 @@ void LibraryPanel::paint (juce::Graphics& g)
         g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (25.0f, juce::Font::bold)));
         g.drawText ("LET'S SET THE SCENE.", hero.getX() + 30, hero.getY() + 58, hero.getWidth() - 60, 38, juce::Justification::centredLeft);
         g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (12.0f)));
-        g.drawText ("Three quick signals. Then we'll build your first wall from the music you already own.",
-                   hero.getX() + 30, hero.getY() + 100, hero.getWidth() - 60, 24, juce::Justification::centredLeft);
+        g.drawText ("Three quick signals. BPM and key seed the first pass; Choom can learn richer genre and energy cues as your library grows.",
+                   hero.getX() + 30, hero.getY() + 100, hero.getWidth() - 60, 32, juce::Justification::centredLeft);
         g.drawText ("01  WHERE WILL YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 20, wallContext.getWidth(), 17, juce::Justification::centredLeft);
         g.drawText ("02  WHAT KIND OF JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 20, wallJourney.getWidth(), 17, juce::Justification::centredLeft);
         g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 20, wallPriority.getWidth(), 17, juce::Justification::centredLeft);
@@ -458,7 +458,8 @@ void LibraryPanel::paint (juce::Graphics& g)
     g.drawText ("THE WALL", wallBounds.getX(), wallBounds.getY() - 45, 180, 24, juce::Justification::centredLeft);
     g.setColour (Col::dim);
     g.setFont (choom::mkFont (choom::FO (10.5f, juce::Font::bold)));
-    g.drawText ("YOUR COLLECTION  /  FOLLOW THE THREAD", wallBounds.getX(), wallBounds.getY() - 23, 310, 16, juce::Justification::centredLeft);
+    const auto profileLine = wallContext.getText().toUpperCase() + "  /  " + wallJourney.getText().toUpperCase() + "  /  " + wallPriority.getText().toUpperCase();
+    g.drawText (profileLine, wallBounds.getX(), wallBounds.getY() - 23, wallBounds.getWidth() - 110, 16, juce::Justification::centredLeft);
     g.drawText (juce::String (view.size()) + " TRACKS", wallBounds.getRight() - 100, wallBounds.getY() - 23, 94, 16, juce::Justification::centredRight);
 
     g.setColour (Col::panel.withAlpha (0.8f));
@@ -631,18 +632,19 @@ void LibraryPanel::resized()
     r.removeFromRight (8);
     wallBounds = r;
     auto welcome = wallBounds.getUnion (wallDetailBounds);
-    const int comboWidth = juce::jmin (340, welcome.getWidth() - 60);
+    const int comboWidth = juce::jmax (200, juce::jmin (340, welcome.getWidth() - 60));
     const int comboX = welcome.getCentreX() - comboWidth / 2;
-    int comboY = welcome.getY() + 150;
-    wallContext.setBounds (comboX, comboY, comboWidth, 32); comboY += 72;
-    wallJourney.setBounds (comboX, comboY, comboWidth, 32); comboY += 72;
-    wallPriority.setBounds (comboX, comboY, comboWidth, 32); comboY += 58;
-    buildWallBtn.setBounds (comboX, comboY, comboWidth, 38);
+    int comboY = welcome.getY() + 128;
+    wallContext.setBounds (comboX, comboY, comboWidth, 30); comboY += 54;
+    wallJourney.setBounds (comboX, comboY, comboWidth, 30); comboY += 54;
+    wallPriority.setBounds (comboX, comboY, comboWidth, 30); comboY += 46;
+    buildWallBtn.setBounds (comboX, comboY, comboWidth, 36);
     const bool showWelcome = ! wallSetupComplete && wallMode;
     wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome); buildWallBtn.setVisible (showWelcome);
     auto loadButtons = wallDetailBounds.reduced (12).removeFromBottom (62);
     loadA.setBounds (loadButtons.removeFromTop (29).reduced (1));
     loadB.setBounds (loadButtons.removeFromTop (29).reduced (1));
+    loadA.setVisible (! wallMode || wallSetupComplete); loadB.setVisible (! wallMode || wallSetupComplete);
     table.setBounds (r);
     table.setVisible (! wallMode);
 }
@@ -671,7 +673,7 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
 
 void LibraryPanel::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (wallMode && wallBounds.contains (e.getPosition()) && wallSelected >= 0)
+    if (wallMode && wallSetupComplete && wallBounds.contains (e.getPosition()) && wallSelected >= 0)
         loadRow (wallSelected, -1);
 }
 
