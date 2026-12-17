@@ -641,7 +641,7 @@ void LibraryPanel::paint (juce::Graphics& g)
     g.setColour (Col::amber);
     g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
     g.drawText ("IN FOCUS", detail.removeFromTop (18), juce::Justification::centredLeft);
-    auto coverBox = detail.removeFromTop (156).reduced (3);
+    auto coverBox = detail.removeFromTop (118).reduced (3);
     const auto focusedArt = artwork.isValid() ? artwork : (wallSelected >= 0 && wallSelected < (int) view.size() ? cachedArtworkFor (view[(size_t) wallSelected]->path) : juce::Image());
     if (focusedArt.isValid())
         g.drawImage (focusedArt, coverBox.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
@@ -679,9 +679,8 @@ void LibraryPanel::paint (juce::Graphics& g)
         g.setFont (choom::mkFont (choom::FO (10.5f)));
         const auto duration = juce::String ((int) t.duration / 60) + ":" + juce::String ((int) t.duration % 60).paddedLeft ('0', 2);
         g.drawText (duration + "  /  " + juce::File (t.path).getFileName(), detail.removeFromTop (30), juce::Justification::centredLeft, true);
-        detail.removeFromTop (8);
-        g.setColour (Col::dim);
-        g.drawText ("LOAD TO DECK", detail.removeFromTop (16), juce::Justification::centredLeft);
+        g.drawText ("YOUR SIGNAL", wallGoodBtn.getX(), wallGoodBtn.getY() - 16, wallGoodBtn.getWidth(), 14, juce::Justification::centredLeft);
+        g.drawText ("LOAD TO DECK", loadA.getX(), loadA.getY() - 16, loadA.getWidth(), 14, juce::Justification::centredLeft);
     }
     else
     {
