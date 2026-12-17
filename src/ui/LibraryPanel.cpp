@@ -160,7 +160,10 @@ void LibraryPanel::refresh()
     }
     wallSelected = view.empty() ? -1 : juce::jlimit (0, (int) view.size() - 1, wallSelected);
     wallScrollY = juce::jmax (0, wallScrollY);
-    table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint(); repaint();
+    table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
+    const bool hasSelection = wallMode ? wallSelected >= 0 : table.getSelectedRow() >= 0;
+    loadA.setEnabled (hasSelection); loadB.setEnabled (hasSelection);
+    updateArtwork(); repaint();
 }
 
 void LibraryPanel::paintRowBackground (juce::Graphics& g, int row, int, int, bool sel)
@@ -340,7 +343,6 @@ void LibraryPanel::paint (juce::Graphics& g)
     paintPanel (g, getLocalBounds().toFloat());
     if (! wallMode) return;
 
-    const auto bounds = getLocalBounds();
     g.setColour (Col::text);
     g.setFont (choom::mkFont (choom::FO (16.0f, juce::Font::bold)));
     g.drawText ("THE WALL", wallBounds.getX(), wallBounds.getY() - 45, 180, 24, juce::Justification::centredLeft);
@@ -357,7 +359,6 @@ void LibraryPanel::paint (juce::Graphics& g)
     constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
     const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
     wallContentHeight = inset * 2 + ((int) view.size() + columns - 1) / columns * (tileH + gap);
-    const int rows = ((int) view.size() + columns - 1) / columns;
     for (int i = 0; i < (int) view.size(); ++i)
     {
         const int x = wallBounds.getX() + inset + (i % columns) * (tileW + gap);
@@ -380,7 +381,11 @@ void LibraryPanel::paint (juce::Graphics& g)
                                             tint.darker (0.78f), cover.getBottomRight().toFloat(), false);
         g.setGradientFill (coverGradient);
         g.fillRoundedRectangle (cover.toFloat(), 6.0f);
+        const auto coverArt = cachedArtworkFor (t.path);
+        if (coverArt.isValid()) g.drawImage (coverArt, cover.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
         // Graphic cover treatment keeps the wall visually rich even when a file has no embedded artwork.
+        if (! coverArt.isValid())
+        {
         g.setColour (juce::Colours::white.withAlpha (0.10f));
         g.fillEllipse (cover.getRight() - 66, cover.getY() - 22, 92.0f, 92.0f);
         g.fillEllipse (cover.getX() - 30, cover.getBottom() - 48, 82.0f, 82.0f);
@@ -388,6 +393,7 @@ void LibraryPanel::paint (juce::Graphics& g)
         g.setFont (choom::mkFont (choom::FO (34.0f, juce::Font::bold)));
         const auto glyph = t.title.isNotEmpty() ? t.title.substring (0, 1).toUpperCase() : juce::String ("♪");
         g.drawText (glyph, cover.reduced (8), juce::Justification::centred);
+        }
 
         auto info = card.withTrimmedTop (120).reduced (9, 2);
         g.setColour (Col::text);
@@ -521,6 +527,7 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     const int index = row * columns + col;
     if (index < 0 || index >= (int) view.size()) return;
     wallSelected = index;
+    loadA.setEnabled (true); loadB.setEnabled (true);
     updateArtwork();
     if (e.mods.isPopupMenu()) rowMenu (index);
     repaint();
