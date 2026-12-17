@@ -15,7 +15,7 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.setSortColumnId (1, true);
     table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
     crateList.setRowHeight (22);
-    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn }) addAndMakeVisible (*c);
+    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
     loadA.onClick = [this] { loadRow (table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (table.getSelectedRow(), 1); };
@@ -30,6 +30,9 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& fc) { import (fc.getResults(), true); });
     };
     newCrateBtn.onClick = [this] { newCrate(); };
+    wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
+    wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
+    wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); table.setVisible (! wallMode); repaint(); };
     startTimerHz (4);
     refresh();
 }
@@ -154,7 +157,8 @@ void LibraryPanel::refresh()
         };
         std::stable_sort (view.begin(), view.end(), key);
     }
-    table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
+    wallSelected = juce::jlimit (-1, (int) view.size() - 1, wallSelected);
+    table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint(); repaint();
 }
 
 void LibraryPanel::paintRowBackground (juce::Graphics& g, int row, int, int, bool sel)
@@ -283,6 +287,48 @@ void LibraryPanel::crateMenu (int row)
 void LibraryPanel::paint (juce::Graphics& g)
 {
     paintPanel (g, getLocalBounds().toFloat());
+    if (wallMode)
+    {
+        g.saveState();
+        g.reduceClipRegion (wallBounds);
+        const int tileW = 132, tileH = 150, gap = 9;
+        const int columns = juce::jmax (1, (wallBounds.getWidth() + gap) / (tileW + gap));
+        for (int i = 0; i < (int) view.size(); ++i)
+        {
+            const int x = wallBounds.getX() + 8 + (i % columns) * (tileW + gap);
+            const int y = wallBounds.getY() + 8 + (i / columns) * (tileH + gap);
+            juce::Rectangle<int> card (x, y, tileW, tileH);
+            if (! wallBounds.intersects (card)) continue;
+            auto& t = *view[(size_t) i];
+            const auto hue = (float) (std::abs (t.title.hashCode()) % 360) / 360.0f;
+            const auto tint = juce::Colour::fromHSV (hue, 0.46f, 0.42f, 1.0f);
+            g.setColour (i == wallSelected ? Col::deckA.withAlpha (0.28f) : Col::panelHi);
+            g.fillRoundedRectangle (card.toFloat(), 7.0f);
+            auto art = card.removeFromTop (96).reduced (4);
+            g.setGradientFill (juce::ColourGradient (tint.brighter (0.22f), art.getTopLeft().toFloat(), tint.darker (0.65f), art.getBottomRight().toFloat(), false));
+            g.fillRoundedRectangle (art.toFloat(), 5.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.9f));
+            g.setFont (choom::mkFont (choom::FO (25.0f, juce::Font::bold)));
+            g.drawText (t.title.isNotEmpty() ? t.title.substring (0, 1).toUpperCase() : "♪", art, juce::Justification::centred);
+            auto info = card.withTrimmedTop (98).reduced (7, 2);
+            g.setColour (i == wallSelected ? Col::text : Col::text);
+            g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
+            g.drawFittedText (t.title, info.removeFromTop (19), juce::Justification::centredLeft, 1);
+            g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.5f)));
+            g.drawFittedText (t.artist, info.removeFromTop (16), juce::Justification::centredLeft, 1);
+            juce::String musical;
+            if (t.analysed && t.bpm > 0.0) musical << juce::String (t.bpm, 1) << " BPM";
+            if (t.analysed && t.key >= 0) musical << (musical.isEmpty() ? "" : "  ·  ") << KeyAnalyzer::camelot (t.key);
+            g.setColour (Col::amber); g.drawFittedText (musical, info, juce::Justification::centredLeft, 1);
+            if (i == wallSelected) { g.setColour (Col::deckA); g.drawRoundedRectangle (juce::Rectangle<float> (x, y, tileW, tileH).reduced (1.0f), 7.0f, 2.0f); }
+        }
+        if (view.empty())
+        {
+            g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (15.0f)));
+            g.drawText ("Your wall is waiting. Add some music to get started.", wallBounds, juce::Justification::centred);
+        }
+        g.restoreState();
+    }
     if (artwork.isValid()) { auto r = getLocalBounds().removeFromRight (96).removeFromTop (96).reduced (6).toFloat(); g.drawImage (artwork, r, juce::RectanglePlacement::centred); }
     else if (selectedPath().isNotEmpty()) { auto r = getLocalBounds().removeFromRight (96).removeFromTop (96).reduced (6); g.setColour (Col::panelHi); g.fillRoundedRectangle (r.toFloat(), 4.0f); drawCaption (g, r, "NO ART"); }
 }
@@ -292,8 +338,30 @@ void LibraryPanel::resized()
     auto r = getLocalBounds().reduced (6);
     auto right = r.removeFromRight (96); right.removeFromTop (96);
     loadA.setBounds (right.removeFromTop (28).reduced (2)); loadB.setBounds (right.removeFromTop (28).reduced (2));
-    auto bar = r.removeFromTop (26); addFiles.setBounds (bar.removeFromLeft (78).reduced (1)); addFolder.setBounds (bar.removeFromLeft (84).reduced (1)); newCrateBtn.setBounds (bar.removeFromLeft (84).reduced (1)); search.setBounds (bar.reduced (3, 1));
+    auto bar = r.removeFromTop (26); wallBtn.setBounds (bar.removeFromRight (58).reduced (1)); addFiles.setBounds (bar.removeFromLeft (78).reduced (1)); addFolder.setBounds (bar.removeFromLeft (84).reduced (1)); newCrateBtn.setBounds (bar.removeFromLeft (84).reduced (1)); search.setBounds (bar.reduced (3, 1));
     r.removeFromTop (3);
-    crateList.setBounds (r.removeFromLeft (130)); r.removeFromLeft (4); table.setBounds (r);
+    crateList.setBounds (r.removeFromLeft (130)); r.removeFromLeft (4); wallBounds = r; table.setBounds (r); table.setVisible (! wallMode);
 }
+}
+
+void LibraryPanel::mouseDown (const juce::MouseEvent& e)
+{
+    if (! wallMode || ! wallBounds.contains (e.getPosition())) return;
+    const int tileW = 132, tileH = 150, gap = 9;
+    const int columns = juce::jmax (1, (wallBounds.getWidth() + gap) / (tileW + gap));
+    const int x = e.x - wallBounds.getX() - 8, y = e.y - wallBounds.getY() - 8;
+    if (x < 0 || y < 0) return;
+    const int col = x / (tileW + gap), row = y / (tileH + gap);
+    if (col >= columns || x % (tileW + gap) >= tileW || y % (tileH + gap) >= tileH) return;
+    const int index = row * columns + col;
+    if (index < 0 || index >= (int) view.size()) return;
+    wallSelected = index;
+    if (e.mods.isPopupMenu()) rowMenu (index);
+    repaint();
+}
+
+void LibraryPanel::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (wallMode && wallBounds.contains (e.getPosition()) && wallSelected >= 0)
+        loadRow (wallSelected, -1);
 }
