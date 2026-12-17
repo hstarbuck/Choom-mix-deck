@@ -194,6 +194,7 @@ void LibraryPanel::refresh()
         for (int i = 0; i < (int) view.size(); ++i) if (view[(size_t) i]->path == previousFocus) { wallSelected = i; break; }
     if (wallSelected < 0 && ! view.empty()) wallSelected = 0;
     wallScrollY = 0;
+    wallOrder.clear();
     rebuildWallOrder();
     table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
     const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
@@ -303,9 +304,19 @@ void LibraryPanel::analyseRow (int row)
 
 void LibraryPanel::rebuildWallOrder()
 {
-    wallOrder.resize (view.size());
-    for (int i = 0; i < (int) wallOrder.size(); ++i) wallOrder[(size_t) i] = i;
-    if (wallSelected < 0 || wallSelected >= (int) view.size()) return;
+    if (wallSelected < 0 || wallSelected >= (int) view.size())
+    {
+        wallOrder.resize (view.size());
+        for (int i = 0; i < (int) wallOrder.size(); ++i) wallOrder[(size_t) i] = i;
+        return;
+    }
+
+    // Keep the focused card in its current physical position. Its neighbours reorganise around it,
+    // but the card does not jump under the cursor (important for double-click-to-load).
+    int anchorPosition = 0;
+    if (wallOrder.size() == view.size())
+        for (int i = 0; i < (int) wallOrder.size(); ++i)
+            if (wallOrder[(size_t) i] == wallSelected) { anchorPosition = i; break; }
 
     const auto& anchor = *view[(size_t) wallSelected];
     const int priority = wallPriority.getSelectedId();
@@ -317,7 +328,6 @@ void LibraryPanel::rebuildWallOrder()
     const bool contrast = journey == 3 || priority == 5;
     auto distance = [&anchor, bpmWeight, keyWeight] (const TrackInfo& candidate)
     {
-        if (&candidate == &anchor) return -1.0;
         double score = 0.0;
         if (anchor.analysed && candidate.analysed && anchor.bpm > 0.0 && candidate.bpm > 0.0)
         {
@@ -339,12 +349,17 @@ void LibraryPanel::rebuildWallOrder()
         return score;
     };
 
-    std::stable_sort (wallOrder.begin(), wallOrder.end(), [this, &distance, contrast] (int a, int b)
+    std::vector<int> neighbours;
+    neighbours.reserve (view.size() > 0 ? view.size() - 1 : 0);
+    for (int i = 0; i < (int) view.size(); ++i) if (i != wallSelected) neighbours.push_back (i);
+    std::stable_sort (neighbours.begin(), neighbours.end(), [&] (int a, int b)
     {
-        if (a == wallSelected || b == wallSelected) return a == wallSelected && b != wallSelected;
         return contrast ? distance (*view[(size_t) a]) > distance (*view[(size_t) b])
                         : distance (*view[(size_t) a]) < distance (*view[(size_t) b]);
     });
+    anchorPosition = juce::jlimit (0, (int) neighbours.size(), anchorPosition);
+    wallOrder = std::move (neighbours);
+    wallOrder.insert (wallOrder.begin() + anchorPosition, wallSelected);
 }
 
 juce::Image LibraryPanel::cachedArtworkFor (const juce::String& path) const
@@ -674,7 +689,6 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     if (position < 0 || position >= (int) wallOrder.size()) return;
     const int index = wallOrder[(size_t) position];
     wallSelected = index;
-    wallScrollY = 0;
     rebuildWallOrder();
     loadA.setEnabled (true); loadB.setEnabled (true);
     updateArtwork();
