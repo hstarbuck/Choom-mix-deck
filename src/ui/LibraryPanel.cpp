@@ -62,7 +62,7 @@ void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
         {
             if (cancelled()) return;
             if (input.isDirectory())
-                input.findChildFiles (candidates, juce::File::findFiles, true, "*");
+                input.findChildFiles (candidates, juce::File::findFiles, folder, "*");
             else
                 candidates.add (input);
         }

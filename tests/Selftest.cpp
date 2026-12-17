@@ -1627,7 +1627,7 @@ void testDecode()
             // Silent fake child reproduces the blocking-pipe case without a real decoder
             // or waiting for the production ten-minute deadline.
             auto fakeFfmpeg = dir.getChildFile ("fake-ffmpeg.sh");
-            fakeFfmpeg.replaceWithText ("#!/bin/sh\\nif [ \\"$2\\" = \\"-version\\" ]; then echo 'ffmpeg version fake'; exit 0; fi\\nexec sleep 8\\n");
+            fakeFfmpeg.replaceWithText ("#!/bin/sh\nif [ \"$2\" = \"-version\" ]; then echo 'ffmpeg version fake'; exit 0; fi\nexec sleep 8\n");
             fakeFfmpeg.setExecutePermission (true);
             DecodeOptions fakeOptions;
             fakeOptions.forceMp3FallbackForTesting = true;
@@ -1669,16 +1669,16 @@ void testSync()
         syncEngine.deck (0).setGrid (174.0, 0.0);
         syncEngine.deck (1).status.effBpm.store (87.0);
         controller.syncTempo();
-        const bool doubleToHalf = std::abs (syncEngine.params["deck1.pitch"].getActual()) < 1.0e-5f;
+        const bool doubleToHalf = std::abs (syncEngine.params["deck1.pitch"].get()) < 1.0e-5f;
         syncEngine.deck (0).setGrid (87.0, 0.0);
         syncEngine.deck (1).status.effBpm.store (174.0);
         controller.syncTempo();
-        const bool halfToDouble = std::abs (syncEngine.params["deck1.pitch"].getActual()) < 1.0e-5f;
+        const bool halfToDouble = std::abs (syncEngine.params["deck1.pitch"].get()) < 1.0e-5f;
         syncEngine.deck (0).setGrid (124.0, 0.0);
         syncEngine.deck (1).status.effBpm.store (128.0);
         controller.syncTempo();
-        const double normalPitch = syncEngine.params["deck1.pitch"].getActual();
-        const int normalRange = (int) std::round (syncEngine.params["deck1.range"].getActual());
+        const double normalPitch = syncEngine.params["deck1.pitch"].get();
+        const int normalRange = (int) std::round (syncEngine.params["deck1.range"].get());
         check (doubleToHalf && halfToDouble,
                "Sync: half-time and double-time BPM ratios fold to zero pitch adjustment");
         check (normalRange == 0 && normalPitch > 0.0 && normalPitch < 1.0,
