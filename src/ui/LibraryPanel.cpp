@@ -84,7 +84,8 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     {
         wallSetupComplete = true;
         wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false); skipWallBtn.setVisible (false);
-        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0); resized(); repaint();
+        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0);
+        wallGoodBtn.setEnabled (wallSelected >= 0); wallBadBtn.setEnabled (wallSelected >= 0); resized(); repaint();
     };
     skipWallBtn.onClick = [this]
     {
@@ -717,7 +718,6 @@ void LibraryPanel::resized()
     const bool showWelcome = ! wallSetupComplete && wallMode;
     wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome);
     buildWallBtn.setVisible (showWelcome); skipWallBtn.setVisible (showWelcome);
-    auto loadButtons = wallDetailBounds.reduced (12).removeFromBottom (62);
     auto feedbackButtons = wallDetailBounds.reduced (12).removeFromBottom (122);
     wallGoodBtn.setBounds (feedbackButtons.removeFromTop (29).reduced (1));
     wallBadBtn.setBounds (feedbackButtons.removeFromTop (29).reduced (1));
