@@ -4,13 +4,18 @@
 
 namespace choom::ui
 {
-// A chrome-only host. The MainComponent retains ownership of the content component;
-// this class only reparents it and controls its presentation on the message thread.
+// A chrome-only host. MainComponent owns the content; this class controls presentation.
 class PanelHost final : public juce::Component
 {
 public:
-    PanelHost (juce::String panelTitle, juce::Component& panelContent, std::function<void()> changed = {})
-        : title (std::move (panelTitle)), content (panelContent), onChanged (std::move (changed))
+    using GroupSelection = std::function<void (PanelHost&, bool additiveToggle)>;
+    using GroupDrag = std::function<void (PanelHost&, juce::Point<int>)>;
+
+    PanelHost (juce::String panelTitle, juce::Component& panelContent,
+               std::function<void()> changed = {},
+               GroupSelection selection = {}, GroupDrag groupDrag = {})
+        : title (std::move (panelTitle)), content (panelContent), onChanged (std::move (changed)),
+          onGroupSelection (std::move (selection)), onGroupDrag (std::move (groupDrag))
     {
         setOpaque (false);
         addAndMakeVisible (content);
@@ -20,7 +25,6 @@ public:
 
     ~PanelHost() override
     {
-        // Content lifetime belongs to MainComponent. Detach before the host is destroyed.
         content.setVisible (false);
         content.setBounds (0, 0, 0, 0);
         content.removeMouseListener (this);
@@ -31,13 +35,15 @@ public:
     {
         g.setColour (Col::panel);
         g.fillRoundedRectangle (getLocalBounds().toFloat(), 5.0f);
-        g.setColour (Col::edge);
-        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 5.0f, 1.0f);
+        g.setColour (groupSelected ? Col::deckA : Col::edge);
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (groupSelected ? 1.5f : 0.5f),
+                                5.0f, groupSelected ? 2.0f : 1.0f);
         g.setColour (Col::panelHi);
         g.fillRoundedRectangle (getLocalBounds().removeFromTop (headerHeight).toFloat(), 5.0f);
         g.setColour (Col::text);
         g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
-        g.drawText (title, 10, 0, juce::jmax (0, getWidth() - 30), headerHeight, juce::Justification::centredLeft);
+        g.drawText (title, 10, 0, juce::jmax (0, getWidth() - 30), headerHeight,
+                    juce::Justification::centredLeft);
         g.setColour (Col::dim);
         g.drawLine ((float) getWidth() - 12.0f, (float) getHeight() - 5.0f,
                     (float) getWidth() - 5.0f, (float) getHeight() - 12.0f, 1.4f);
@@ -51,34 +57,59 @@ public:
         content.setVisible (! collapsed);
     }
 
+    void setGroupSelected (bool shouldBeSelected)
+    {
+        if (groupSelected == shouldBeSelected) return;
+        groupSelected = shouldBeSelected;
+        repaint();
+    }
+
+    bool isGroupSelected() const noexcept { return groupSelected; }
+    bool isCollapsed() const noexcept { return collapsed; }
+
     void mouseDown (const juce::MouseEvent& e) override
     {
+        const auto local = e.getEventRelativeTo (this);
+        const bool inHeader = local.y >= 0 && local.y < headerHeight;
+        resizing = ! collapsed && local.x >= getWidth() - resizeGrip
+                               && local.y >= getHeight() - resizeGrip;
+        dragging = ! resizing && inHeader;
+
+        if (dragging)
+        {
+            const bool additive = e.mods.isCtrlDown();
+            if (onGroupSelection) onGroupSelection (*this, additive);
+            dragging = ! additive;
+        }
+
         dragStart = getBounds();
         pointerStart = e.getScreenPosition();
-        resizing = ! collapsed && e.x >= getWidth() - resizeGrip && e.y >= getHeight() - resizeGrip;
-        dragging = ! resizing && e.y < headerHeight;
+        lastDragDelta = {};
         if (dragging || resizing) toFront (false);
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (! dragging && ! resizing) return;
-        auto delta = e.getScreenPosition() - pointerStart;
-        auto b = dragStart;
+        const auto delta = e.getScreenPosition() - pointerStart;
         if (dragging)
+        {
+            auto b = dragStart;
             b.setPosition (dragStart.getPosition() + delta);
+            constrainToParent (b);
+            setBounds (b);
+            if (onGroupDrag && delta != lastDragDelta)
+                onGroupDrag (*this, delta - lastDragDelta);
+            lastDragDelta = delta;
+        }
         else
         {
+            auto b = dragStart;
             b.setSize (juce::jmax (minimumWidth, dragStart.getWidth() + delta.x),
                        juce::jmax (minimumHeight, dragStart.getHeight() + delta.y));
+            constrainToParent (b);
+            setBounds (b);
         }
-        if (auto* p = getParentComponent())
-        {
-            auto parentBounds = p->getLocalBounds();
-            b.setX (juce::jlimit (parentBounds.getX() - b.getWidth() + 48, parentBounds.getRight() - 48, b.getX()));
-            b.setY (juce::jlimit (parentBounds.getY(), parentBounds.getBottom() - headerHeight, b.getY()));
-        }
-        setBounds (b);
     }
 
     void mouseUp (const juce::MouseEvent&) override
@@ -92,7 +123,8 @@ public:
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (e.y >= headerHeight) return;
+        const auto local = e.getEventRelativeTo (this);
+        if (local.y < 0 || local.y >= headerHeight) return;
         collapsed = ! collapsed;
         if (collapsed) expandedHeight = getHeight();
         setSize (getWidth(), collapsed ? headerHeight : juce::jmax (minimumHeight, expandedHeight));
@@ -100,16 +132,28 @@ public:
         if (onChanged) onChanged();
     }
 
-    bool isCollapsed() const noexcept { return collapsed; }
-
 private:
     static constexpr int headerHeight = 25, resizeGrip = 18, minimumWidth = 180, minimumHeight = 100;
+
+    void constrainToParent (juce::Rectangle<int>& bounds) const
+    {
+        if (auto* parent = getParentComponent())
+        {
+            const auto area = parent->getLocalBounds();
+            bounds.setX (juce::jlimit (area.getX() - bounds.getWidth() + 48,
+                                       area.getRight() - 48, bounds.getX()));
+            bounds.setY (juce::jlimit (area.getY(), area.getBottom() - headerHeight, bounds.getY()));
+        }
+    }
+
     juce::String title;
     juce::Component& content;
     std::function<void()> onChanged;
+    GroupSelection onGroupSelection;
+    GroupDrag onGroupDrag;
     juce::Rectangle<int> dragStart;
-    juce::Point<int> pointerStart;
+    juce::Point<int> pointerStart, lastDragDelta;
     int expandedHeight = 220;
-    bool dragging = false, resizing = false, collapsed = false;
+    bool dragging = false, resizing = false, collapsed = false, groupSelected = false;
 };
 }
