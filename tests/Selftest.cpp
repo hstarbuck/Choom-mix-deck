@@ -1660,7 +1660,6 @@ void testDecode()
                    && timeoutReport.message.containsIgnoreCase ("timed out") && timeoutMs < 4000,
                    "FFmpeg fallback: silent child timeout kills process without waiting for pipe buffer fill",
                    "elapsed=" + juce::String ((juce::int64) timeoutMs) + " ms; " + fakeError);
-           #endif
         }
         else logf ("[SKIP] Decode mp3: neither lame nor an FFmpeg libmp3lame encoder is available\n");
     }
