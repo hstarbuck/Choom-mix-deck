@@ -93,7 +93,8 @@ MainComponent::~MainComponent()
     saveState();
     deviceManager.closeAudioDevice();
     library.save();
-    for (auto& host : panelHosts) host.reset(); // detach borrowed content before destroying owners\n    libraryPanel.reset(); // cancel queued import/analysis callbacks before draining their worker pool
+    for (auto& host : panelHosts) host.reset(); // detach borrowed content before destroying owners
+    libraryPanel.reset(); // cancel queued import/analysis callbacks before draining their worker pool
     for (auto& d : decks) d.reset(); // invalidate deck worker state before waiting for queued decoders
     pool.removeAllJobs (true, -1);   // stop decode/analysis/import workers before their dependencies disappear
     DeckController::drainBackgroundJobs(); // waveform workers also hold the shared format manager
