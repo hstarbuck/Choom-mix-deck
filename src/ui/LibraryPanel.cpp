@@ -131,6 +131,7 @@ void LibraryPanel::filesDropped (const juce::StringArray& paths, int, int)
 
 void LibraryPanel::refresh()
 {
+    const auto previousFocus = selectedPath();
     view.clear();
     const juce::String q = search.getText().trim().toLowerCase();
     auto match = [&] (TrackInfo& t) { return q.isEmpty() || t.title.toLowerCase().contains (q) || t.artist.toLowerCase().contains (q) || t.album.toLowerCase().contains (q); };
@@ -158,8 +159,12 @@ void LibraryPanel::refresh()
         };
         std::stable_sort (view.begin(), view.end(), key);
     }
-    wallSelected = view.empty() ? -1 : juce::jlimit (0, (int) view.size() - 1, wallSelected);
-    wallScrollY = juce::jmax (0, wallScrollY);
+    wallSelected = -1;
+    if (previousFocus.isNotEmpty())
+        for (int i = 0; i < (int) view.size(); ++i) if (view[(size_t) i]->path == previousFocus) { wallSelected = i; break; }
+    if (wallSelected < 0 && ! view.empty()) wallSelected = 0;
+    wallScrollY = 0;
+    rebuildWallOrder();
     table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
     const bool hasSelection = wallMode ? wallSelected >= 0 : table.getSelectedRow() >= 0;
     loadA.setEnabled (hasSelection); loadB.setEnabled (hasSelection);
@@ -266,6 +271,45 @@ void LibraryPanel::analyseRow (int row)
     });
 }
 
+void LibraryPanel::rebuildWallOrder()
+{
+    wallOrder.resize (view.size());
+    for (int i = 0; i < (int) wallOrder.size(); ++i) wallOrder[(size_t) i] = i;
+    if (wallSelected < 0 || wallSelected >= (int) view.size()) return;
+
+    const auto& anchor = *view[(size_t) wallSelected];
+    auto distance = [&anchor] (const TrackInfo& candidate)
+    {
+        if (&candidate == &anchor) return -1.0;
+        double score = 0.0;
+        if (anchor.analysed && candidate.analysed && anchor.bpm > 0.0 && candidate.bpm > 0.0)
+        {
+            double ratio = candidate.bpm / anchor.bpm;
+            while (ratio < 0.5) ratio *= 2.0;
+            while (ratio > 2.0) ratio *= 0.5;
+            score += std::abs (std::log2 (ratio)) * 2.0;
+        }
+        else score += 1.25;
+
+        if (anchor.key >= 0 && candidate.key >= 0)
+        {
+            const int a = anchor.key % 12, b = candidate.key % 12;
+            const int delta = std::abs (a - b);
+            score += (double) juce::jmin (delta, 12 - delta) * 0.22;
+            if (anchor.key / 12 != candidate.key / 12) score += 0.18;
+        }
+        else score += 0.8;
+        return score;
+    };
+
+    std::stable_sort (wallOrder.begin(), wallOrder.end(), [this, &distance] (int a, int b)
+    {
+        if (a == wallSelected) return true;
+        if (b == wallSelected) return false;
+        return distance (*view[(size_t) a]) < distance (*view[(size_t) b]);
+    });
+}
+
 juce::Image LibraryPanel::cachedArtworkFor (const juce::String& path) const
 {
     for (const auto& item : wallArtCache) if (item.path == path) return item.image;
@@ -308,7 +352,7 @@ void LibraryPanel::requestVisibleArtwork()
             });
         });
     };
-    for (int i = first; i < last; ++i) request (view[(size_t) i]->path);
+    for (int i = first; i < last && i < (int) wallOrder.size(); ++i) request (view[(size_t) wallOrder[(size_t) i]]->path);
     if (wallSelected >= 0 && wallSelected < (int) view.size()) request (view[(size_t) wallSelected]->path);
 }
 
@@ -359,10 +403,11 @@ void LibraryPanel::paint (juce::Graphics& g)
     constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
     const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
     wallContentHeight = inset * 2 + ((int) view.size() + columns - 1) / columns * (tileH + gap);
-    for (int i = 0; i < (int) view.size(); ++i)
+    for (int position = 0; position < (int) wallOrder.size(); ++position)
     {
-        const int x = wallBounds.getX() + inset + (i % columns) * (tileW + gap);
-        const int y = wallBounds.getY() + inset + (i / columns) * (tileH + gap) - wallScrollY;
+        const int i = wallOrder[(size_t) position];
+        const int x = wallBounds.getX() + inset + (position % columns) * (tileW + gap);
+        const int y = wallBounds.getY() + inset + (position / columns) * (tileH + gap) - wallScrollY;
         juce::Rectangle<int> card (x, y, tileW, tileH);
         if (! wallBounds.intersects (card)) continue;
         const auto& t = *view[(size_t) i];
@@ -524,9 +569,12 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     if (x < 0 || y < 0) return;
     const int col = x / (tileW + gap), row = y / (tileH + gap);
     if (col >= columns || x % (tileW + gap) >= tileW || y % (tileH + gap) >= tileH) return;
-    const int index = row * columns + col;
-    if (index < 0 || index >= (int) view.size()) return;
+    const int position = row * columns + col;
+    if (position < 0 || position >= (int) wallOrder.size()) return;
+    const int index = wallOrder[(size_t) position];
     wallSelected = index;
+    wallScrollY = 0;
+    rebuildWallOrder();
     loadA.setEnabled (true); loadB.setEnabled (true);
     updateArtwork();
     if (e.mods.isPopupMenu()) rowMenu (index);
@@ -561,8 +609,8 @@ void LibraryPanel::mouseMove (const juce::MouseEvent& e)
             const int col = x / (tileW + gap), row = y / (tileH + gap);
             if (col < columns && x % (tileW + gap) < tileW && y % (tileH + gap) < tileH)
             {
-                const int index = row * columns + col;
-                if (index >= 0 && index < (int) view.size()) nextHover = index;
+                const int position = row * columns + col;
+                if (position >= 0 && position < (int) wallOrder.size()) nextHover = wallOrder[(size_t) position];
             }
         }
     }
