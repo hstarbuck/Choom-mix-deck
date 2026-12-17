@@ -18,6 +18,7 @@
 #include <cstdarg>
 #include <new>
 #include <thread>
+#include <chrono>
 #include <functional>
 #include <array>
 #include <cstdint>
