@@ -712,31 +712,37 @@ void LibraryPanel::resized()
     wallDetailBounds = r.removeFromRight (196);
     r.removeFromRight (8);
     wallBounds = r;
+
     auto welcome = wallBounds.getUnion (wallDetailBounds);
-    const int comboWidth = juce::jmax (200, juce::jmin (340, welcome.getWidth() - 60));
-    const int comboX = welcome.getCentreX() - comboWidth / 2;
-    int comboY = welcome.getY() + 154;
-    wallContext.setBounds (comboX, comboY, comboWidth, 30); comboY += 48;
-    wallJourney.setBounds (comboX, comboY, comboWidth, 30); comboY += 48;
-    wallPriority.setBounds (comboX, comboY, comboWidth, 30); comboY += 42;
-    const int primaryWidth = comboWidth * 2 / 3 - 4;
-    buildWallBtn.setBounds (comboX, comboY, primaryWidth, 34);
-    skipWallBtn.setBounds (comboX + primaryWidth + 8, comboY, comboWidth - primaryWidth - 8, 34);
+    const int sidePad = 24, gap = 10, buildWidth = 128, skipWidth = 78;
+    const int comboWidth = juce::jmax (100, (welcome.getWidth() - sidePad * 2 - gap * 4 - buildWidth - skipWidth) / 3);
+    const int comboY = welcome.getY() + 88;
+    int comboX = welcome.getX() + sidePad;
+    wallContext.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
+    wallJourney.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
+    wallPriority.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
+    buildWallBtn.setBounds (comboX, comboY, buildWidth, 28); comboX += buildWidth + gap;
+    skipWallBtn.setBounds (comboX, comboY, skipWidth, 28);
+
     const bool showWelcome = ! wallSetupComplete && wallMode;
     wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome);
     buildWallBtn.setVisible (showWelcome); skipWallBtn.setVisible (showWelcome);
-    auto feedbackButtons = wallDetailBounds.reduced (12).removeFromBottom (122);
-    wallGoodBtn.setBounds (feedbackButtons.removeFromTop (29).reduced (1));
-    wallBadBtn.setBounds (feedbackButtons.removeFromTop (29).reduced (1));
+
+    const auto inner = wallDetailBounds.reduced (8);
+    const int actionHeight = wallDetailBounds.getHeight() < 190 ? 22 : 25;
+    const int buttonGap = 4;
+    const int halfWidth = (inner.getWidth() - buttonGap) / 2;
+    const int loadY = inner.getBottom() - actionHeight;
+    const int feedbackY = loadY - buttonGap - actionHeight;
+    wallGoodBtn.setBounds (inner.getX(), feedbackY, halfWidth, actionHeight);
+    wallBadBtn.setBounds (inner.getX() + halfWidth + buttonGap, feedbackY, halfWidth, actionHeight);
+    loadA.setBounds (inner.getX(), loadY, halfWidth, actionHeight);
+    loadB.setBounds (inner.getX() + halfWidth + buttonGap, loadY, halfWidth, actionHeight);
     wallGoodBtn.setVisible (wallMode && wallSetupComplete); wallBadBtn.setVisible (wallMode && wallSetupComplete);
-    auto loadButtons = wallDetailBounds.reduced (12).removeFromBottom (62);
-    loadA.setBounds (loadButtons.removeFromTop (29).reduced (1));
-    loadB.setBounds (loadButtons.removeFromTop (29).reduced (1));
     loadA.setVisible (! wallMode || wallSetupComplete); loadB.setVisible (! wallMode || wallSetupComplete);
     table.setBounds (r);
     table.setVisible (! wallMode);
 }
-
 void LibraryPanel::mouseDown (const juce::MouseEvent& e)
 {
     if (! wallMode || ! wallSetupComplete || ! wallBounds.contains (e.getPosition())) return;
