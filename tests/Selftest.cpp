@@ -855,14 +855,15 @@ void testLoops()
     r.d.post (Cmd::Seek, 0, 11.234 * 44100.0); r.run (0.01); r.d.post (Cmd::LoopOut); r.run (0.01);
     check (r.d.status.loopActive.load() && std::abs ((r.d.status.loopOut.load() - r.d.status.loopIn.load()) / 44100.0 - 1.234) < 0.002, "Loop: manual in/out");
 
+    r.d.post (Cmd::Pause); r.run (0.1);
     r.d.post (Cmd::Seek, 0, 30.0 * 44100.0); r.run (0.01);
     check (! r.d.status.loopActive.load() && std::abs (r.d.status.pos.load() - 30.0 * 44100.0) < 2.0,
            "Loop: seek outside loop exits immediately at requested position");
     r.d.post (Cmd::HotCueDown, 3); r.d.post (Cmd::HotCueUp, 3); r.run (0.01);
     r.d.post (Cmd::Seek, 0, 10.5 * 44100.0); r.run (0.01);
     r.d.post (Cmd::LoopToggle); r.run (0.01);
-    r.d.post (Cmd::HotCueDown, 3); r.run (0.01);
-    check (! r.d.status.loopActive.load() && std::abs (r.d.status.pos.load() - 30.0 * 44100.0) < 400.0,
+    r.d.post (Cmd::HotCueDown, 3); r.d.post (Cmd::HotCueUp, 3); r.run (0.01);
+    check (! r.d.status.loopActive.load() && std::abs (r.d.status.pos.load() - 30.0 * 44100.0) < 2.0,
            "Loop: hot cue outside active loop exits loop and preserves hot-cue destination");
 }
 
