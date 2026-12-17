@@ -80,6 +80,13 @@ void DeckEngine::jumpTo (double newPos, bool declick)
     const double len = (double) track->numFrames;
     if (declick) { ghostPos = pos; ghostSpeed = speed * (track->sampleRate / devSR); ghostLeft = ghostTotal = 192; }
     pos = clampv (newPos, 0.0, std::max (0.0, len - 1.0));
+    // An external seek/cue/jump outside the loop is an explicit exit from that loop.
+    // Natural playback wraps below without calling jumpTo(), so loop playback is unchanged.
+    if (loopOn && (pos < loopIn || pos >= loopOut))
+    {
+        loopOn = false;
+        status.loopActive.store (false, std::memory_order_relaxed);
+    }
 }
 
 void DeckEngine::drainCommands()

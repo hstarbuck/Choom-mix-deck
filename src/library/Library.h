@@ -24,6 +24,13 @@ struct TrackInfo
     bool cacheValid() const { auto f = file(); return analysed && f.existsAsFile() && f.getSize() == size && f.getLastModificationTime().toMilliseconds() == mtime; }
 };
 
+struct PreparedTrackInfo
+{
+    juce::String path, title, artist, album;
+    double duration = 0.0, sampleRate = 44100.0;
+    juce::int64 size = 0, mtime = 0;
+};
+
 struct Crate { juce::String name; juce::StringArray paths; };
 
 /** Local track database: metadata, analysis cache, per-track cues, crates/playlists. Message-thread only. Stored as XML. */
@@ -41,6 +48,7 @@ public:
     TrackInfo& addOrUpdate (const juce::File& f, juce::AudioFormatManager& fm);
     int importFiles (const juce::Array<juce::File>& files, juce::AudioFormatManager& fm);
     int importFolder (const juce::File& dir, juce::AudioFormatManager& fm, bool recursive = true);
+    void importPrepared (const std::vector<PreparedTrackInfo>& prepared); // message-thread-only commit of worker metadata
     void remove (const juce::String& path);
     void storeAnalysis (const juce::String& path, const Analysis& a, const juce::File& f);
 

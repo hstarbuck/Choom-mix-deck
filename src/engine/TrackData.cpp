@@ -2,6 +2,7 @@
 #include "PagedAudioSource.h"
 #include <limits>
 #include <set>
+#include <thread>
 
 namespace choom
 {
@@ -367,7 +368,8 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
    #else
     auto bundled = appDir.getChildFile ("ffmpeg");
    #endif
-    const juce::String executable = bundled.existsAsFile() ? bundled.getFullPathName() : juce::String ("ffmpeg");
+    const juce::String executable = opts.ffmpegExecutableForTesting.isNotEmpty() ? opts.ffmpegExecutableForTesting
+                                      : (bundled.existsAsFile() ? bundled.getFullPathName() : juce::String ("ffmpeg"));
 
     // Failure classes are kept apart: process creation, executable launch, FFmpeg decode, missing output, WAV re-entry.
     // A package-manager shim, a moved install or a missing DLL fails this launch check before the MP3 is ever opened.
@@ -375,7 +377,9 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     static std::set<juce::String> launchVerified;
     if (launchVerified.count (executable) == 0)
     {
-        juce::StringArray probeArgs; probeArgs.add (executable); probeArgs.add ("-hide_banner"); probeArgs.add ("-version");
+        juce::StringArray probeArgs; probeArgs.add (executable);
+        for (const auto& a : opts.ffmpegArgumentsPrefixForTesting) probeArgs.add (a);
+        probeArgs.add ("-hide_banner"); probeArgs.add ("-version");
         juce::ChildProcess probe;
         if (! probe.start (probeArgs, juce::ChildProcess::wantStdErr | juce::ChildProcess::wantStdOut))
         { error = "FFmpeg process could not be created: " + executable + ". Place a genuine ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
@@ -394,6 +398,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
 
     auto output = makeTemporaryBackingFile();
     juce::StringArray args; args.add (executable);
+    for (const auto& a : opts.ffmpegArgumentsPrefixForTesting) args.add (a);
     for (const auto* a : { "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-err_detect", "ignore_err", "-i" }) args.add (a);
     args.add (source.getFullPathName());
     for (const auto* a : { "-map", "0:a:0", "-vn", "-sn", "-dn", "-c:a", "pcm_f32le", "-ac", "2" }) args.add (a);
@@ -403,22 +408,57 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     if (! process.start (args, juce::ChildProcess::wantStdErr | juce::ChildProcess::wantStdOut))
     { error = "FFmpeg not found. Install FFmpeg or place ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
 
+    // Pipe reads are deliberately isolated from the supervisor. JUCE's process-output
+    // read can block until the requested buffer fills or the child closes its pipe;
+    // it must never be allowed to stall cancellation or the hard deadline.
     juce::MemoryOutputStream diagnostics;
-    auto drain = [&]
+    std::thread outputReader;
+    try
     {
-        char b[1024];
-        for (;;) { const int n = process.readProcessOutput (b, (int) sizeof (b)); if (n <= 0) break;
-            constexpr size_t cap = 8192; const size_t room = cap - std::min (cap, diagnostics.getDataSize());
-            if (room) diagnostics.write (b, std::min ((size_t) n, room)); }
-    };
-    bool done = false;
-    for (int i = 0; i < 2400; ++i)
-    {
-        if (shouldAbort && shouldAbort()) { process.kill(); process.waitForProcessToFinish (2000); drain(); error = "Cancelled"; return nullptr; }
-        if (process.waitForProcessToFinish (250)) { done = true; drain(); break; }
-        drain();
+        outputReader = std::thread ([&]
+        {
+            char b[1024];
+            for (;;)
+            {
+                const int n = process.readProcessOutput (b, (int) sizeof (b));
+                if (n <= 0) break;
+                constexpr size_t cap = 8192;
+                const size_t room = cap - std::min (cap, diagnostics.getDataSize());
+                if (room != 0) diagnostics.write (b, std::min ((size_t) n, room));
+            }
+        });
     }
-    if (! done) { process.kill(); process.waitForProcessToFinish (2000); drain(); error = "FFmpeg compatibility decode timed out"; return nullptr; }
+    catch (...)
+    {
+        process.kill();
+        process.waitForProcessToFinish (2000);
+        error = "Could not start FFmpeg diagnostic reader thread";
+        return nullptr;
+    }
+
+    constexpr double productionTimeoutMs = 10.0 * 60.0 * 1000.0;
+    const double timeoutMs = opts.ffmpegTimeoutMsForTesting > 0
+                           ? (double) opts.ffmpegTimeoutMsForTesting : productionTimeoutMs;
+    const double deadline = juce::Time::getMillisecondCounterHiRes() + timeoutMs;
+    bool done = false, wasCancelled = false, timedOut = false;
+    while (! done)
+    {
+        if (shouldAbort && shouldAbort()) { wasCancelled = true; break; }
+        if (juce::Time::getMillisecondCounterHiRes() >= deadline) { timedOut = true; break; }
+        done = process.waitForProcessToFinish (50);
+    }
+
+    if (! done)
+    {
+        process.kill();
+        process.waitForProcessToFinish (2000);
+    }
+    // The child has exited (naturally or after kill), so its pipe reaches EOF.
+    outputReader.join();
+
+    if (wasCancelled) { error = "Cancelled"; return nullptr; }
+    if (timedOut) { error = "FFmpeg compatibility decode timed out"; return nullptr; }
+    if (! done) { error = "FFmpeg process could not be stopped after cancellation or timeout"; return nullptr; }
     const auto detail = diagnostics.toString();
     // ChildProcess::getExitCode() is uint32. Cast before constructing a JUCE String:
     // otherwise overload resolution may treat the value as a Unicode character.

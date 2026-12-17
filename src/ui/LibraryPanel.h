@@ -63,6 +63,7 @@ private:
     juce::Image artwork; juce::String artFor;
     std::unique_ptr<juce::FileChooser> chooser;
     std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
+    std::shared_ptr<std::atomic<unsigned>> importGeneration { std::make_shared<std::atomic<unsigned>> (0) };
     bool dirtyTick = false;
 };
 }
