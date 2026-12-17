@@ -336,7 +336,19 @@ void LibraryPanel::requestVisibleArtwork()
         pool.addJob ([aliveFlag, self, fm, path]
         {
             juce::Image image;
-            try { image = TrackData::readTags (juce::File (path), *fm).artwork; } catch (...) {}
+            try
+            {
+                image = TrackData::readTags (juce::File (path), *fm).artwork;
+                if (image.isValid())
+                {
+                    const float scale = juce::jmin (1.0f, 256.0f / (float) juce::jmax (image.getWidth(), image.getHeight()));
+                    if (scale < 1.0f)
+                        image = image.rescaled (juce::jmax (1, juce::roundToInt (image.getWidth() * scale)),
+                                                juce::jmax (1, juce::roundToInt (image.getHeight() * scale)),
+                                                juce::Graphics::highResamplingQuality);
+                }
+            }
+            catch (...) {}
             juce::MessageManager::callAsync ([aliveFlag, self, path, image]
             {
                 if (! aliveFlag->load (std::memory_order_acquire)) return;
@@ -344,7 +356,12 @@ void LibraryPanel::requestVisibleArtwork()
                 if (image.isValid())
                 {
                     self->wallArtCache.push_back ({ path, image });
-                    if (self->wallArtCache.size() > 256) self->wallArtCache.erase (self->wallArtCache.begin());
+                    if (self->wallArtCache.size() > 256)
+                    {
+                        const auto evictedPath = self->wallArtCache.front().path;
+                        self->wallArtCache.erase (self->wallArtCache.begin());
+                        self->wallArtAttempted.removeString (evictedPath);
+                    }
                 }
                 if (self->artFor == path) self->artwork = image;
                 self->repaint();
