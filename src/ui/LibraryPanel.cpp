@@ -343,7 +343,6 @@ void LibraryPanel::resized()
     r.removeFromTop (3);
     crateList.setBounds (r.removeFromLeft (130)); r.removeFromLeft (4); wallBounds = r; table.setBounds (r); table.setVisible (! wallMode);
 }
-}
 
 void LibraryPanel::mouseDown (const juce::MouseEvent& e)
 {
@@ -367,3 +366,5 @@ void LibraryPanel::mouseDoubleClick (const juce::MouseEvent& e)
     if (wallMode && wallBounds.contains (e.getPosition()) && wallSelected >= 0)
         loadRow (wallSelected, -1);
 }
+
+} // namespace choom::ui
