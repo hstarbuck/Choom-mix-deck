@@ -57,6 +57,7 @@ private:
     void analyseRow (int row);
     void updateArtwork();
     void requestVisibleArtwork();
+    void rebuildWallOrder();
     juce::Image cachedArtworkFor (const juce::String& path) const;
     void import (const juce::Array<juce::File>& files, bool folder);
 
@@ -71,6 +72,7 @@ private:
     bool wallMode = true;
     juce::TextButton addFiles { "+ FILES" }, addFolder { "+ FOLDER" }, loadA { "LOAD A" }, loadB { "LOAD B" }, newCrateBtn { "+ CRATE" };
     std::vector<TrackInfo*> view;
+    std::vector<int> wallOrder;
     int sortCol = 1; bool sortFwd = true; int crateSel = 0;   // 0 all, 1 recent, 2.. crates
     struct CachedArtwork { juce::String path; juce::Image image; };
     std::vector<CachedArtwork> wallArtCache;
