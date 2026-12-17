@@ -304,8 +304,7 @@ void LibraryPanel::rebuildWallOrder()
 
     std::stable_sort (wallOrder.begin(), wallOrder.end(), [this, &distance] (int a, int b)
     {
-        if (a == wallSelected) return true;
-        if (b == wallSelected) return false;
+        if (a == wallSelected || b == wallSelected) return a == wallSelected && b != wallSelected;
         return distance (*view[(size_t) a]) < distance (*view[(size_t) b]);
     });
 }
@@ -477,6 +476,18 @@ void LibraryPanel::paint (juce::Graphics& g)
         g.drawText ("YOUR WALL IS WAITING", wallBounds.reduced (20), juce::Justification::centred);
     }
     g.restoreState();
+    if (wallContentHeight > wallBounds.getHeight())
+    {
+        const auto rail = juce::Rectangle<float> ((float) wallBounds.getRight() - 6.0f,
+                                                   (float) wallBounds.getY() + 8.0f, 3.0f,
+                                                   (float) wallBounds.getHeight() - 16.0f);
+        const float thumbH = juce::jmax (24.0f, rail.getHeight() * (float) wallBounds.getHeight() / (float) wallContentHeight);
+        const float maxScroll = (float) (wallContentHeight - wallBounds.getHeight());
+        const float thumbY = rail.getY() + (rail.getHeight() - thumbH) * ((float) wallScrollY / maxScroll);
+        g.setColour (Col::edge); g.fillRoundedRectangle (rail, 1.5f);
+        g.setColour (Col::deckA.withAlpha (0.78f));
+        g.fillRoundedRectangle (juce::Rectangle<float> (rail.getX(), thumbY, rail.getWidth(), thumbH), 1.5f);
+    }
 
     // The focus rail turns a selected tile into a useful DJ decision point.
     g.setColour (Col::panel);
