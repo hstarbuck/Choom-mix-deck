@@ -15,6 +15,7 @@ public:
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void refresh();
     juce::String selectedPath() const { const int r = wallMode ? wallSelected : table.getSelectedRow(); return (r >= 0 && r < (int) view.size()) ? view[(size_t) r]->path : juce::String(); }
     std::function<void (int, const juce::File&)> onLoad;
@@ -60,8 +61,9 @@ private:
     juce::ListBox crateList;
     juce::TextEditor search;
     juce::TextButton wallBtn { "WALL" };
-    juce::Rectangle<int> wallBounds;
-    int wallSelected = -1;
+    juce::Rectangle<int> wallBounds, wallDetailBounds;
+    int wallSelected = -1, wallHover = -1, wallScrollY = 0;
+    int wallContentHeight = 0;
     bool wallMode = true;
     juce::TextButton addFiles { "+ FILES" }, addFolder { "+ FOLDER" }, loadA { "LOAD A" }, loadB { "LOAD B" }, newCrateBtn { "+ CRATE" };
     std::vector<TrackInfo*> view;
