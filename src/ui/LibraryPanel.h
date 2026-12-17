@@ -65,7 +65,9 @@ private:
     juce::TableListBox table;
     juce::ListBox crateList;
     juce::TextEditor search;
-    juce::TextButton wallBtn { "WALL" };
+    juce::TextButton wallBtn { "WALL" }, buildWallBtn { "BUILD MY WALL" };
+    juce::ComboBox wallContext, wallJourney, wallPriority;
+    bool wallSetupComplete = false;
     juce::Rectangle<int> wallBounds, wallDetailBounds;
     int wallSelected = -1, wallHover = -1, wallScrollY = 0;
     int wallContentHeight = 0;
