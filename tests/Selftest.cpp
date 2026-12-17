@@ -1625,16 +1625,23 @@ void testDecode()
 
             }
             else logf ("[SKIP] MP3 FFmpeg fallback lifecycle: FFmpeg executable unavailable\n");
-           #if ! JUCE_WINDOWS
-            // Silent fake child reproduces the blocking-pipe case without a real decoder
-            // or waiting for the production ten-minute deadline.
+            // Silent fake child reproduces the blocking-pipe case on both platforms,
+            // without a real decoder or waiting for the production ten-minute deadline.
+            DecodeOptions fakeOptions;
+            fakeOptions.forceMp3FallbackForTesting = true;
+            fakeOptions.ffmpegTimeoutMsForTesting = 750;
+           #if JUCE_WINDOWS
+            auto fakeFfmpeg = dir.getChildFile ("fake-ffmpeg.ps1");
+            fakeFfmpeg.replaceWithText ("if ($args -contains '-version') { Write-Output 'ffmpeg version fake'; exit 0 }\nStart-Sleep -Seconds 8\nexit 0\n");
+            fakeOptions.ffmpegExecutableForTesting = "powershell.exe";
+            for (const auto* a : { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File" }) fakeOptions.ffmpegArgumentsPrefixForTesting.add (a);
+            fakeOptions.ffmpegArgumentsPrefixForTesting.add (fakeFfmpeg.getFullPathName());
+           #else
             auto fakeFfmpeg = dir.getChildFile ("fake-ffmpeg.sh");
             fakeFfmpeg.replaceWithText ("#!/bin/sh\nif [ \"$2\" = \"-version\" ]; then echo 'ffmpeg version fake'; exit 0; fi\nexec sleep 8\n");
             fakeFfmpeg.setExecutePermission (true);
-            DecodeOptions fakeOptions;
-            fakeOptions.forceMp3FallbackForTesting = true;
             fakeOptions.ffmpegExecutableForTesting = fakeFfmpeg.getFullPathName();
-            fakeOptions.ffmpegTimeoutMsForTesting = 750;
+           #endif
             DecodeReport cancelReport;
             juce::String fakeError;
             const auto cancelStart = std::chrono::steady_clock::now();
@@ -1642,7 +1649,7 @@ void testDecode()
                 [cancelStart] { return std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - cancelStart).count() >= 750; },
                 &cancelReport, fakeOptions);
             const auto cancelMs = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - cancelStart).count();
-            check (cancelledFallback == nullptr && cancelReport.outcome == DecodeOutcome::Cancelled && cancelMs < 2500,
+            check (cancelledFallback == nullptr && cancelReport.outcome == DecodeOutcome::Cancelled && cancelMs < 4000,
                    "FFmpeg fallback: silent child cancellation is serviced independently of blocked pipe reads",
                    "elapsed=" + juce::String ((juce::int64) cancelMs) + " ms; " + fakeError);
             DecodeReport timeoutReport;
@@ -1650,7 +1657,7 @@ void testDecode()
             auto timedOutFallback = TrackData::decode (mp3, fm, fakeError, {}, &timeoutReport, fakeOptions);
             const auto timeoutMs = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - timeoutStart).count();
             check (timedOutFallback == nullptr && timeoutReport.outcome == DecodeOutcome::Failed
-                   && timeoutReport.message.containsIgnoreCase ("timed out") && timeoutMs < 2500,
+                   && timeoutReport.message.containsIgnoreCase ("timed out") && timeoutMs < 4000,
                    "FFmpeg fallback: silent child timeout kills process without waiting for pipe buffer fill",
                    "elapsed=" + juce::String ((juce::int64) timeoutMs) + " ms; " + fakeError);
            #endif

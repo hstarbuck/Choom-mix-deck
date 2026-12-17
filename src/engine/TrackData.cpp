@@ -377,7 +377,9 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
     static std::set<juce::String> launchVerified;
     if (launchVerified.count (executable) == 0)
     {
-        juce::StringArray probeArgs; probeArgs.add (executable); probeArgs.add ("-hide_banner"); probeArgs.add ("-version");
+        juce::StringArray probeArgs; probeArgs.add (executable);
+        for (const auto& a : opts.ffmpegArgumentsPrefixForTesting) probeArgs.add (a);
+        probeArgs.add ("-hide_banner"); probeArgs.add ("-version");
         juce::ChildProcess probe;
         if (! probe.start (probeArgs, juce::ChildProcess::wantStdErr | juce::ChildProcess::wantStdOut))
         { error = "FFmpeg process could not be created: " + executable + ". Place a genuine ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
@@ -396,6 +398,7 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
 
     auto output = makeTemporaryBackingFile();
     juce::StringArray args; args.add (executable);
+    for (const auto& a : opts.ffmpegArgumentsPrefixForTesting) args.add (a);
     for (const auto* a : { "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-err_detect", "ignore_err", "-i" }) args.add (a);
     args.add (source.getFullPathName());
     for (const auto* a : { "-map", "0:a:0", "-vn", "-sn", "-dn", "-c:a", "pcm_f32le", "-ac", "2" }) args.add (a);

@@ -42,6 +42,7 @@ struct DecodeOptions
     bool forcePagedForTesting = false; // deterministic coverage of the paged path with small fixtures
     bool forceMp3FallbackForTesting = false; // exercise FFmpeg source lifetime without relying on decoder failure
     juce::String ffmpegExecutableForTesting; // optional fake executable for process-supervision regression tests
+    juce::StringArray ffmpegArgumentsPrefixForTesting; // arguments used by script-hosted fake executables
     int ffmpegTimeoutMsForTesting = 0;       // zero uses the production 10-minute deadline
 };
 
