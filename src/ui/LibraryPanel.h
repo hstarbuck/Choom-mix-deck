@@ -65,7 +65,7 @@ private:
     juce::TableListBox table;
     juce::ListBox crateList;
     juce::TextEditor search;
-    juce::TextButton wallBtn { "WALL" }, buildWallBtn { "BUILD MY WALL" }, skipWallBtn { "SKIP FOR NOW" };
+    juce::TextButton wallBtn { "WALL" }, buildWallBtn { "BUILD MY WALL" }, skipWallBtn { "SKIP FOR NOW" }, wallGoodBtn { "MORE LIKE THIS" }, wallBadBtn { "NOT THIS DIRECTION" };
     juce::ComboBox wallContext, wallJourney, wallPriority;
     bool wallSetupComplete = false;
     juce::Rectangle<int> wallBounds, wallDetailBounds;
@@ -75,6 +75,7 @@ private:
     juce::TextButton addFiles { "+ FILES" }, addFolder { "+ FOLDER" }, loadA { "LOAD A" }, loadB { "LOAD B" }, newCrateBtn { "+ CRATE" };
     std::vector<TrackInfo*> view;
     std::vector<int> wallOrder;
+    juce::StringArray wallPositive, wallNegative;
     int sortCol = 1; bool sortFwd = true; int crateSel = 0;   // 0 all, 1 recent, 2.. crates
     struct CachedArtwork { juce::String path; juce::Image image; };
     std::vector<CachedArtwork> wallArtCache;
