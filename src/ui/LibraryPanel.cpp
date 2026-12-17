@@ -192,7 +192,6 @@ void LibraryPanel::refresh()
     wallSelected = -1;
     if (previousFocus.isNotEmpty())
         for (int i = 0; i < (int) view.size(); ++i) if (view[(size_t) i]->path == previousFocus) { wallSelected = i; break; }
-    if (wallSelected < 0 && ! view.empty()) wallSelected = 0;
     wallScrollY = 0;
     wallOrder.clear();
     rebuildWallOrder();
