@@ -13,6 +13,8 @@ public:
     ~LibraryPanel() override { alive->store (false); }
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
     void refresh();
     juce::String selectedPath() const { const int r = table.getSelectedRow(); return (r >= 0 && r < (int) view.size()) ? view[(size_t) r]->path : juce::String(); }
     std::function<void (int, const juce::File&)> onLoad;
@@ -57,6 +59,10 @@ private:
     juce::TableListBox table;
     juce::ListBox crateList;
     juce::TextEditor search;
+    juce::TextButton wallBtn { "WALL" };
+    juce::Rectangle<int> wallBounds;
+    int wallSelected = -1;
+    bool wallMode = true;
     juce::TextButton addFiles { "+ FILES" }, addFolder { "+ FOLDER" }, loadA { "LOAD A" }, loadB { "LOAD B" }, newCrateBtn { "+ CRATE" };
     std::vector<TrackInfo*> view;
     int sortCol = 1; bool sortFwd = true; int crateSel = 0;   // 0 all, 1 recent, 2.. crates
