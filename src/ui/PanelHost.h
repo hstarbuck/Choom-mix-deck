@@ -13,7 +13,7 @@ public:
         : title (std::move (panelTitle)), content (panelContent), onChanged (std::move (changed))
     {
         setOpaque (false);
-        addAndMakeVisible (content);
+        addAndMakeVisible (content);\n        content.addMouseListener (this, true);
         setSize (320, 220);
     }
 
@@ -22,7 +22,7 @@ public:
         // Content lifetime belongs to MainComponent. Detach before the host is destroyed.
         content.setVisible (false);
         content.setBounds (0, 0, 0, 0);
-        removeChildComponent (&content);
+        content.removeMouseListener (this);\n        removeChildComponent (&content);
     }
 
     void paint (juce::Graphics& g) override
