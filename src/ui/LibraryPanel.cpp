@@ -91,7 +91,8 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     {
         wallContext.setSelectedId (1); wallJourney.setSelectedId (4); wallPriority.setSelectedId (5);
         wallSetupComplete = true;
-        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0); resized(); repaint();
+        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0);
+        wallGoodBtn.setEnabled (wallSelected >= 0); wallBadBtn.setEnabled (wallSelected >= 0); resized(); repaint();
     };
     wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
     wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
