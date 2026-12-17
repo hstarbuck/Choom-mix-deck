@@ -516,22 +516,20 @@ void LibraryPanel::paint (juce::Graphics& g)
     if (! wallMode) return;
     if (! wallSetupComplete)
     {
-        const auto welcome = wallBounds.getUnion (wallDetailBounds).toFloat();
-        g.setColour (Col::panel); g.fillRoundedRectangle (welcome, 10.0f);
-        g.setColour (Col::edge); g.drawRoundedRectangle (welcome.reduced (0.5f), 10.0f, 1.0f);
-        auto hero = wallBounds.getUnion (wallDetailBounds);
-        g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (11.0f, juce::Font::bold)));
-        g.drawText ("WELCOME TO CHOOM", hero.getX() + 30, hero.getY() + 34, hero.getWidth() - 60, 18, juce::Justification::centredLeft);
-        g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (25.0f, juce::Font::bold)));
-        g.drawText ("LET'S SET THE SCENE.", hero.getX() + 30, hero.getY() + 58, hero.getWidth() - 60, 38, juce::Justification::centredLeft);
-        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (12.0f)));
-        g.drawText ("Three quick signals. BPM and key seed the first pass; Choom can learn richer genre and energy cues as your library grows.",
-                   hero.getX() + 30, hero.getY() + 100, hero.getWidth() - 60, 32, juce::Justification::centredLeft);
-        g.drawText ("01  WHERE WILL YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 20, wallContext.getWidth(), 17, juce::Justification::centredLeft);
-        g.drawText ("02  WHAT KIND OF JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 20, wallJourney.getWidth(), 17, juce::Justification::centredLeft);
-        g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 20, wallPriority.getWidth(), 17, juce::Justification::centredLeft);
-        g.drawText ("Nothing is locked in. The wall learns as you explore.", hero.getX() + 30, buildWallBtn.getY() - 20,
-                    hero.getWidth() - 60, 18, juce::Justification::centredLeft);
+        const auto hero = wallBounds.getUnion (wallDetailBounds);
+        g.setColour (Col::panel); g.fillRoundedRectangle (hero.toFloat(), 10.0f);
+        g.setColour (Col::edge); g.drawRoundedRectangle (hero.toFloat().reduced (0.5f), 10.0f, 1.0f);
+        g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+        g.drawText ("WELCOME TO CHOOM", hero.getX() + 24, hero.getY() + 10, hero.getWidth() - 48, 14, juce::Justification::centredLeft);
+        g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (19.0f, juce::Font::bold)));
+        g.drawText ("LET'S SET THE SCENE.", hero.getX() + 24, hero.getY() + 27, hero.getWidth() - 48, 24, juce::Justification::centredLeft);
+        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.5f)));
+        g.drawText ("BPM and key seed the first pass. Genre and energy cues can join as Choom learns your library.",
+                   hero.getX() + 24, hero.getY() + 52, hero.getWidth() - 48, 15, juce::Justification::centredLeft);
+        g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
+        g.drawText ("01  WHERE DO YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 17, wallContext.getWidth(), 14, juce::Justification::centredLeft);
+        g.drawText ("02  WHAT JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 17, wallJourney.getWidth(), 14, juce::Justification::centredLeft);
+        g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 17, wallPriority.getWidth(), 14, juce::Justification::centredLeft);
         return;
     }
 
@@ -639,61 +637,65 @@ void LibraryPanel::paint (juce::Graphics& g)
         g.fillRoundedRectangle (juce::Rectangle<float> (rail.getX(), thumbY, rail.getWidth(), thumbH), 1.5f);
     }
 
-    // The focus rail turns a selected tile into a useful DJ decision point.
+    // Compact focus rail: the selected tile carries the artwork; this rail carries the decision.
     g.setColour (Col::panel);
     g.fillRoundedRectangle (wallDetailBounds.toFloat(), 8.0f);
     g.setColour (Col::edge);
     g.drawRoundedRectangle (wallDetailBounds.toFloat().reduced (0.5f), 8.0f, 1.0f);
-    auto detail = wallDetailBounds.reduced (12);
+    auto detail = wallDetailBounds.reduced (8);
+    const bool compact = wallDetailBounds.getHeight() < 190;
     g.setColour (Col::amber);
     g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
-    g.drawText ("IN FOCUS", detail.removeFromTop (18), juce::Justification::centredLeft);
-    auto coverBox = detail.removeFromTop (108).reduced (3);
-    const auto focusedArt = artwork.isValid() ? artwork : (wallSelected >= 0 && wallSelected < (int) view.size() ? cachedArtworkFor (view[(size_t) wallSelected]->path) : juce::Image());
-    if (focusedArt.isValid())
-        g.drawImage (focusedArt, coverBox.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
-    else
-    {
-        const auto* t = wallSelected >= 0 && wallSelected < (int) view.size() ? view[(size_t) wallSelected] : nullptr;
-        const auto hue = t != nullptr ? (float) (std::abs (t->title.hashCode()) % 360) / 360.0f : 0.58f;
-        const auto colour = juce::Colour::fromHSV (hue, 0.56f, 0.62f, 1.0f);
-        g.setGradientFill (juce::ColourGradient (colour.brighter (0.2f), coverBox.getTopLeft().toFloat(),
-                                                colour.darker (0.7f), coverBox.getBottomRight().toFloat(), false));
-        g.fillRoundedRectangle (coverBox.toFloat(), 6.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.9f));
-        g.setFont (choom::mkFont (choom::FO (42.0f, juce::Font::bold)));
-        g.drawText (t != nullptr && t->title.isNotEmpty() ? t->title.substring (0, 1).toUpperCase() : "♪",
-                    coverBox, juce::Justification::centred);
-    }
+    g.drawText ("IN FOCUS", detail.removeFromTop (15), juce::Justification::centredLeft);
 
     if (wallSelected >= 0 && wallSelected < (int) view.size())
     {
         const auto& t = *view[(size_t) wallSelected];
-        g.setColour (Col::text);
-        g.setFont (choom::mkFont (choom::FO (14.0f, juce::Font::bold)));
-        g.drawFittedText (t.title, detail.removeFromTop (30), juce::Justification::centredLeft, 2);
-        g.setColour (Col::dim);
-        g.setFont (choom::mkFont (choom::FO (11.0f)));
-        g.drawFittedText (t.artist.isNotEmpty() ? t.artist : "Unknown artist", detail.removeFromTop (20), juce::Justification::centredLeft, 1);
-        detail.removeFromTop (5);
-        auto metric = detail.removeFromTop (24);
-        g.setColour (Col::deckA);
-        g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
         const auto bpm = t.analysed && t.bpm > 0.0 ? juce::String (t.bpm, 1) + " BPM" : "BPM —";
         const auto key = t.analysed && t.key >= 0 ? KeyAnalyzer::camelot (t.key) : "KEY —";
-        g.drawText (bpm + "   " + key, metric, juce::Justification::centredLeft);
-        g.setColour (Col::dim);
-        g.setFont (choom::mkFont (choom::FO (10.5f)));
-        const auto duration = juce::String ((int) t.duration / 60) + ":" + juce::String ((int) t.duration % 60).paddedLeft ('0', 2);
-        g.drawText (duration + "  /  " + juce::File (t.path).getFileName(), detail.removeFromTop (24), juce::Justification::centredLeft, true);
-        g.drawText ("YOUR SIGNAL", wallGoodBtn.getX(), wallGoodBtn.getY() - 16, wallGoodBtn.getWidth(), 14, juce::Justification::centredLeft);
-        g.drawText ("LOAD TO DECK", loadA.getX(), loadA.getY() - 16, loadA.getWidth(), 14, juce::Justification::centredLeft);
+        g.setColour (Col::text);
+        g.setFont (choom::mkFont (choom::FO (compact ? 12.0f : 14.0f, juce::Font::bold)));
+        const auto titleLine = compact ? t.title + "  /  " + t.artist : t.title;
+        g.drawFittedText (titleLine, detail.removeFromTop (compact ? 28 : 24), juce::Justification::centredLeft, 2);
+        if (! compact)
+        {
+            g.setColour (Col::dim);
+            g.setFont (choom::mkFont (choom::FO (10.5f)));
+            g.drawFittedText (t.artist.isNotEmpty() ? t.artist : "Unknown artist", detail.removeFromTop (18), juce::Justification::centredLeft, 1);
+        }
+        g.setColour (Col::deckA);
+        g.setFont (choom::mkFont (choom::FO (compact ? 10.5f : 11.5f, juce::Font::bold)));
+        g.drawText (bpm + "   /   " + key, detail.removeFromTop (compact ? 18 : 20), juce::Justification::centredLeft);
+
+        if (! compact)
+        {
+            g.setColour (Col::dim);
+            g.setFont (choom::mkFont (choom::FO (10.0f)));
+            const auto duration = juce::String ((int) t.duration / 60) + ":" + juce::String ((int) t.duration % 60).paddedLeft ('0', 2);
+            g.drawFittedText (duration + "  /  " + juce::File (t.path).getFileName(), detail.removeFromTop (18), juce::Justification::centredLeft, 1);
+            auto miniArt = detail.removeFromTop (58).reduced (1);
+            const auto focusedArt = artwork.isValid() ? artwork : cachedArtworkFor (t.path);
+            if (focusedArt.isValid())
+                g.drawImage (focusedArt, miniArt.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+            else
+            {
+                const auto hue = (float) (std::abs (t.title.hashCode()) % 360) / 360.0f;
+                const auto tint = juce::Colour::fromHSV (hue, 0.55f, 0.55f, 1.0f);
+                g.setGradientFill (juce::ColourGradient (tint.brighter (0.2f), miniArt.getTopLeft().toFloat(),
+                                                        tint.darker (0.6f), miniArt.getBottomRight().toFloat(), false));
+                g.fillRoundedRectangle (miniArt.toFloat(), 4.0f);
+            }
+            g.setColour (Col::dim);
+            g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
+            g.drawText ("YOUR SIGNAL", wallGoodBtn.getX(), wallGoodBtn.getY() - 13, wallGoodBtn.getWidth(), 12, juce::Justification::centredLeft);
+            g.drawText ("LOAD TO DECK", loadA.getX(), loadA.getY() - 13, loadA.getWidth(), 12, juce::Justification::centredLeft);
+        }
     }
     else
     {
         g.setColour (Col::dim);
-        g.setFont (choom::mkFont (choom::FO (12.0f)));
-        g.drawFittedText ("Choose a track to bring it into focus.", detail, juce::Justification::topLeft, 2);
+        g.setFont (choom::mkFont (choom::FO (11.0f)));
+        g.drawFittedText ("Choose a track on the wall to set the musical anchor.", detail, juce::Justification::topLeft, 3);
     }
 }
 
