@@ -19,17 +19,33 @@ MainComponent::MainComponent()
 
     for (int d = 0; d < kNumDecks; ++d)
     {
-        deckPanels[d] = std::make_unique<DeckPanel> (*decks[d], engine); addAndMakeVisible (*deckPanels[d]);
-        waves[d] = std::make_unique<WaveformView> (decks[d]->engine, decks[d]->jog, d); addAndMakeVisible (*waves[d]);
+        deckPanels[d] = std::make_unique<DeckPanel> (*decks[d], engine);
+        waves[d] = std::make_unique<WaveformView> (decks[d]->engine, decks[d]->jog, d);
         waves[d]->hotCueColour = [this, d] (int i) { return decks[d]->hotCueColour (i); };
-        overviews[d] = std::make_unique<OverviewView> (decks[d]->engine, d); addAndMakeVisible (*overviews[d]);
+        overviews[d] = std::make_unique<OverviewView> (decks[d]->engine, d);
         decks[d]->onTrackChanged = [this, d] { auto t = decks[d]->track(); waves[d]->setTrack (t); overviews[d]->setTrack (t); persist(); if (libraryPanel) libraryPanel->refresh(); };
         decks[d]->onError = [this] (const juce::String& e) { toast.setText (e, juce::dontSendNotification); toastTicks = 150; };
     }
-    mixer = std::make_unique<MixerPanel> (engine); addAndMakeVisible (*mixer);
-    fxPanel = std::make_unique<FxPanel> (engine); addAndMakeVisible (*fxPanel);
-    libraryPanel = std::make_unique<LibraryPanel> (library, formats, pool); addAndMakeVisible (*libraryPanel);
+    mixer = std::make_unique<MixerPanel> (engine);
+    fxPanel = std::make_unique<FxPanel> (engine);
+    libraryPanel = std::make_unique<LibraryPanel> (library, formats, pool);
     libraryPanel->onLoad = [this] (int d, const juce::File& f) { loadToDeck (d, f); };
+
+    // Hosts borrow the content; MainComponent remains its sole owner.
+    auto makeHost = [this] (int slot, const juce::String& name, juce::Component& content)
+    {
+        panelHosts[slot] = std::make_unique<PanelHost> (name, content, [this] { persist(); });
+        addAndMakeVisible (*panelHosts[slot]);
+    };
+    makeHost (0, "DECK A", *deckPanels[0]);
+    makeHost (1, "DECK B", *deckPanels[1]);
+    makeHost (2, "WAVEFORM A", *waves[0]);
+    makeHost (3, "WAVEFORM B", *waves[1]);
+    makeHost (4, "OVERVIEW A", *overviews[0]);
+    makeHost (5, "OVERVIEW B", *overviews[1]);
+    makeHost (6, "MIXER", *mixer);
+    makeHost (7, "EFFECTS", *fxPanel);
+    makeHost (8, "LIBRARY / WALL", *libraryPanel);
 
     for (auto* l : { &statusLabel, &recTime, &midiLabel, &toast }) addAndMakeVisible (*l);
     if (library.loadWarning().isNotEmpty()) { toast.setText (library.loadWarning(), juce::dontSendNotification); toastTicks = 900; }
@@ -77,7 +93,7 @@ MainComponent::~MainComponent()
     saveState();
     deviceManager.closeAudioDevice();
     library.save();
-    libraryPanel.reset(); // cancel queued import/analysis callbacks before draining their worker pool
+    for (auto& host : panelHosts) host.reset(); // detach borrowed content before destroying owners\n    libraryPanel.reset(); // cancel queued import/analysis callbacks before draining their worker pool
     for (auto& d : decks) d.reset(); // invalidate deck worker state before waiting for queued decoders
     pool.removeAllJobs (true, -1);   // stop decode/analysis/import workers before their dependencies disappear
     DeckController::drainBackgroundJobs(); // waveform workers also hold the shared format manager
@@ -175,23 +191,24 @@ void MainComponent::resized()
     settingsBtn.setBounds (head.removeFromRight (92).reduced (2)); keysBtn.setBounds (head.removeFromRight (60).reduced (2));
     folderBtn.setBounds (head.removeFromRight (30).reduced (2)); recBtn.setBounds (head.removeFromRight (58).reduced (2)); recTime.setBounds (head.removeFromRight (70));
     head.removeFromLeft (190); midiLabel.setBounds (head.removeFromLeft (200)); statusLabel.setBounds (head.removeFromRight (460)); toast.setBounds (head);
-    r.reduce (4, 4);
-    const int wavesH = juce::jlimit (150, 240, (int) (r.getHeight() * 0.20f));
-    auto wz = r.removeFromTop (wavesH);
-    const int bottomH = juce::jlimit (190, 300, (int) (r.getHeight() * 0.28f));
-    auto bottom = r.removeFromBottom (bottomH);
-    for (int d = 0; d < kNumDecks; ++d)
-    {
-        auto row = d == 0 ? wz.removeFromTop (wz.getHeight() / 2) : wz;
-        row.reduce (0, 1); overviews[d]->setBounds (row.removeFromBottom (std::max (18, row.getHeight() / 4))); waves[d]->setBounds (row);
-    }
-    r.removeFromTop (4); r.removeFromBottom (4);
-    const int mixW = juce::jlimit (340, 430, (int) (r.getWidth() * 0.255f));
-    auto mid = r.withSizeKeepingCentre (mixW, r.getHeight());
-    mixer->setBounds (mid);
-    deckPanels[0]->setBounds (r.removeFromLeft ((r.getWidth() - mixW) / 2).reduced (2, 0));
-    deckPanels[1]->setBounds (r.removeFromRight (r.getWidth() - mixW).reduced (2, 0));
-    libraryPanel->setBounds (bottom.removeFromLeft ((int) (bottom.getWidth() * 0.64f)).reduced (2, 0)); fxPanel->setBounds (bottom.reduced (2, 0));
+    r.reduce (6, 6);
+    const int gap = 6;
+    auto top = r.removeFromTop (juce::jmax (260, (int) (r.getHeight() * 0.43f)));
+    auto bottom = r.removeFromBottom (juce::jmax (170, (int) (r.getHeight() * 0.28f)));
+    auto middle = r;
+    const int col = (top.getWidth() - 2 * gap) / 3;
+    panelHosts[0]->setBounds (top.removeFromLeft (col)); top.removeFromLeft (gap);
+    panelHosts[6]->setBounds (top.removeFromLeft (col)); top.removeFromLeft (gap);
+    panelHosts[1]->setBounds (top);
+    const int halfH = (middle.getHeight() - gap) / 2;
+    auto waveA = middle.removeFromTop (halfH); middle.removeFromTop (gap); auto waveB = middle;
+    const int waveW = (waveA.getWidth() - 2 * gap) / 3;
+    panelHosts[2]->setBounds (waveA.removeFromLeft (waveW)); waveA.removeFromLeft (gap);
+    panelHosts[4]->setBounds (waveA.removeFromLeft (waveW)); waveA.removeFromLeft (gap);
+    panelHosts[7]->setBounds (waveA);
+    panelHosts[3]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
+    panelHosts[5]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
+    panelHosts[8]->setBounds (bottom);
 }
 
 void MainComponent::openSettings()
