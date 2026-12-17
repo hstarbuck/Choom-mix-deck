@@ -18,7 +18,7 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
-    loadA.onClick = [this] { loadRow (table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (table.getSelectedRow(), 1); };
+    loadA.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 1); };
     addFiles.onClick = [this]
     {
         chooser = std::make_unique<juce::FileChooser> ("Add audio files", juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
