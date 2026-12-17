@@ -49,6 +49,37 @@ int Library::importFolder (const juce::File& dir, juce::AudioFormatManager& fm, 
     return importFiles (found, fm);
 }
 
+void Library::importPrepared (const std::vector<PreparedTrackInfo>& prepared)
+{
+    int imported = 0;
+    for (const auto& p : prepared)
+    {
+        if (p.path.isEmpty()) continue;
+        auto* t = find (p.path);
+        if (t == nullptr)
+        {
+            items.push_back (std::make_unique<TrackInfo>());
+            t = items.back().get();
+            t->path = p.path;
+        }
+
+        const bool changed = (t->size != p.size || t->mtime != p.mtime);
+        if (changed || t->title.isEmpty())
+        {
+            t->title = p.title.isNotEmpty() ? p.title : juce::File (p.path).getFileNameWithoutExtension();
+            t->artist = p.artist;
+            t->album = p.album;
+            t->sampleRate = p.sampleRate > 0.0 ? p.sampleRate : 44100.0;
+            t->duration = p.duration;
+            if (changed) { t->analysed = false; t->bpm = 0.0; t->key = -1; }
+            t->size = p.size;
+            t->mtime = p.mtime;
+        }
+        ++imported;
+    }
+    if (imported > 0) { dirty = true; save(); }
+}
+
 void Library::remove (const juce::String& path)
 {
     items.erase (std::remove_if (items.begin(), items.end(), [&] (auto& t) { return t->path == path; }), items.end());

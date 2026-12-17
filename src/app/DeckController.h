@@ -28,6 +28,7 @@ public:
     void tapTempo();
     // sync
     void syncTempo();
+    static void drainBackgroundJobs(); // call before the shared AudioFormatManager is destroyed
     void syncBeat()                                     { engine.post (Cmd::SyncBeat); }
     // cues
     void setHotCueLabel (int i, const juce::String& s);

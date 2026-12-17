@@ -41,6 +41,8 @@ struct DecodeOptions
     juce::int64 extraBytes = 0;       // caller-estimated scratch memory to reserve on top of the source cache/buffer
     bool forcePagedForTesting = false; // deterministic coverage of the paged path with small fixtures
     bool forceMp3FallbackForTesting = false; // exercise FFmpeg source lifetime without relying on decoder failure
+    juce::String ffmpegExecutableForTesting; // optional fake executable for process-supervision regression tests
+    int ffmpegTimeoutMsForTesting = 0;       // zero uses the production 10-minute deadline
 };
 
 /** Structured diagnostics.  Positions named 'failedRequest*' are the START of a failed read request, not the exact failing frame. */

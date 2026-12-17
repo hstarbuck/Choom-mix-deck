@@ -794,6 +794,33 @@ void testLibrarySaveIntegrity()
     dir.deleteRecursively();
 }
 
+void testLibraryPreparedImport()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_import_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    const auto audioFile = dir.getChildFile ("prepared.wav");
+    audioFile.replaceWithData ("fixture", 7);
+    Library lib (dir);
+    PreparedTrackInfo item;
+    item.path = audioFile.getFullPathName(); item.title = "Prepared title"; item.artist = "Prepared artist";
+    item.album = "Prepared album"; item.duration = 123.5; item.sampleRate = 48000.0;
+    item.size = audioFile.getSize(); item.mtime = audioFile.getLastModificationTime().toMilliseconds();
+    lib.importPrepared ({ item });
+    auto* track = lib.find (item.path);
+    const bool inserted = track != nullptr && track->title == item.title && track->artist == item.artist
+                       && std::abs (track->duration - item.duration) < 1.0e-9 && track->sampleRate == item.sampleRate;
+    if (track != nullptr) { track->analysed = true; track->bpm = 128.0; }
+    auto unchanged = item; unchanged.title = "Should not overwrite unchanged metadata";
+    lib.importPrepared ({ unchanged });
+    const bool preserved = track != nullptr && track->title == item.title && track->analysed && track->bpm == 128.0;
+    auto changed = item; ++changed.size; changed.title = "Updated title";
+    lib.importPrepared ({ changed });
+    const bool invalidated = track != nullptr && track->title == "Updated title" && ! track->analysed && track->bpm == 0.0;
+    check (inserted && preserved && invalidated,
+           "Library import: prepared metadata commits on message thread and preserves/invalidates analysis by file identity");
+    dir.deleteRecursively();
+}
+
 void testLoops()
 {
     Rig r (rampTrack());
@@ -826,6 +853,16 @@ void testLoops()
     r.d.post (Cmd::Seek, 0, 10.0 * 44100.0); r.run (0.01); r.d.post (Cmd::LoopIn); r.run (0.01);
     r.d.post (Cmd::Seek, 0, 11.234 * 44100.0); r.run (0.01); r.d.post (Cmd::LoopOut); r.run (0.01);
     check (r.d.status.loopActive.load() && std::abs ((r.d.status.loopOut.load() - r.d.status.loopIn.load()) / 44100.0 - 1.234) < 0.002, "Loop: manual in/out");
+
+    r.d.post (Cmd::Seek, 0, 30.0 * 44100.0); r.run (0.01);
+    check (! r.d.status.loopActive.load() && std::abs (r.d.status.pos.load() - 30.0 * 44100.0) < 2.0,
+           "Loop: seek outside loop exits immediately at requested position");
+    r.d.post (Cmd::HotCueDown, 3); r.d.post (Cmd::HotCueUp, 3); r.run (0.01);
+    r.d.post (Cmd::Seek, 0, 10.5 * 44100.0); r.run (0.01);
+    r.d.post (Cmd::LoopToggle); r.run (0.01);
+    r.d.post (Cmd::HotCueDown, 3); r.run (0.01);
+    check (! r.d.status.loopActive.load() && std::abs (r.d.status.pos.load() - 30.0 * 44100.0) < 400.0,
+           "Loop: hot cue outside active loop exits loop and preserves hot-cue destination");
 }
 
 // ============================================================================================ MIXER
@@ -1586,6 +1623,35 @@ void testDecode()
 
             }
             else logf ("[SKIP] MP3 FFmpeg fallback lifecycle: FFmpeg executable unavailable\n");
+           #if ! JUCE_WINDOWS
+            // Silent fake child reproduces the blocking-pipe case without a real decoder
+            // or waiting for the production ten-minute deadline.
+            auto fakeFfmpeg = dir.getChildFile ("fake-ffmpeg.sh");
+            fakeFfmpeg.replaceWithText ("#!/bin/sh\\nif [ \\"$2\\" = \\"-version\\" ]; then echo 'ffmpeg version fake'; exit 0; fi\\nexec sleep 8\\n");
+            fakeFfmpeg.setExecutePermission (true);
+            DecodeOptions fakeOptions;
+            fakeOptions.forceMp3FallbackForTesting = true;
+            fakeOptions.ffmpegExecutableForTesting = fakeFfmpeg.getFullPathName();
+            fakeOptions.ffmpegTimeoutMsForTesting = 750;
+            DecodeReport cancelReport;
+            juce::String fakeError;
+            const auto cancelStart = std::chrono::steady_clock::now();
+            auto cancelledFallback = TrackData::decode (mp3, fm, fakeError,
+                [cancelStart] { return std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - cancelStart).count() >= 750; },
+                &cancelReport, fakeOptions);
+            const auto cancelMs = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - cancelStart).count();
+            check (cancelledFallback == nullptr && cancelReport.outcome == DecodeOutcome::Cancelled && cancelMs < 2500,
+                   "FFmpeg fallback: silent child cancellation is serviced independently of blocked pipe reads",
+                   "elapsed=" + juce::String ((juce::int64) cancelMs) + " ms; " + fakeError);
+            DecodeReport timeoutReport;
+            const auto timeoutStart = std::chrono::steady_clock::now();
+            auto timedOutFallback = TrackData::decode (mp3, fm, fakeError, {}, &timeoutReport, fakeOptions);
+            const auto timeoutMs = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - timeoutStart).count();
+            check (timedOutFallback == nullptr && timeoutReport.outcome == DecodeOutcome::Failed
+                   && timeoutReport.message.containsIgnoreCase ("timed out") && timeoutMs < 2500,
+                   "FFmpeg fallback: silent child timeout kills process without waiting for pipe buffer fill",
+                   "elapsed=" + juce::String ((juce::int64) timeoutMs) + " ms; " + fakeError);
+           #endif
         }
         else logf ("[SKIP] Decode mp3: neither lame nor an FFmpeg libmp3lame encoder is available\n");
     }
@@ -1594,6 +1660,32 @@ void testDecode()
 
 void testSync()
 {
+    {
+        AudioEngine syncEngine;
+        Library syncLibrary (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_sync_test"));
+        juce::AudioFormatManager syncFormats;
+        juce::ThreadPool syncPool (1);
+        DeckController controller (0, syncEngine, syncLibrary, syncFormats, syncPool);
+        syncEngine.deck (0).setGrid (174.0, 0.0);
+        syncEngine.deck (1).status.effBpm.store (87.0);
+        controller.syncTempo();
+        const bool doubleToHalf = std::abs (syncEngine.params["deck1.pitch"].getActual()) < 1.0e-5f;
+        syncEngine.deck (0).setGrid (87.0, 0.0);
+        syncEngine.deck (1).status.effBpm.store (174.0);
+        controller.syncTempo();
+        const bool halfToDouble = std::abs (syncEngine.params["deck1.pitch"].getActual()) < 1.0e-5f;
+        syncEngine.deck (0).setGrid (124.0, 0.0);
+        syncEngine.deck (1).status.effBpm.store (128.0);
+        controller.syncTempo();
+        const double normalPitch = syncEngine.params["deck1.pitch"].getActual();
+        const int normalRange = (int) std::round (syncEngine.params["deck1.range"].getActual());
+        check (doubleToHalf && halfToDouble,
+               "Sync: half-time and double-time BPM ratios fold to zero pitch adjustment");
+        check (normalRange == 0 && normalPitch > 0.0 && normalPitch < 1.0,
+               "Sync: ordinary tempo differences still select the smallest suitable pitch range",
+               "range=" + juce::String (normalRange) + " pitch=" + juce::String (normalPitch, 3));
+    }
+
     AudioEngine e; e.prepare (SR, 512);
     auto a = clickTrack (124.0, 0.2, 40.0), b = clickTrack (128.0, 0.5, 40.0);
     settle (e, 0, a); settle (e, 1, b);
@@ -1631,7 +1723,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);

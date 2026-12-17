@@ -36,17 +36,93 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
 
 void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
 {
-    int n = 0;
-    for (auto& f : files) n += folder ? lib.importFolder (f, formats, true) : lib.importFiles ({ f }, formats);
-    juce::ignoreUnused (n);
-    refresh();
+    if (files.isEmpty()) return;
+
+    const auto aliveFlag = alive;
+    const auto generation = importGeneration;
+    const unsigned myGeneration = generation->fetch_add (1, std::memory_order_acq_rel) + 1;
+    auto* self = this;
+    auto* fm = &formats;
+    const auto inputs = files;
+    addFiles.setEnabled (false);
+    addFolder.setEnabled (false);
+    addFiles.setButtonText ("IMPORTING...");
+    addFolder.setButtonText (folder ? "SCANNING..." : "IMPORTING...");
+
+    pool.addJob ([aliveFlag, generation, myGeneration, self, fm, inputs, folder]
+    {
+        const auto cancelled = [aliveFlag, generation, myGeneration]
+        {
+            return ! aliveFlag->load (std::memory_order_acquire)
+                || generation->load (std::memory_order_acquire) != myGeneration;
+        };
+
+        juce::Array<juce::File> candidates;
+        for (const auto& input : inputs)
+        {
+            if (cancelled()) return;
+            if (input.isDirectory())
+                input.findChildFiles (candidates, juce::File::findFiles, true, "*");
+            else
+                candidates.add (input);
+        }
+
+        std::vector<PreparedTrackInfo> prepared;
+        prepared.reserve ((size_t) candidates.size());
+        for (const auto& file : candidates)
+        {
+            if (cancelled()) return;
+            if (! Library::isAudioFile (file)) continue;
+
+            PreparedTrackInfo item;
+            item.path = file.getFullPathName();
+            try
+            {
+                const auto tags = TrackData::readTags (file, *fm);
+                item.title = tags.title;
+                item.artist = tags.artist;
+                item.album = tags.album;
+            }
+            catch (...) {}
+
+            try
+            {
+                std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (file));
+                if (reader != nullptr && reader->sampleRate > 0.0)
+                {
+                    item.sampleRate = reader->sampleRate;
+                    item.duration = (double) reader->lengthInSamples / reader->sampleRate;
+                }
+            }
+            catch (...) {}
+
+            // Snapshot file identity after metadata extraction so a concurrently
+            // replaced file is not cached against the earlier version's timestamp.
+            item.size = file.getSize();
+            item.mtime = file.getLastModificationTime().toMilliseconds();
+            if (cancelled()) return;
+            prepared.push_back (std::move (item));
+        }
+
+        juce::MessageManager::callAsync ([aliveFlag, generation, myGeneration, self, prepared = std::move (prepared)] () mutable
+        {
+            if (! aliveFlag->load (std::memory_order_acquire)
+                || generation->load (std::memory_order_acquire) != myGeneration) return;
+            self->lib.importPrepared (prepared);
+            self->addFiles.setEnabled (true);
+            self->addFolder.setEnabled (true);
+            self->addFiles.setButtonText ("+ FILES");
+            self->addFolder.setButtonText ("+ FOLDER");
+            self->refresh();
+        });
+    });
 }
 
-void LibraryPanel::filesDropped (const juce::StringArray& f, int, int)
+void LibraryPanel::filesDropped (const juce::StringArray& paths, int, int)
 {
-    int n = 0;
-    for (auto& s : f) { juce::File file (s); if (file.isDirectory()) n += lib.importFolder (file, formats, true); else if (Library::isAudioFile (file)) n += lib.importFiles ({ file }, formats); }
-    juce::ignoreUnused (n); refresh();
+    juce::Array<juce::File> files;
+    for (const auto& path : paths) files.add (juce::File (path));
+    import (files, true);
 }
 
 void LibraryPanel::refresh()

@@ -2,6 +2,7 @@
 #include "../analysis/BpmAnalyzer.h"
 #include "../ui/LookAndFeel.h"
 #include <limits>
+#include <cmath>
 
 namespace choom
 {
@@ -14,6 +15,13 @@ juce::ThreadPool& sharedWaveformPool()
     static juce::ThreadPool pool (1);
     return pool;
 }
+}
+
+void DeckController::drainBackgroundJobs()
+{
+    // Deck owners must first be destroyed (which cancels their jobs) and their
+    // decode pool drained, so no later task can enqueue another waveform job.
+    sharedWaveformPool().removeAllJobs (true, -1);
 }
 DeckController::DeckController (int idx, AudioEngine& e, Library& l, juce::AudioFormatManager& fm, juce::ThreadPool& p)
     : engine (e.deck (idx)), jog (e.deck (idx)), index (idx), audio (e), lib (l), formats (fm), pool (p)
@@ -99,6 +107,7 @@ void DeckController::loadFile (const juce::File& f)
                     return ! state->alive.load (std::memory_order_acquire)
                         || t->backgroundCancel.load (std::memory_order_acquire);
                 };
+                if (cancelled()) return;
                 std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (decoderFile));
                 juce::int64 failedAt = -1;
                 bool ok = false;
@@ -143,6 +152,7 @@ void DeckController::loadFile (const juce::File& f)
                         return ! state->alive.load (std::memory_order_acquire)
                             || t->backgroundCancel.load (std::memory_order_acquire);
                     };
+                    if (cancelled()) return;
                     std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (decoderFile));
                     if (reader == nullptr || reader->sampleRate <= 0.0 || cancelled()) return;
 
@@ -289,10 +299,30 @@ void DeckController::syncTempo()
 {
     auto& other = audio.deck (1 - index);
     const double ob = other.effectiveBpm(), mb = engine.gridBpm.load();
-    if (ob < 20 || mb < 20) return;
-    const double needed = ob / mb - 1.0;
+    if (! std::isfinite (ob) || ! std::isfinite (mb) || ob < 20 || mb < 20) return;
+
+    // DJs commonly treat half/double-time grids as equivalent. Fold the raw
+    // ratio by powers of two before calculating pitch, choosing the equivalent
+    // inside the supported 0.5x..1.5x playback interval with the least movement.
+    const double ratio = ob / mb;
+    if (! std::isfinite (ratio) || ratio <= 0.0) return;
+    const int octave = (int) std::floor (std::log2 (ratio));
+    double folded = 0.0, bestDistance = std::numeric_limits<double>::max();
+    for (int k = octave - 2; k <= octave + 2; ++k)
+    {
+        const double candidate = std::ldexp (ratio, -k);
+        if (candidate < 0.5 || candidate > 1.5) continue;
+        const double distance = std::abs (candidate - 1.0);
+        if (distance < bestDistance) { bestDistance = distance; folded = candidate; }
+    }
+    if (bestDistance == std::numeric_limits<double>::max()) return;
+
+    const double needed = folded - 1.0;
     static const double ranges[4] = { 0.06, 0.10, 0.16, 0.50 };
-    int ri = 3; for (int i = 0; i < 4; ++i) if (std::abs (needed) <= ranges[i] * 0.995) { ri = i; break; }
+    if (std::abs (needed) > ranges[3] + 1.0e-9) return;
+    int ri = 3;
+    for (int i = 0; i < 3; ++i)
+        if (std::abs (needed) <= ranges[i] * 0.995) { ri = i; break; }
     P ("range").setActual ((float) ri);
     P ("pitch").setActual ((float) clampv (needed / ranges[ri], -1.0, 1.0));
     engine.post (Cmd::SyncBeat);
