@@ -51,7 +51,7 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     {
         wallSetupComplete = true;
         wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false); skipWallBtn.setVisible (false);
-        rebuildWallOrder(); requestVisibleArtwork(); resized(); repaint();
+        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0); resized(); repaint();
     };
     skipWallBtn.onClick = [this]
     {
