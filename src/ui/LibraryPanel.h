@@ -74,7 +74,7 @@ private:
     int sortCol = 1; bool sortFwd = true; int crateSel = 0;   // 0 all, 1 recent, 2.. crates
     struct CachedArtwork { juce::String path; juce::Image image; };
     std::vector<CachedArtwork> wallArtCache;
-    juce::StringArray wallArtPending;
+    juce::StringArray wallArtPending, wallArtAttempted;
     juce::Image artwork; juce::String artFor;
     std::unique_ptr<juce::FileChooser> chooser;
     std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
