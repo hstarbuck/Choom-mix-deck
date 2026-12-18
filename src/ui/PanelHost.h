@@ -20,6 +20,10 @@ public:
         setOpaque (false);
         addAndMakeVisible (content);
         content.addMouseListener (this, true);
+        resizeGripComponent.setInterceptsMouseClicks (true, false);
+        resizeGripComponent.setMouseCursor (juce::MouseCursor::BottomRightCornerResizeCursor);
+        addAndMakeVisible (resizeGripComponent);
+        resizeGripComponent.addMouseListener (this, false);
         setSize (320, 220);
     }
 
@@ -28,6 +32,8 @@ public:
         content.setVisible (false);
         content.setBounds (0, 0, 0, 0);
         content.removeMouseListener (this);
+        resizeGripComponent.removeMouseListener (this);
+        removeChildComponent (&resizeGripComponent);
         removeChildComponent (&content);
     }
 
@@ -54,6 +60,7 @@ public:
     void resized() override
     {
         content.setBounds (getLocalBounds().withTrimmedTop (headerHeight).reduced (2));
+        resizeGripComponent.setBounds (getWidth() - resizeGrip, getHeight() - resizeGrip, resizeGrip, resizeGrip);
         content.setVisible (! collapsed);
     }
 
@@ -71,8 +78,9 @@ public:
     {
         const auto local = e.getEventRelativeTo (this);
         const bool inHeader = local.y >= 0 && local.y < headerHeight;
-        resizing = ! collapsed && local.x >= getWidth() - resizeGrip
-                               && local.y >= getHeight() - resizeGrip;
+        // Resizing is only initiated by the dedicated grip, never by a control
+        // that happens to occupy the panel's bottom-right corner.
+        resizing = ! collapsed && e.eventComponent == &resizeGripComponent;
         dragging = ! resizing && inHeader;
 
         if (dragging)
@@ -147,6 +155,7 @@ private:
 
     juce::String title;
     juce::Component& content;
+    juce::Component resizeGripComponent;
     std::function<void()> onChanged;
     GroupSelection onGroupSelection;
     GroupDrag onGroupDrag;
