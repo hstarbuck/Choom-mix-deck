@@ -34,7 +34,33 @@ MainComponent::MainComponent()
     // Hosts borrow the content; MainComponent remains its sole owner.
     auto makeHost = [this] (int slot, const juce::String& name, juce::Component& content)
     {
-        panelHosts[slot] = std::make_unique<PanelHost> (name, content, [this] { persist(); });
+        auto selectGroup = [this] (PanelHost& selected, bool additiveToggle)
+        {
+            if (additiveToggle)
+                selected.setGroupSelected (! selected.isGroupSelected());
+            else if (! selected.isGroupSelected())
+                for (auto& host : panelHosts) if (host != nullptr) host->setGroupSelected (false);
+        };
+        auto moveGroup = [this] (PanelHost& source, juce::Point<int> delta)
+        {
+            const auto area = getLocalBounds();
+            for (auto& host : panelHosts)
+            {
+                if (host == nullptr || host.get() == &source || ! host->isGroupSelected())
+                    continue;
+
+                auto bounds = host->getBounds();
+                bounds.translate (delta.x, delta.y);
+                bounds.setX (juce::jlimit (area.getX() - bounds.getWidth() + 48,
+                                           area.getRight() - 48, bounds.getX()));
+                bounds.setY (juce::jlimit (area.getY(), area.getBottom() - 25, bounds.getY()));
+                host->setBounds (bounds);
+                host->toFront (false);
+            }
+        };
+
+        panelHosts[slot] = std::make_unique<PanelHost> (
+            name, content, [this] { persist(); }, std::move (selectGroup), std::move (moveGroup));
         addAndMakeVisible (*panelHosts[slot]);
     };
     makeHost (0, "DECK A", *deckPanels[0]);
