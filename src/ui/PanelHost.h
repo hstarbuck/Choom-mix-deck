@@ -84,7 +84,6 @@ public:
 
         dragStart = getBounds();
         pointerStart = e.getScreenPosition();
-        lastDragDelta = {};
         if (dragging || resizing) toFront (false);
     }
 
@@ -97,10 +96,10 @@ public:
             auto b = dragStart;
             b.setPosition (dragStart.getPosition() + delta);
             constrainToParent (b);
+            const auto appliedDelta = b.getPosition() - getBounds().getPosition();
             setBounds (b);
-            if (onGroupDrag && delta != lastDragDelta)
-                onGroupDrag (*this, delta - lastDragDelta);
-            lastDragDelta = delta;
+            if (onGroupDrag && appliedDelta != juce::Point<int>())
+                onGroupDrag (*this, appliedDelta);
         }
         else
         {
@@ -152,7 +151,7 @@ private:
     GroupSelection onGroupSelection;
     GroupDrag onGroupDrag;
     juce::Rectangle<int> dragStart;
-    juce::Point<int> pointerStart, lastDragDelta;
+    juce::Point<int> pointerStart;
     int expandedHeight = 220;
     bool dragging = false, resizing = false, collapsed = false, groupSelected = false;
 };
