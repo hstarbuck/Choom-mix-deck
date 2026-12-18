@@ -2,6 +2,34 @@
 
 Notable changes to CHOOM MIX DECK are recorded here. This file captures release history and significant changes made after a published release; it is not a substitute for the current [known limitations and verification status](docs/KNOWN_LIMITATIONS.md).
 
+## v0.1.2 — 2026-12-18
+
+Windows x64 preview release candidate. This release introduces the first interactive CHOOM workspace system while preserving the existing deck, transport and audio-engine instances during layout changes.
+
+### Workspace
+
+- Replaced the fixed panel arrangement with independently hosted Deck A, Deck B, Waveform A/B, Overview A/B, Mixer, Effects and Library/Wall panels.
+- Panels can be moved independently using their title strips; panel content remains available for normal controls and interaction.
+- Added independent resizing with a dedicated resize grip and minimum dimensions.
+- Added z-order raising and double-click collapse/restore.
+- Added optional multi-panel selection and group movement using Ctrl-click on title strips. Panels remain independent unless the user chooses to move a selected group.
+- Workspace hosts borrow the existing content components; MainComponent retains their lifetime ownership. Moving and grouping panels does not recreate the deck or audio components.
+- CHOOM-WALL remains a mode inside Library/Wall; it is not yet a separately placeable panel.
+
+### Workspace limitations
+
+- Panel geometry and group selection are session-only; saved workspace layouts are not implemented yet.
+- Edge/corner snapping and the full dock/split layout model are not implemented yet.
+- Dedicated panel visibility controls, keyboard layout commands and monitor/DPI-aware layout restoration remain future work.
+- This is the first working workspace foundation, not the completion of the hybrid workspace roadmap.
+
+### Verification
+
+- The workspace source passed Windows and Linux CI in [run #255](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50188335532) at commit [4639257](https://github.com/hstarbuck/Choom-mix-deck/commit/463925778c242f2175af76ce93ed722fcc1661f2). The Windows job built and packaged the application; Linux standalone tests passed.
+- Manual Windows testing by the maintainer confirmed that playback continues while panels and selected groups are moved, panel movement is initiated from the title strip rather than the content area, and grouping behaves as intended.
+- The run above predates the v0.1.2 version-file update. A versioned v0.1.2 build and tag-triggered CI verification are still required before publishing the release asset.
+- As with previous previews, CI does not certify physical audio hardware, all device configurations, or every real-world audio file.
+
 ## v0.1.1 — 2026-12-16
 
 Windows x64 preview release. This release collects the post-v0.1.0 reliability, long-track audio, waveform and resource-management work described below.

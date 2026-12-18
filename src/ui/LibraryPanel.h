@@ -13,8 +13,13 @@ public:
     ~LibraryPanel() override { alive->store (false); }
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
     void refresh();
-    juce::String selectedPath() const { const int r = table.getSelectedRow(); return (r >= 0 && r < (int) view.size()) ? view[(size_t) r]->path : juce::String(); }
+    juce::String selectedPath() const { const int r = wallMode ? wallSelected : table.getSelectedRow(); return (r >= 0 && r < (int) view.size()) ? view[(size_t) r]->path : juce::String(); }
     std::function<void (int, const juce::File&)> onLoad;
 
     // TableListBoxModel
@@ -43,7 +48,7 @@ private:
         void listBoxItemClicked (int r, const juce::MouseEvent& e) override { o.listBoxItemClicked (r, e); }
     } crateModel { *this };
     void textEditorTextChanged (juce::TextEditor&) override { refresh(); }
-    void timerCallback() override { if (dirtyTick) { dirtyTick = false; refresh(); } }
+    void timerCallback() override { if (dirtyTick) { dirtyTick = false; refresh(); } if (wallMode) requestVisibleArtwork(); }
     void loadRow (int row, int deck);
     void rowMenu (int row);
     void crateMenu (int row);
@@ -51,15 +56,30 @@ private:
     void newCrate (const juce::StringArray& paths = {});
     void analyseRow (int row);
     void updateArtwork();
+    void requestVisibleArtwork();
+    void rebuildWallOrder();
+    juce::Image cachedArtworkFor (const juce::String& path) const;
     void import (const juce::Array<juce::File>& files, bool folder);
 
     Library& lib; juce::AudioFormatManager& formats; juce::ThreadPool& pool;
     juce::TableListBox table;
     juce::ListBox crateList;
     juce::TextEditor search;
+    juce::TextButton wallBtn { "WALL" }, buildWallBtn { "BUILD MY WALL" }, skipWallBtn { "SKIP FOR NOW" }, wallGoodBtn { "THIS WORKS" }, wallBadBtn { "NOT THIS SET" };
+    juce::ComboBox wallContext, wallJourney, wallPriority;
+    bool wallSetupComplete = false;
+    juce::Rectangle<int> wallBounds, wallDetailBounds;
+    int wallSelected = -1, wallHover = -1, wallScrollY = 0;
+    int wallContentHeight = 0;
+    bool wallMode = true;
     juce::TextButton addFiles { "+ FILES" }, addFolder { "+ FOLDER" }, loadA { "LOAD A" }, loadB { "LOAD B" }, newCrateBtn { "+ CRATE" };
     std::vector<TrackInfo*> view;
+    std::vector<int> wallOrder;
+    juce::StringArray wallPositive, wallNegative;
     int sortCol = 1; bool sortFwd = true; int crateSel = 0;   // 0 all, 1 recent, 2.. crates
+    struct CachedArtwork { juce::String path; juce::Image image; };
+    std::vector<CachedArtwork> wallArtCache;
+    juce::StringArray wallArtPending, wallArtAttempted;
     juce::Image artwork; juce::String artFor;
     std::unique_ptr<juce::FileChooser> chooser;
     std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };

@@ -11,6 +11,7 @@
 #include "../ui/LibraryPanel.h"
 #include "../ui/WaveformView.h"
 #include "../ui/SettingsPanel.h"
+#include "../ui/PanelHost.h"
 #include "../util/AppPaths.h"
 
 namespace choom
@@ -64,6 +65,8 @@ private:
     std::unique_ptr<ui::MixerPanel> mixer;
     std::unique_ptr<ui::FxPanel> fxPanel;
     std::unique_ptr<ui::LibraryPanel> libraryPanel;
+    // Hosts own presentation only; the audio/UI content objects above remain MainComponent-owned.
+    std::unique_ptr<ui::PanelHost> panelHosts[9];
     juce::Label statusLabel, recTime, midiLabel, toast;
     juce::TextButton recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
     juce::StringArray midiDevices;

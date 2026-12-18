@@ -15,10 +15,10 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.setSortColumnId (1, true);
     table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
     crateList.setRowHeight (22);
-    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn }) addAndMakeVisible (*c);
+    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn, (juce::Component*) &wallGoodBtn, (juce::Component*) &wallBadBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
-    loadA.onClick = [this] { loadRow (table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (table.getSelectedRow(), 1); };
+    loadA.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 1); };
     addFiles.onClick = [this]
     {
         chooser = std::make_unique<juce::FileChooser> ("Add audio files", juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
@@ -30,6 +30,75 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& fc) { import (fc.getResults(), true); });
     };
     newCrateBtn.onClick = [this] { newCrate(); };
+    wallContext.addItem ("AT HOME", 1); wallContext.addItem ("AT THE STUDIO", 2); wallContext.addItem ("LIVE", 3);
+    wallJourney.addItem ("FAMILIAR TERRITORY", 1); wallJourney.addItem ("CROSS-GENRE EXPLORATION", 2);
+    wallJourney.addItem ("CONTRAST & SURPRISE", 3); wallJourney.addItem ("OPEN EXPLORATION", 4);
+    wallPriority.addItem ("RHYTHM & BPM", 1); wallPriority.addItem ("HARMONIC FLOW", 2);
+    wallPriority.addItem ("GENRE & IDENTITY", 3); wallPriority.addItem ("ENERGY & ATMOSPHERE", 4);
+    wallPriority.addItem ("UNEXPECTED CONNECTIONS", 5);
+    wallContext.setSelectedId (1); wallJourney.setSelectedId (4); wallPriority.setSelectedId (5);
+    for (auto* combo : { &wallContext, &wallJourney, &wallPriority })
+    {
+        combo->setColour (juce::ComboBox::backgroundColourId, Col::panelHi);
+        combo->setColour (juce::ComboBox::textColourId, Col::text);
+        combo->setColour (juce::ComboBox::outlineColourId, Col::edge);
+        combo->setColour (juce::ComboBox::arrowColourId, Col::amber);
+    }
+    buildWallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
+    wallGoodBtn.setClickingTogglesState (true);
+    wallBadBtn.setClickingTogglesState (true);
+    wallGoodBtn.setColour (juce::TextButton::buttonOnColourId, Col::led);
+    wallGoodBtn.setColour (juce::TextButton::textColourOffId, Col::dim);
+    wallBadBtn.setColour (juce::TextButton::buttonOnColourId, Col::red);
+    wallBadBtn.setColour (juce::TextButton::textColourOffId, Col::dim);
+    wallGoodBtn.onClick = [this]
+    {
+        const auto path = selectedPath();
+        if (path.isEmpty()) return;
+        if (wallGoodBtn.getToggleState())
+        {
+            wallPositive.addIfNotAlreadyThere (path); wallNegative.removeString (path);
+            wallBadBtn.setToggleState (false, juce::dontSendNotification);
+        }
+        else wallPositive.removeString (path);
+        while (wallPositive.size() > 16) wallPositive.remove (0);
+        rebuildWallOrder(); repaint();
+    };
+    wallBadBtn.onClick = [this]
+    {
+        const auto path = selectedPath();
+        if (path.isEmpty()) return;
+        if (wallBadBtn.getToggleState())
+        {
+            wallNegative.addIfNotAlreadyThere (path); wallPositive.removeString (path);
+            wallGoodBtn.setToggleState (false, juce::dontSendNotification);
+        }
+        else wallNegative.removeString (path);
+        while (wallNegative.size() > 16) wallNegative.remove (0);
+        rebuildWallOrder(); repaint();
+    };
+
+    skipWallBtn.setColour (juce::TextButton::buttonColourId, Col::panelHi);
+    skipWallBtn.setColour (juce::TextButton::textColourOffId, Col::dim);
+    buildWallBtn.onClick = [this]
+    {
+        wallSetupComplete = true;
+        wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false); skipWallBtn.setVisible (false);
+        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0);
+        wallGoodBtn.setEnabled (wallSelected >= 0); wallBadBtn.setEnabled (wallSelected >= 0); resized(); repaint();
+    };
+    skipWallBtn.onClick = [this]
+    {
+        wallContext.setSelectedId (1); wallJourney.setSelectedId (4); wallPriority.setSelectedId (5);
+        wallSetupComplete = true;
+        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0);
+        wallGoodBtn.setEnabled (wallSelected >= 0); wallBadBtn.setEnabled (wallSelected >= 0); resized(); repaint();
+    };
+    wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
+    wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
+    wallBtn.setButtonText ("SHOW LIST");
+    wallContext.setVisible (true); wallJourney.setVisible (true); wallPriority.setVisible (true); buildWallBtn.setVisible (true); skipWallBtn.setVisible (true);
+    wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); wallBtn.setButtonText (wallMode ? "SHOW LIST" : "SHOW WALL"); table.setVisible (! wallMode); resized(); repaint(); };
     startTimerHz (4);
     refresh();
 }
@@ -127,6 +196,7 @@ void LibraryPanel::filesDropped (const juce::StringArray& paths, int, int)
 
 void LibraryPanel::refresh()
 {
+    const auto previousFocus = selectedPath();
     view.clear();
     const juce::String q = search.getText().trim().toLowerCase();
     auto match = [&] (TrackInfo& t) { return q.isEmpty() || t.title.toLowerCase().contains (q) || t.artist.toLowerCase().contains (q) || t.album.toLowerCase().contains (q); };
@@ -154,7 +224,22 @@ void LibraryPanel::refresh()
         };
         std::stable_sort (view.begin(), view.end(), key);
     }
+    wallSelected = -1;
+    if (previousFocus.isNotEmpty())
+        for (int i = 0; i < (int) view.size(); ++i) if (view[(size_t) i]->path == previousFocus) { wallSelected = i; break; }
+    wallScrollY = 0;
+    wallOrder.clear();
+    rebuildWallOrder();
     table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
+    const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
+    loadA.setEnabled (hasSelection); loadB.setEnabled (hasSelection);
+    updateArtwork();
+    const auto focusPath = selectedPath();
+    wallGoodBtn.setToggleState (wallPositive.contains (focusPath), juce::dontSendNotification);
+    wallBadBtn.setToggleState (wallNegative.contains (focusPath), juce::dontSendNotification);
+    const bool feedbackEnabled = wallSetupComplete && focusPath.isNotEmpty();
+    wallGoodBtn.setEnabled (feedbackEnabled); wallBadBtn.setEnabled (feedbackEnabled);
+    repaint();
 }
 
 void LibraryPanel::paintRowBackground (juce::Graphics& g, int row, int, int, bool sel)
@@ -257,10 +342,155 @@ void LibraryPanel::analyseRow (int row)
     });
 }
 
+void LibraryPanel::rebuildWallOrder()
+{
+    if (wallSelected < 0 || wallSelected >= (int) view.size())
+    {
+        wallOrder.resize (view.size());
+        for (int i = 0; i < (int) wallOrder.size(); ++i) wallOrder[(size_t) i] = i;
+        return;
+    }
+
+    // Keep the focused card in its current physical position. Its neighbours reorganise around it,
+    // but the card does not jump under the cursor (important for double-click-to-load).
+    int anchorPosition = 0;
+    if (wallOrder.size() == view.size())
+        for (int i = 0; i < (int) wallOrder.size(); ++i)
+            if (wallOrder[(size_t) i] == wallSelected) { anchorPosition = i; break; }
+
+    const auto& anchor = *view[(size_t) wallSelected];
+    const int priority = wallPriority.getSelectedId();
+    const int journey = wallJourney.getSelectedId();
+    double bpmWeight = priority == 1 ? 3.0 : priority == 2 ? 0.7 : priority == 3 ? 0.8 : priority == 4 ? 0.9 : 0.55;
+    double keyWeight = priority == 2 ? 2.4 : priority == 1 ? 0.35 : priority == 3 ? 0.8 : priority == 4 ? 0.45 : 0.55;
+    if (journey == 1) { bpmWeight *= 1.5; keyWeight *= 1.5; }
+    if (journey == 2) { bpmWeight *= 0.65; keyWeight *= 0.65; }
+    const bool contrast = journey == 3 || priority == 5;
+
+    auto musicalDistance = [bpmWeight, keyWeight] (const TrackInfo& reference, const TrackInfo& candidate)
+    {
+        double score = 0.0;
+        if (reference.analysed && candidate.analysed && reference.bpm > 0.0 && candidate.bpm > 0.0)
+        {
+            double ratio = candidate.bpm / reference.bpm;
+            // Fold half/double-time equivalents onto the same tempo neighbourhood.
+            constexpr double octaveFoldLow = 0.7071067811865476;
+            constexpr double octaveFoldHigh = 1.4142135623730951;
+            while (ratio < octaveFoldLow) ratio *= 2.0;
+            while (ratio > octaveFoldHigh) ratio *= 0.5;
+            score += std::abs (std::log2 (ratio)) * bpmWeight;
+        }
+        else score += 1.25;
+
+        if (reference.key >= 0 && candidate.key >= 0)
+        {
+            const int a = reference.key % 12, b = candidate.key % 12;
+            const int delta = std::abs (a - b);
+            score += (double) juce::jmin (delta, 12 - delta) * 0.22 * keyWeight;
+            if (reference.key / 12 != candidate.key / 12) score += 0.18 * keyWeight;
+        }
+        else score += 0.8;
+        return score;
+    };
+
+    std::vector<const TrackInfo*> positiveRefs, negativeRefs;
+    for (const auto& path : wallPositive) if (auto* signal = lib.find (path)) positiveRefs.push_back (signal);
+    for (const auto& path : wallNegative) if (auto* signal = lib.find (path)) negativeRefs.push_back (signal);
+
+    auto rank = [&anchor, &musicalDistance, &positiveRefs, &negativeRefs, contrast] (const TrackInfo& candidate)
+    {
+        double score = musicalDistance (anchor, candidate);
+        if (contrast) score = -score;
+        // Session feedback gently propagates to tracks with similar tempo/key signatures.
+        for (const auto* signal : positiveRefs) score -= 0.45 / (1.0 + musicalDistance (*signal, candidate));
+        for (const auto* signal : negativeRefs) score += 0.65 / (1.0 + musicalDistance (*signal, candidate));
+        return score;
+    };
+
+    std::vector<int> neighbours;
+    std::vector<double> scores (view.size(), 0.0);
+    neighbours.reserve (view.size() > 0 ? view.size() - 1 : 0);
+    for (int i = 0; i < (int) view.size(); ++i)
+        if (i != wallSelected) { neighbours.push_back (i); scores[(size_t) i] = rank (*view[(size_t) i]); }
+    std::stable_sort (neighbours.begin(), neighbours.end(), [&scores] (int a, int b)
+    {
+        return scores[(size_t) a] < scores[(size_t) b];
+    });
+    anchorPosition = juce::jlimit (0, (int) neighbours.size(), anchorPosition);
+    wallOrder = std::move (neighbours);
+    wallOrder.insert (wallOrder.begin() + anchorPosition, wallSelected);
+}
+
+juce::Image LibraryPanel::cachedArtworkFor (const juce::String& path) const
+{
+    for (const auto& item : wallArtCache) if (item.path == path) return item.image;
+    return {};
+}
+
+void LibraryPanel::requestVisibleArtwork()
+{
+    if (! wallMode || ! wallSetupComplete || wallBounds.isEmpty() || view.empty()) return;
+    constexpr int tileH = 178, gap = 12, inset = 12, tileW = 148;
+    const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
+    const int firstRow = juce::jmax (0, wallScrollY / (tileH + gap));
+    const int lastRow = juce::jmin ((int) view.size() / columns + 1,
+                                    (wallScrollY + wallBounds.getHeight()) / (tileH + gap) + 1);
+    const int first = firstRow * columns;
+    const int last = juce::jmin ((int) view.size(), lastRow * columns);
+    auto request = [this] (const juce::String& path)
+    {
+        if (path.isEmpty() || cachedArtworkFor (path).isValid() || wallArtPending.contains (path) || wallArtAttempted.contains (path)) return;
+        wallArtPending.add (path);
+        wallArtAttempted.add (path);
+        const auto aliveFlag = alive;
+        auto* self = this;
+        auto* fm = &formats;
+        pool.addJob ([aliveFlag, self, fm, path]
+        {
+            juce::Image image;
+            try
+            {
+                image = TrackData::readTags (juce::File (path), *fm).artwork;
+                if (image.isValid())
+                {
+                    const float scale = juce::jmin (1.0f, 256.0f / (float) juce::jmax (image.getWidth(), image.getHeight()));
+                    if (scale < 1.0f)
+                        image = image.rescaled (juce::jmax (1, juce::roundToInt (image.getWidth() * scale)),
+                                                juce::jmax (1, juce::roundToInt (image.getHeight() * scale)),
+                                                juce::Graphics::highResamplingQuality);
+                }
+            }
+            catch (...) {}
+            juce::MessageManager::callAsync ([aliveFlag, self, path, image]
+            {
+                if (! aliveFlag->load (std::memory_order_acquire)) return;
+                self->wallArtPending.removeString (path);
+                if (image.isValid())
+                {
+                    self->wallArtCache.push_back ({ path, image });
+                    if (self->wallArtCache.size() > 256)
+                    {
+                        const auto evictedPath = self->wallArtCache.front().path;
+                        self->wallArtCache.erase (self->wallArtCache.begin());
+                        self->wallArtAttempted.removeString (evictedPath);
+                    }
+                }
+                if (self->artFor == path) self->artwork = image;
+                self->repaint();
+            });
+        });
+    };
+    for (int i = first; i < last && i < (int) wallOrder.size(); ++i) request (view[(size_t) wallOrder[(size_t) i]]->path);
+    if (wallSelected >= 0 && wallSelected < (int) view.size()) request (view[(size_t) wallSelected]->path);
+}
+
 void LibraryPanel::updateArtwork()
 {
-    const auto p = selectedPath(); if (p == artFor) return; artFor = p; artwork = {};
-    if (p.isNotEmpty()) artwork = TrackData::readTags (juce::File (p), formats).artwork;
+    const auto p = selectedPath();
+    if (p == artFor) return;
+    artFor = p;
+    artwork = p.isNotEmpty() ? cachedArtworkFor (p) : juce::Image();
+    requestVisibleArtwork();
     repaint();
 }
 
@@ -283,17 +513,301 @@ void LibraryPanel::crateMenu (int row)
 void LibraryPanel::paint (juce::Graphics& g)
 {
     paintPanel (g, getLocalBounds().toFloat());
-    if (artwork.isValid()) { auto r = getLocalBounds().removeFromRight (96).removeFromTop (96).reduced (6).toFloat(); g.drawImage (artwork, r, juce::RectanglePlacement::centred); }
-    else if (selectedPath().isNotEmpty()) { auto r = getLocalBounds().removeFromRight (96).removeFromTop (96).reduced (6); g.setColour (Col::panelHi); g.fillRoundedRectangle (r.toFloat(), 4.0f); drawCaption (g, r, "NO ART"); }
+    if (! wallMode) return;
+    if (! wallSetupComplete)
+    {
+        const auto hero = wallBounds.getUnion (wallDetailBounds);
+        g.setColour (Col::panel); g.fillRoundedRectangle (hero.toFloat(), 10.0f);
+        g.setColour (Col::edge); g.drawRoundedRectangle (hero.toFloat().reduced (0.5f), 10.0f, 1.0f);
+        g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+        g.drawText ("WELCOME TO CHOOM", hero.getX() + 24, hero.getY() + 10, hero.getWidth() - 48, 14, juce::Justification::centredLeft);
+        g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (19.0f, juce::Font::bold)));
+        g.drawText ("LET'S SET THE SCENE.", hero.getX() + 24, hero.getY() + 27, hero.getWidth() - 48, 24, juce::Justification::centredLeft);
+        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.5f)));
+        g.drawText ("BPM and key seed the first pass. Genre and energy cues can join as Choom learns your library.",
+                   hero.getX() + 24, hero.getY() + 52, hero.getWidth() - 48, 15, juce::Justification::centredLeft);
+        g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
+        g.drawText ("01  WHERE DO YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 17, wallContext.getWidth(), 14, juce::Justification::centredLeft);
+        g.drawText ("02  WHAT JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 17, wallJourney.getWidth(), 14, juce::Justification::centredLeft);
+        g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 17, wallPriority.getWidth(), 14, juce::Justification::centredLeft);
+        return;
+    }
+
+    g.setColour (Col::text);
+    g.setFont (choom::mkFont (choom::FO (16.0f, juce::Font::bold)));
+    g.drawText ("THE WALL", wallBounds.getX(), wallBounds.getY() - 45, 180, 24, juce::Justification::centredLeft);
+    g.setColour (Col::dim);
+    g.setFont (choom::mkFont (choom::FO (10.5f, juce::Font::bold)));
+    const auto profileLine = wallContext.getText().toUpperCase() + "  /  " + wallJourney.getText().toUpperCase() + "  /  " + wallPriority.getText().toUpperCase();
+    g.drawText (profileLine, wallBounds.getX(), wallBounds.getY() - 23, wallBounds.getWidth() - 110, 16, juce::Justification::centredLeft);
+    g.drawText (juce::String (view.size()) + " TRACKS", wallBounds.getRight() - 100, wallBounds.getY() - 23, 94, 16, juce::Justification::centredRight);
+
+    g.setColour (Col::panel.withAlpha (0.8f));
+    g.fillRoundedRectangle (wallBounds.toFloat(), 7.0f);
+    g.saveState();
+    g.reduceClipRegion (wallBounds);
+
+    constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
+    const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
+    wallContentHeight = inset * 2 + ((int) view.size() + columns - 1) / columns * (tileH + gap);
+    for (int position = 0; position < (int) wallOrder.size(); ++position)
+    {
+        const int i = wallOrder[(size_t) position];
+        const int x = wallBounds.getX() + inset + (position % columns) * (tileW + gap);
+        const int y = wallBounds.getY() + inset + (position / columns) * (tileH + gap) - wallScrollY;
+        juce::Rectangle<int> card (x, y, tileW, tileH);
+        if (! wallBounds.intersects (card)) continue;
+        const auto& t = *view[(size_t) i];
+        const auto hue = (float) (std::abs (t.title.hashCode()) % 360) / 360.0f;
+        const auto tint = juce::Colour::fromHSV (hue, 0.56f, 0.62f, 1.0f);
+        const bool focused = i == wallSelected;
+        const bool hovered = i == wallHover;
+        auto cardF = card.toFloat();
+        g.setColour (juce::Colours::black.withAlpha (0.30f));
+        g.fillRoundedRectangle (cardF.translated (0.0f, 3.0f), 9.0f);
+        g.setColour (focused ? Col::deckA.withAlpha (0.22f) : hovered ? Col::panelHi.brighter (0.18f) : Col::panelHi);
+        g.fillRoundedRectangle (cardF, 9.0f);
+
+        auto cover = card.removeFromTop (118).reduced (5);
+        juce::ColourGradient coverGradient (tint.brighter (0.28f), cover.getTopLeft().toFloat(),
+                                            tint.darker (0.78f), cover.getBottomRight().toFloat(), false);
+        g.setGradientFill (coverGradient);
+        g.fillRoundedRectangle (cover.toFloat(), 6.0f);
+        const auto coverArt = cachedArtworkFor (t.path);
+        if (coverArt.isValid()) g.drawImage (coverArt, cover.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+        // Graphic cover treatment keeps the wall visually rich even when a file has no embedded artwork.
+        if (! coverArt.isValid())
+        {
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.fillEllipse (cover.getRight() - 66, cover.getY() - 22, 92.0f, 92.0f);
+        g.fillEllipse (cover.getX() - 30, cover.getBottom() - 48, 82.0f, 82.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.88f));
+        g.setFont (choom::mkFont (choom::FO (34.0f, juce::Font::bold)));
+        const auto glyph = t.title.isNotEmpty() ? t.title.substring (0, 1).toUpperCase() : juce::String ("♪");
+        g.drawText (glyph, cover.reduced (8), juce::Justification::centred);
+        }
+
+        auto info = card.withTrimmedTop (120).reduced (9, 2);
+        g.setColour (Col::text);
+        g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
+        g.drawFittedText (t.title.isNotEmpty() ? t.title : juce::File (t.path).getFileNameWithoutExtension(),
+                          info.removeFromTop (18), juce::Justification::centredLeft, 1);
+        g.setColour (Col::dim);
+        g.setFont (choom::mkFont (choom::FO (10.5f)));
+        g.drawFittedText (t.artist.isNotEmpty() ? t.artist : "UNKNOWN ARTIST",
+                          info.removeFromTop (15), juce::Justification::centredLeft, 1);
+
+        juce::String tags;
+        if (t.analysed && t.bpm > 0.0) tags << juce::String (t.bpm, 1);
+        if (t.analysed && t.key >= 0) tags << (tags.isEmpty() ? "" : "  /  ") << KeyAnalyzer::camelot (t.key);
+        g.setColour (focused ? Col::deckA : Col::amber);
+        g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+        g.drawFittedText (tags.isEmpty() ? "NOT ANALYSED" : tags, info, juce::Justification::centredLeft, 1);
+
+        if (focused)
+        {
+            g.setColour (Col::deckA);
+            g.drawRoundedRectangle (cardF.reduced (1.0f), 9.0f, 2.0f);
+            g.setColour (Col::deckA.withAlpha (0.10f));
+            g.fillRoundedRectangle (juce::Rectangle<float> (cardF.getX(), cardF.getY(), cardF.getWidth(), 3.0f), 1.5f);
+        }
+        else if (hovered)
+        {
+            g.setColour (Col::text.withAlpha (0.45f));
+            g.drawRoundedRectangle (cardF.reduced (0.5f), 9.0f, 1.0f);
+        }
+    }
+    if (view.empty())
+    {
+        g.setColour (Col::dim);
+        g.setFont (choom::mkFont (choom::FO (15.0f)));
+        g.drawText ("YOUR WALL IS WAITING", wallBounds.reduced (20), juce::Justification::centred);
+    }
+    g.restoreState();
+    if (wallContentHeight > wallBounds.getHeight())
+    {
+        const auto rail = juce::Rectangle<float> ((float) wallBounds.getRight() - 6.0f,
+                                                   (float) wallBounds.getY() + 8.0f, 3.0f,
+                                                   (float) wallBounds.getHeight() - 16.0f);
+        const float thumbH = juce::jmax (24.0f, rail.getHeight() * (float) wallBounds.getHeight() / (float) wallContentHeight);
+        const float maxScroll = (float) (wallContentHeight - wallBounds.getHeight());
+        const float thumbY = rail.getY() + (rail.getHeight() - thumbH) * ((float) wallScrollY / maxScroll);
+        g.setColour (Col::edge); g.fillRoundedRectangle (rail, 1.5f);
+        g.setColour (Col::deckA.withAlpha (0.78f));
+        g.fillRoundedRectangle (juce::Rectangle<float> (rail.getX(), thumbY, rail.getWidth(), thumbH), 1.5f);
+    }
+
+    // Compact focus rail: the selected tile carries the artwork; this rail carries the decision.
+    g.setColour (Col::panel);
+    g.fillRoundedRectangle (wallDetailBounds.toFloat(), 8.0f);
+    g.setColour (Col::edge);
+    g.drawRoundedRectangle (wallDetailBounds.toFloat().reduced (0.5f), 8.0f, 1.0f);
+    auto detail = wallDetailBounds.reduced (8);
+    const bool compact = wallDetailBounds.getHeight() < 190;
+    g.setColour (Col::amber);
+    g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+    g.drawText ("IN FOCUS", detail.removeFromTop (15), juce::Justification::centredLeft);
+
+    if (wallSelected >= 0 && wallSelected < (int) view.size())
+    {
+        const auto& t = *view[(size_t) wallSelected];
+        const auto bpm = t.analysed && t.bpm > 0.0 ? juce::String (t.bpm, 1) + " BPM" : "BPM —";
+        const auto key = t.analysed && t.key >= 0 ? KeyAnalyzer::camelot (t.key) : "KEY —";
+        g.setColour (Col::text);
+        g.setFont (choom::mkFont (choom::FO (compact ? 12.0f : 14.0f, juce::Font::bold)));
+        const auto titleLine = compact ? t.title + "  /  " + t.artist : t.title;
+        g.drawFittedText (titleLine, detail.removeFromTop (compact ? 28 : 24), juce::Justification::centredLeft, 2);
+        if (! compact)
+        {
+            g.setColour (Col::dim);
+            g.setFont (choom::mkFont (choom::FO (10.5f)));
+            g.drawFittedText (t.artist.isNotEmpty() ? t.artist : "Unknown artist", detail.removeFromTop (18), juce::Justification::centredLeft, 1);
+        }
+        g.setColour (Col::deckA);
+        g.setFont (choom::mkFont (choom::FO (compact ? 10.5f : 11.5f, juce::Font::bold)));
+        g.drawText (bpm + "   /   " + key, detail.removeFromTop (compact ? 18 : 20), juce::Justification::centredLeft);
+
+        if (! compact)
+        {
+            g.setColour (Col::dim);
+            g.setFont (choom::mkFont (choom::FO (10.0f)));
+            const auto duration = juce::String ((int) t.duration / 60) + ":" + juce::String ((int) t.duration % 60).paddedLeft ('0', 2);
+            g.drawFittedText (duration + "  /  " + juce::File (t.path).getFileName(), detail.removeFromTop (18), juce::Justification::centredLeft, 1);
+            auto miniArt = detail.removeFromTop (58).reduced (1);
+            const auto focusedArt = artwork.isValid() ? artwork : cachedArtworkFor (t.path);
+            if (focusedArt.isValid())
+                g.drawImage (focusedArt, miniArt.toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+            else
+            {
+                const auto hue = (float) (std::abs (t.title.hashCode()) % 360) / 360.0f;
+                const auto tint = juce::Colour::fromHSV (hue, 0.55f, 0.55f, 1.0f);
+                g.setGradientFill (juce::ColourGradient (tint.brighter (0.2f), miniArt.getTopLeft().toFloat(),
+                                                        tint.darker (0.6f), miniArt.getBottomRight().toFloat(), false));
+                g.fillRoundedRectangle (miniArt.toFloat(), 4.0f);
+            }
+            g.setColour (Col::dim);
+            g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
+            g.drawText ("YOUR SIGNAL", wallGoodBtn.getX(), wallGoodBtn.getY() - 13, wallGoodBtn.getWidth(), 12, juce::Justification::centredLeft);
+            g.drawText ("LOAD TO DECK", loadA.getX(), loadA.getY() - 13, loadA.getWidth(), 12, juce::Justification::centredLeft);
+        }
+    }
+    else
+    {
+        g.setColour (Col::dim);
+        g.setFont (choom::mkFont (choom::FO (11.0f)));
+        g.drawFittedText ("Choose a track on the wall to set the musical anchor.", detail, juce::Justification::topLeft, 3);
+    }
 }
 
 void LibraryPanel::resized()
 {
-    auto r = getLocalBounds().reduced (6);
-    auto right = r.removeFromRight (96); right.removeFromTop (96);
-    loadA.setBounds (right.removeFromTop (28).reduced (2)); loadB.setBounds (right.removeFromTop (28).reduced (2));
-    auto bar = r.removeFromTop (26); addFiles.setBounds (bar.removeFromLeft (78).reduced (1)); addFolder.setBounds (bar.removeFromLeft (84).reduced (1)); newCrateBtn.setBounds (bar.removeFromLeft (84).reduced (1)); search.setBounds (bar.reduced (3, 1));
-    r.removeFromTop (3);
-    crateList.setBounds (r.removeFromLeft (130)); r.removeFromLeft (4); table.setBounds (r);
+    auto r = getLocalBounds().reduced (8);
+    auto bar = r.removeFromTop (28);
+    wallBtn.setBounds (bar.removeFromRight (76).reduced (1));
+    addFiles.setBounds (bar.removeFromLeft (76).reduced (1));
+    addFolder.setBounds (bar.removeFromLeft (82).reduced (1));
+    newCrateBtn.setBounds (bar.removeFromLeft (82).reduced (1));
+    search.setBounds (bar.reduced (3, 1));
+    r.removeFromTop (8);
+    crateList.setBounds (r.removeFromLeft (118));
+    r.removeFromLeft (8);
+    wallDetailBounds = r.removeFromRight (196);
+    r.removeFromRight (8);
+    wallBounds = r;
+
+    auto welcome = wallBounds.getUnion (wallDetailBounds);
+    const int sidePad = 24, gap = 10, buildWidth = 128, skipWidth = 78;
+    const int comboWidth = juce::jmax (100, (welcome.getWidth() - sidePad * 2 - gap * 4 - buildWidth - skipWidth) / 3);
+    const int comboY = welcome.getY() + 88;
+    int comboX = welcome.getX() + sidePad;
+    wallContext.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
+    wallJourney.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
+    wallPriority.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
+    buildWallBtn.setBounds (comboX, comboY, buildWidth, 28); comboX += buildWidth + gap;
+    skipWallBtn.setBounds (comboX, comboY, skipWidth, 28);
+
+    const bool showWelcome = ! wallSetupComplete && wallMode;
+    wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome);
+    buildWallBtn.setVisible (showWelcome); skipWallBtn.setVisible (showWelcome);
+
+    const auto inner = wallDetailBounds.reduced (8);
+    const int actionHeight = wallDetailBounds.getHeight() < 190 ? 22 : 25;
+    const int buttonGap = 4;
+    const int halfWidth = (inner.getWidth() - buttonGap) / 2;
+    const int loadY = inner.getBottom() - actionHeight;
+    const int feedbackY = loadY - buttonGap - actionHeight;
+    wallGoodBtn.setBounds (inner.getX(), feedbackY, halfWidth, actionHeight);
+    wallBadBtn.setBounds (inner.getX() + halfWidth + buttonGap, feedbackY, halfWidth, actionHeight);
+    loadA.setBounds (inner.getX(), loadY, halfWidth, actionHeight);
+    loadB.setBounds (inner.getX() + halfWidth + buttonGap, loadY, halfWidth, actionHeight);
+    wallGoodBtn.setVisible (wallMode && wallSetupComplete); wallBadBtn.setVisible (wallMode && wallSetupComplete);
+    loadA.setVisible (! wallMode || wallSetupComplete); loadB.setVisible (! wallMode || wallSetupComplete);
+    table.setBounds (r);
+    table.setVisible (! wallMode);
 }
+void LibraryPanel::mouseDown (const juce::MouseEvent& e)
+{
+    if (! wallMode || ! wallSetupComplete || ! wallBounds.contains (e.getPosition())) return;
+    constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
+    const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
+    const int x = e.x - wallBounds.getX() - inset;
+    const int y = e.y - wallBounds.getY() - inset + wallScrollY;
+    if (x < 0 || y < 0) return;
+    const int col = x / (tileW + gap), row = y / (tileH + gap);
+    if (col >= columns || x % (tileW + gap) >= tileW || y % (tileH + gap) >= tileH) return;
+    const int position = row * columns + col;
+    if (position < 0 || position >= (int) wallOrder.size()) return;
+    const int index = wallOrder[(size_t) position];
+    wallSelected = index;
+    rebuildWallOrder();
+    loadA.setEnabled (true); loadB.setEnabled (true);
+    wallGoodBtn.setToggleState (wallPositive.contains (selectedPath()), juce::dontSendNotification);
+    wallBadBtn.setToggleState (wallNegative.contains (selectedPath()), juce::dontSendNotification);
+    wallGoodBtn.setEnabled (true); wallBadBtn.setEnabled (true);
+    updateArtwork();
+    if (e.mods.isPopupMenu()) rowMenu (index);
+    repaint();
 }
+
+void LibraryPanel::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (wallMode && wallSetupComplete && wallBounds.contains (e.getPosition()) && wallSelected >= 0)
+        loadRow (wallSelected, -1);
+}
+
+void LibraryPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! wallMode || ! wallSetupComplete || ! wallBounds.contains (e.getPosition())) return;
+    const int maxScroll = juce::jmax (0, wallContentHeight - wallBounds.getHeight());
+    wallScrollY = juce::jlimit (0, maxScroll, wallScrollY - (int) (wheel.deltaY * 220.0f));
+    repaint (wallBounds);
+}
+
+void LibraryPanel::mouseMove (const juce::MouseEvent& e)
+{
+    int nextHover = -1;
+    if (wallMode && wallSetupComplete && wallBounds.contains (e.getPosition()))
+    {
+        constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
+        const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
+        const int x = e.x - wallBounds.getX() - inset;
+        const int y = e.y - wallBounds.getY() - inset + wallScrollY;
+        if (x >= 0 && y >= 0)
+        {
+            const int col = x / (tileW + gap), row = y / (tileH + gap);
+            if (col < columns && x % (tileW + gap) < tileW && y % (tileH + gap) < tileH)
+            {
+                const int position = row * columns + col;
+                if (position >= 0 && position < (int) wallOrder.size()) nextHover = wallOrder[(size_t) position];
+            }
+        }
+    }
+    if (nextHover != wallHover) { wallHover = nextHover; repaint (wallBounds); }
+}
+
+void LibraryPanel::mouseExit (const juce::MouseEvent&)
+{
+    if (wallHover >= 0) { wallHover = -1; repaint (wallBounds); }
+}
+
+} // namespace choom::ui
