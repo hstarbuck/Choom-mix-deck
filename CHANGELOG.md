@@ -25,9 +25,9 @@ Windows x64 preview release candidate. This release introduces the first interac
 
 ### Verification
 
-- The workspace source passed Windows and Linux CI in [run #255](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50188335532) at commit [4639257](https://github.com/hstarbuck/Choom-mix-deck/commit/463925778c242f2175af76ce93ed722fcc1661f2). The Windows job built and packaged the application; Linux standalone tests passed.
+- The versioned v0.1.2 candidate passed both Windows and Linux CI in [run #258](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50191150766) at commit [4551248](https://github.com/hstarbuck/Choom-mix-deck/commit/455124868bb3025b389485c016f6cfff2491483b). The Windows job built and packaged the application; Linux standalone tests passed.
 - Manual Windows testing by the maintainer confirmed that playback continues while panels and selected groups are moved, panel movement is initiated from the title strip rather than the content area, and grouping behaves as intended.
-- The run above predates the v0.1.2 version-file update. A versioned v0.1.2 build and tag-triggered CI verification are still required before publishing the release asset.
+- The merged v0.1.2 source is on `main` at merge commit [398f541](https://github.com/hstarbuck/Choom-mix-deck/commit/398f5412423916308f1e62e97b8c777bc07113ae). The merge-triggered main-branch CI run is recorded separately; publication still requires the `v0.1.2` tag and release asset.
 - As with previous previews, CI does not certify physical audio hardware, all device configurations, or every real-world audio file.
 
 ## v0.1.1 — 2026-12-16
