@@ -122,7 +122,9 @@ void DeckController::syncTempo()
     auto& other = audio.deck (1 - index);
     const double ob = other.effectiveBpm(), mb = engine.gridBpm.load();
     if (ob < 20 || mb < 20) return;
-    const double needed = ob / mb - 1.0;
+    const double foldedRatio = foldSyncRatio (ob / mb);
+    if (foldedRatio <= 0.0) return;
+    const double needed = foldedRatio - 1.0;
     static const double ranges[4] = { 0.06, 0.10, 0.16, 0.50 };
     int ri = 3; for (int i = 0; i < 4; ++i) if (std::abs (needed) <= ranges[i] * 0.995) { ri = i; break; }
     P ("range").setActual ((float) ri);
