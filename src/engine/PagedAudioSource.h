@@ -34,6 +34,7 @@ public:
     bool tryRead4 (juce::int64 firstFrame, double frameVelocity, float (&left)[4], float (&right)[4], bool primaryDemand = true) const noexcept override;
     bool isRegisteredWithManager() const noexcept { return registeredWithManager; }
     bool primeStart (int timeoutMs, const std::function<bool()>& shouldAbort = {}); // message/worker thread only; never call from the audio callback
+    static void setWorkerPausedForTesting (bool paused) noexcept;
 
 private:
     struct Slot

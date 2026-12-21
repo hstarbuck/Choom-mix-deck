@@ -54,12 +54,18 @@ public:
     }
 
     void wake() noexcept { wakeCondition.notify_one(); }
+    void setPausedForTesting (bool paused) noexcept { pausedForTesting.store (paused, std::memory_order_release); wake(); }
 
 private:
     void workerLoop() noexcept
     {
         while (! stopping.load (std::memory_order_acquire))
         {
+            if (pausedForTesting.load (std::memory_order_acquire))
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+                continue;
+            }
             PagedAudioSource* source = nullptr;
             {
                 std::lock_guard<std::mutex> lock (mutex);
@@ -97,12 +103,18 @@ private:
     std::vector<std::thread> workers;
     int nextSource = 0;
     std::atomic<bool> stopping { false };
+    std::atomic<bool> pausedForTesting { false };
 };
 
 static AudioPageManager& pageManager()
 {
     static AudioPageManager manager;
     return manager;
+}
+
+void PagedAudioSource::setWorkerPausedForTesting (bool paused) noexcept
+{
+    pageManager().setPausedForTesting (paused);
 }
 
 PagedAudioSource::PagedAudioSource (std::unique_ptr<juce::AudioFormatReader> r)

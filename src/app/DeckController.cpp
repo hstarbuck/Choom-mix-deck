@@ -27,7 +27,9 @@ DeckController::DeckController (int idx, AudioEngine& e, Library& l, juce::Audio
     : engine (e.deck (idx)), jog (e.deck (idx)), index (idx), audio (e), lib (l), formats (fm), pool (p)
 { for (auto& h : lastHot) h = -1; }
 
-DeckController::~DeckController()
+DeckController::~DeckController() { cancelBackgroundJobs(); }
+
+void DeckController::cancelBackgroundJobs()
 {
     std::lock_guard<std::mutex> callbackLock (asyncState->callbackMutex);
     asyncState->alive.store (false, std::memory_order_release);
@@ -44,7 +46,6 @@ void DeckController::loadFile (const juce::File& f)
     const auto state = asyncState;
     const unsigned serial = state->serial.fetch_add (1, std::memory_order_acq_rel) + 1;
     state->status.store (1, std::memory_order_release); statusText = "LOADING  " + f.getFileNameWithoutExtension();
-    juce::ChildProcess dummy; (void) dummy;
     Analysis cached; bool haveCache = false;
     if (auto* t = lib.find (f.getFullPathName())) if (t->cacheValid()) { cached.valid = true; cached.bpm = t->bpm; cached.gridOffsetSec = t->gridOffset; cached.key = t->key; haveCache = true; }
     auto* self = this; auto* fm = &formats;
