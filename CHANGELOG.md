@@ -26,7 +26,7 @@ These changes were merged to main by [PR #5](https://github.com/hstarbuck/Choom-
 
 ## v0.1.2 — 2026-12-18
 
-**Source milestone / Windows x64 preview candidate — not yet a published GitHub Release.** This version introduces the first interactive CHOOM workspace system while preserving the existing deck, transport and audio-engine instances during layout changes. The root VERSION file now reads 0.1.2; the latest published release remains v0.1.1 until a v0.1.2 tag and release asset are published.
+**Published Windows x64 preview release.** This version introduces the first interactive CHOOM workspace system while preserving the existing deck, transport and audio-engine instances during layout changes. The v0.1.2 tag points to commit [2d2d05c](https://github.com/hstarbuck/Choom-mix-deck/commit/2d2d05ce3e0776a939a4ba2f19effff9f0af51e6). Later reliability changes merged to main by PR #5 are not part of this fixed release snapshot.
 
 ### Workspace
 
@@ -49,8 +49,8 @@ These changes were merged to main by [PR #5](https://github.com/hstarbuck/Choom-
 
 - The versioned v0.1.2 candidate passed both Windows and Linux CI in [run #258](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50191150766) at commit [4551248](https://github.com/hstarbuck/Choom-mix-deck/commit/455124868bb3025b389485c016f6cfff2491483b). The Windows job built and packaged the application; Linux standalone tests passed.
 - Manual Windows testing by the maintainer confirmed that playback continues while panels and selected groups are moved, panel movement is initiated from the title strip rather than the content area, and grouping behaves as intended.
-- The merged v0.1.2 source is on main at merge commit [398f541](https://github.com/hstarbuck/Choom-mix-deck/commit/398f5412423916308f1e62e97b8c777bc07113ae).
-- As with previous previews, CI does not certify physical audio hardware, all device configurations, or every real-world audio file.
+- The v0.1.2 release tag points to [2d2d05c](https://github.com/hstarbuck/Choom-mix-deck/commit/2d2d05ce3e0776a939a4ba2f19effff9f0af51e6). The later reliability audit was merged to main at [dcbbbf8](https://github.com/hstarbuck/Choom-mix-deck/commit/dcbbbf8b564724ed9779a11011bf414b96d79f4a) and is not included in the v0.1.2 ZIP.
+- Release-tagged CI run [#259](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50193236064) passed Windows and Linux jobs. The published [v0.1.2 Windows ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.2/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip) is 45,684,764 bytes; SHA-256: 80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09. As with previous previews, CI does not certify physical audio hardware, all device configurations, or every real-world audio file.
 
 ## v0.1.1 — 2026-12-16
 
