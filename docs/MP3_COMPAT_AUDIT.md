@@ -45,7 +45,7 @@ This document records the changes that were merged. It is not a release note for
 
 - Pre-merge CI run [#285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493), on implementation head 469033958c54cb72b244d896793ce275604ac0ce: Windows and Linux jobs passed.
 - Linux logs: standalone policy/scanner 67/0; ThreadSanitizer 67/0; AddressSanitizer/UndefinedBehaviorSanitizer 67/0; FFmpeg fixtures 11/11.
-- The merge to main was completed by PR #5 at dcbbbf8b564724ed9779a11011bf414b96d79f4a. The push-triggered post-merge main run [#286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) passed both Windows and Linux jobs on merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a.
+- The merge to main was completed by PR #5 at dcbbbf8b564724ed9779a11011bf414b96d79f4a. The push-triggered post-merge main run [#286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) passed both Windows and Linux jobs on merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. Windows application self-test: 164 passed, 0 failed; policy/scanner: 67 checks, 0 failed; MP3 fixtures: 11, 0 failed. Linux policy/scanner: 67 checks, 0 failed in plain, TSan and ASan/UBSan builds; MP3 fixtures: 11, 0 failed. The generated Windows v0.1.2 ZIP SHA-256 was 12D5645B4244A58244F1C1B5535239F5B53FCA9A62504CDC1AF165338D9B0F33. This is a CI artifact, not a published GitHub Release.
 - CI does not prove physical audio output, exhaustive hardware compatibility, or that every real-world MP3 is intact.
 
 ## Scope and boundaries
