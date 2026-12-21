@@ -45,7 +45,7 @@ This document records the changes that were merged. It is not a release note for
 
 - Pre-merge CI run [#285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493), on implementation head 469033958c54cb72b244d896793ce275604ac0ce: Windows and Linux jobs passed.
 - Linux logs: standalone policy/scanner 67/0; ThreadSanitizer 67/0; AddressSanitizer/UndefinedBehaviorSanitizer 67/0; FFmpeg fixtures 11/11.
-- The merge to main was completed by PR #5 at dcbbbf8b564724ed9779a11011bf414b96d79f4a. The separate push-triggered main run is [#286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460); consult that run for post-merge results.
+- The merge to main was completed by PR #5 at dcbbbf8b564724ed9779a11011bf414b96d79f4a. The push-triggered post-merge main run [#286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) passed both Windows and Linux jobs on merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a.
 - CI does not prove physical audio output, exhaustive hardware compatibility, or that every real-world MP3 is intact.
 
 ## Scope and boundaries
