@@ -78,8 +78,16 @@ void DeckEngine::jumpTo (double newPos, bool declick)
 {
     if (track == nullptr) return;
     const double len = (double) track->numFrames;
+    const double target = clampv (newPos, 0.0, std::max (0.0, len - 1.0));
+    // A user-directed jump outside the active loop is an explicit loop exit. Internal
+    // loop edits/nudges pass declick=false and retain their existing loop semantics.
+    if (declick && loopOn && (target < loopIn || target >= loopOut))
+    {
+        loopOn = false;
+        status.loopActive.store (false, std::memory_order_relaxed);
+    }
     if (declick) { ghostPos = pos; ghostSpeed = speed * (track->sampleRate / devSR); ghostLeft = ghostTotal = 192; }
-    pos = clampv (newPos, 0.0, std::max (0.0, len - 1.0));
+    pos = target;
 }
 
 void DeckEngine::drainCommands()
