@@ -2,6 +2,8 @@
 
 Branch: audit/mp3-compat
 
+Current mainline baseline: 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6.
+
 This audit branch is based on current mainline, with its earlier branch history preserved as a second parent.
 
 ## Implemented in this audit pass
