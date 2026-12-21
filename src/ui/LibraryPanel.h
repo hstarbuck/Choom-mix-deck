@@ -10,7 +10,7 @@ class LibraryPanel : public juce::Component, public juce::TableListBoxModel, pri
 {
 public:
     LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::ThreadPool& pool);
-    ~LibraryPanel() override { alive->store (false); }
+    ~LibraryPanel() override { alive->store (false); ++importGeneration; }
     void paint (juce::Graphics&) override;
     void resized() override;
     void refresh();
@@ -52,6 +52,7 @@ private:
     void analyseRow (int row);
     void updateArtwork();
     void import (const juce::Array<juce::File>& files, bool folder);
+    void applyImportBatch (std::shared_ptr<std::vector<PreparedTrackInfo>> prepared, size_t offset, unsigned generation);
 
     Library& lib; juce::AudioFormatManager& formats; juce::ThreadPool& pool;
     juce::TableListBox table;
@@ -64,5 +65,6 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
     bool dirtyTick = false;
+    std::atomic<unsigned> importGeneration { 0 };
 };
 }
