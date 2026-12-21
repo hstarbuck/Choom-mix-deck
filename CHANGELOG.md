@@ -21,7 +21,7 @@ These changes were merged to main by [PR #5](https://github.com/hstarbuck/Choom-
 
 - Pre-merge [CI run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) passed both Windows and Linux jobs on implementation head 469033958c54cb72b244d896793ce275604ac0ce.
 - Linux logs recorded policy/scanner 67/0, ThreadSanitizer 67/0, AddressSanitizer/UndefinedBehaviorSanitizer 67/0, and FFmpeg fixtures 11/11.
-- The merge-triggered post-merge main run [#286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) passed both Windows and Linux jobs.
+- The merge-triggered post-merge main run [#286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) passed both Windows and Linux jobs. Windows application self-test: 164/0; standalone policy/scanner: 67/0; MP3 fixtures: 11/0. Linux policy/scanner: 67/0 in plain, TSan and ASan/UBSan builds; MP3 fixtures: 11/0. The CI-generated v0.1.2 ZIP SHA-256 was 12D5645B4244A58244F1C1B5535239F5B53FCA9A62504CDC1AF165338D9B0F33. The artifact is not a published release asset.
 - No DSP changes, version bump, tag or release asset were part of PR #5.
 
 ## v0.1.2 — 2026-12-18
