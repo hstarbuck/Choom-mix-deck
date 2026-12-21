@@ -77,7 +77,7 @@ void Library::importPrepared (const std::vector<PreparedTrackInfo>& prepared)
         }
         ++imported;
     }
-    if (imported > 0) { dirty = true; save(); }
+    if (imported > 0) dirty = true;
 }
 
 void Library::remove (const juce::String& path)
