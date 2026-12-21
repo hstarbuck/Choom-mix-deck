@@ -54,7 +54,30 @@ public:
     }
 
     void wake() noexcept { wakeCondition.notify_one(); }
-    void setPausedForTesting (bool paused) noexcept { pausedForTesting.store (paused, std::memory_order_release); wake(); }
+    void setPausedForTesting (bool paused) noexcept
+    {
+        {
+            std::lock_guard<std::mutex> lock (mutex);
+            pausedForTesting.store (paused, std::memory_order_release);
+        }
+        if (paused)
+        {
+            // Wait for any worker that claimed a source before the pause to leave it.
+            // The worker also checks the flag while holding mutex before claiming work.
+            for (;;)
+            {
+                bool busy = false;
+                {
+                    std::lock_guard<std::mutex> lock (mutex);
+                    for (auto* source : sources)
+                        if (source != nullptr && source->activeJobs.load (std::memory_order_acquire) != 0) { busy = true; break; }
+                }
+                if (! busy) break;
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            }
+        }
+        wake();
+    }
 
 private:
     void workerLoop() noexcept
@@ -69,15 +92,18 @@ private:
             PagedAudioSource* source = nullptr;
             {
                 std::lock_guard<std::mutex> lock (mutex);
-                for (int n = 0; n < kMaxSources; ++n)
+                if (! pausedForTesting.load (std::memory_order_acquire))
                 {
-                    const int i = (nextSource + n) % kMaxSources;
-                    if (sources[(size_t) i] != nullptr)
+                    for (int n = 0; n < kMaxSources; ++n)
                     {
-                        source = sources[(size_t) i];
-                        source->activeJobs.fetch_add (1, std::memory_order_acq_rel);
-                        nextSource = (i + 1) % kMaxSources;
-                        break;
+                        const int i = (nextSource + n) % kMaxSources;
+                        if (sources[(size_t) i] != nullptr)
+                        {
+                            source = sources[(size_t) i];
+                            source->activeJobs.fetch_add (1, std::memory_order_acq_rel);
+                            nextSource = (i + 1) % kMaxSources;
+                            break;
+                        }
                     }
                 }
             }
