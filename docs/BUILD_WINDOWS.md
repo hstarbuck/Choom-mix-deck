@@ -47,7 +47,7 @@ The Windows application uses JUCE's WASAPI and DirectSound backends. ASIO is opt
 
 The root VERSION file is the single source of truth and currently contains 0.1.2. CMake reads it into PROJECT_VERSION, which is passed to JUCE as the application version. Windows CI validates the file and, for a pushed v* tag, requires an exact vVERSION match before building. The generated Windows ZIP and its checksum filename include the version; BUILD_INFO.txt records the version and source commit. Do not move or reuse a published version tag, or replace the assets of an existing release. Make a new patch/minor/major release according to the compatibility change.
 
-A repository version is not proof that a matching GitHub Release exists. The latest published Windows release remains v0.1.1; v0.1.2 is the current source/package version on main and must not be described as a published download until its release tag and release asset exist.
+A repository version is not proof that a matching GitHub Release exists. The latest published Windows release is v0.1.2. The v0.1.2 tag points to commit 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6; the later reliability audit merged to main is not included in that fixed release package.
 
 ## Package and release status
 
