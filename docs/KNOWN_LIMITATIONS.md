@@ -6,7 +6,7 @@ This is the repository's canonical record of implemented behaviour, evidence and
 
 - The root VERSION file and current mainline source version are **0.1.2**.
 - The latest published Windows release is [v0.1.2](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2).
-- The v0.1.2 ZIP is a fixed snapshot. It includes the workspace foundation but does not include the later MP3/reliability audit merged by [PR #5](https://github.com/hstarbuck/Choom-mix-deck/pull/5).
+- The v0.1.2 ZIP is a fixed snapshot. It includes the workspace foundation but does not include the later MP3/reliability audit merged by [PR #5](https://github.com/hstarbuck/Choom-mix-deck/pull/5). The release-tagged CI run [#259](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50193236064) passed Windows and Linux jobs.
 - A green CI run does not itself publish a GitHub Release. The v0.1.2 release is published; later mainline commits still do not replace or mutate its fixed release assets.
 
 ## Verification scope
