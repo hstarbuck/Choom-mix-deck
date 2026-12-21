@@ -1,5 +1,6 @@
 #include "LibraryPanel.h"
 #include "../engine/TrackData.h"
+#include <unordered_set>
 
 namespace choom::ui
 {
