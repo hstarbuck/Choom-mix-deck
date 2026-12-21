@@ -1,11 +1,11 @@
 # CHOOM MIX DECK — engineering audit status
 
 **Source version:** 0.1.2 (root VERSION file).
-**Latest published release:** [v0.1.1 Windows x64 preview](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1).
+**Latest published release:** [v0.1.2 Windows x64 preview](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2), tagged at 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6.
 **Current main reliability merge:** [PR #5](https://github.com/hstarbuck/Choom-mix-deck/pull/5), merge commit [dcbbbf8b564724ed9779a11011bf414b96d79f4a](https://github.com/hstarbuck/Choom-mix-deck/commit/dcbbbf8b564724ed9779a11011bf414b96d79f4a).
 **Pre-merge verification:** [CI run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) — Windows and Linux jobs passed.
 **Post-merge verification:** [CI run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) — Windows and Linux jobs both passed on the merge commit.
-**Release boundary:** v0.1.1 is a fixed, unsigned ZIP preview. Mainline v0.1.2 source and later audit changes are not included in that published package.
+**Release boundary:** v0.1.2 is a fixed, unsigned ZIP preview. The later reliability audit merged to main after the v0.1.2 tag and is not included in that published package.
 
 ## Executive summary
 
@@ -56,7 +56,7 @@ See [MP3_COMPAT_AUDIT.md](MP3_COMPAT_AUDIT.md) for implementation detail and ver
 
 **Post-merge main CI:** [run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) was triggered by merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. Both Windows and Linux jobs completed successfully. Windows passed the MSVC Release build, canonical version check, FFmpeg validation, application self-test (**164 passed, 0 failed**), UI smoke, standalone policy/scanner tests (**67 checks, 0 failed**), MP3 fixture suite (**11 fixtures, 0 failed**), staged dependency checks, package launch, relocation and ZIP checksum verification. The generated v0.1.2 package ZIP SHA-256 was 12D5645B4244A58244F1C1B5535239F5B53FCA9A62504CDC1AF165338D9B0F33. Linux passed the standalone policy/scanner suite (**67 checks, 0 failed** in plain, TSan and ASan/UBSan builds) and MP3 fixtures (**11 fixtures, 0 failed**). The Windows compiler emitted non-fatal warnings for deprecated JUCE writer APIs, numeric conversions and getenv; they did not fail the build.
 
-**Published v0.1.1 package:** [Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip), 45,576,437 bytes. SHA-256: be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716. The ZIP is unsigned. Its release-tagged CI run #233 passed Windows and Linux jobs.
+**Published v0.1.2 package:** [Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.2/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip), 45,684,764 bytes. SHA-256: 80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09. The ZIP is unsigned. Release-tagged CI run [#259](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50193236064) passed Windows and Linux jobs.
 
 ## Remaining limits and further verification
 
