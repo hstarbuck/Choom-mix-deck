@@ -31,7 +31,7 @@ The latest **published** Windows x64 preview is **v0.1.2** (GitHub pre-release).
 
    **SHA-256**
    ~~~text
-   be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716
+   80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09
    ~~~
 
 4. Extract the complete folder.
