@@ -202,7 +202,18 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
                                                const std::function<bool()>& shouldAbort, const DecodeOptions& opts)
 {
     static juce::CriticalSection fallbackLock;
-    const juce::CriticalSection::ScopedLockType lock (fallbackLock);
+    // Do not queue behind another long MP3 fallback with a blocking lock: a superseded
+    // load must remain cancellable even while another worker owns the FFmpeg slot.
+    while (! fallbackLock.tryEnter())
+    {
+        if (shouldAbort && shouldAbort()) { error = "Cancelled while waiting for FFmpeg"; return nullptr; }
+        juce::Thread::sleep (10);
+    }
+    struct FallbackUnlock
+    {
+        juce::CriticalSection& lock;
+        ~FallbackUnlock() { lock.exit(); }
+    } unlock { fallbackLock };
     if (shouldAbort && shouldAbort()) { error = "Cancelled"; return nullptr; }
     auto appDir = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
    #if JUCE_WINDOWS
