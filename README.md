@@ -23,7 +23,7 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 
 ## Download the Windows build
 
-The latest **published** Windows x64 preview is **v0.1.1** (GitHub pre-release). Download the [v0.1.1 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip) from the [v0.1.1 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1). The previous [v0.1.0 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.0) remains available.
+The latest **published** Windows x64 preview is **v0.1.2** (GitHub pre-release). Download the [v0.1.2 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.2/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip) from the [v0.1.2 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2). The release asset is 45,684,764 bytes; SHA-256: 80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09. The previous [v0.1.1 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1) remains available.
 
 1. The direct v0.1.1 download link above is the simplest route. Alternatively, open the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases) and choose **v0.1.1 — Windows x64 preview** (marked *Pre-release*).
 2. Download the **Windows x64 ZIP** asset.
