@@ -27,7 +27,7 @@ The latest **published** Windows x64 preview is **v0.1.2** (GitHub pre-release).
 
 1. The direct v0.1.1 download link above is the simplest route. Alternatively, open the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases) and choose **v0.1.1 — Windows x64 preview** (marked *Pre-release*).
 2. Download the **Windows x64 ZIP** asset.
-3. (Recommended) Verify the ZIP against the SHA-256 digest below. The same digest is provided in the repository checksum sidecar [CHOOM-MIX-DECK Windows v0.1.1 checksum](https://github.com/hstarbuck/Choom-mix-deck/blob/main/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256).
+3. (Recommended) Verify the ZIP against the SHA-256 digest below. The same digest is provided in the repository checksum sidecar [CHOOM-MIX-DECK Windows v0.1.1 checksum](https://github.com/hstarbuck/Choom-mix-deck/blob/main/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip.sha256).
 
    **SHA-256**
    ~~~text
