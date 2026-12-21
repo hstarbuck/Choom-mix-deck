@@ -10,7 +10,12 @@ class LibraryPanel : public juce::Component, public juce::TableListBoxModel, pri
 {
 public:
     LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::ThreadPool& pool);
-    ~LibraryPanel() override { alive->store (false); }
+    ~LibraryPanel() override { cancelBackgroundJobs(); }
+    void cancelBackgroundJobs()
+    {
+        alive->store (false, std::memory_order_release);
+        importGeneration->fetch_add (1, std::memory_order_acq_rel);
+    }
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -60,6 +65,8 @@ private:
     void rebuildWallOrder();
     juce::Image cachedArtworkFor (const juce::String& path) const;
     void import (const juce::Array<juce::File>& files, bool folder);
+    void applyImportBatch (std::shared_ptr<std::vector<PreparedTrackInfo>> prepared,
+                           size_t offset, std::shared_ptr<std::atomic<unsigned>> generation, unsigned myGeneration);
 
     Library& lib; juce::AudioFormatManager& formats; juce::ThreadPool& pool;
     juce::TableListBox table;

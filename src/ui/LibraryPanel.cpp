@@ -173,18 +173,45 @@ void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
             prepared.push_back (std::move (item));
         }
 
-        juce::MessageManager::callAsync ([aliveFlag, generation, myGeneration, self, prepared = std::move (prepared)] () mutable
+        auto batchSource = std::make_shared<std::vector<PreparedTrackInfo>> (std::move (prepared));
+        juce::MessageManager::callAsync ([aliveFlag, generation, myGeneration, self, batchSource]
         {
             if (! aliveFlag->load (std::memory_order_acquire)
                 || generation->load (std::memory_order_acquire) != myGeneration) return;
-            self->lib.importPrepared (prepared);
-            self->addFiles.setEnabled (true);
-            self->addFolder.setEnabled (true);
-            self->addFiles.setButtonText ("+ FILES");
-            self->addFolder.setButtonText ("+ FOLDER");
-            self->refresh();
+            self->applyImportBatch (batchSource, 0, generation, myGeneration);
         });
     });
+}
+
+void LibraryPanel::applyImportBatch (std::shared_ptr<std::vector<PreparedTrackInfo>> prepared,
+                                         size_t offset, std::shared_ptr<std::atomic<unsigned>> generation, unsigned myGeneration)
+{
+    if (! alive->load (std::memory_order_acquire)
+        || generation->load (std::memory_order_acquire) != myGeneration) return;
+    constexpr size_t batchSize = 48;
+    const size_t end = std::min (offset + batchSize, prepared->size());
+    if (end > offset)
+    {
+        std::vector<PreparedTrackInfo> batch (prepared->begin() + (std::ptrdiff_t) offset,
+                                              prepared->begin() + (std::ptrdiff_t) end);
+        lib.importPrepared (batch);
+    }
+    if (end < prepared->size())
+    {
+        const auto progress = juce::String ((int) end) + "/" + juce::String ((int) prepared->size());
+        addFiles.setButtonText ("IMPORT " + progress);
+        addFolder.setButtonText ("IMPORT " + progress);
+        refresh();
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<LibraryPanel> (this), prepared, end, generation, myGeneration]
+        {
+            if (safe != nullptr) safe->applyImportBatch (prepared, end, generation, myGeneration);
+        });
+        return;
+    }
+    lib.saveIfDirty();
+    addFiles.setEnabled (true); addFolder.setEnabled (true);
+    addFiles.setButtonText ("+ FILES"); addFolder.setButtonText ("+ FOLDER");
+    refresh();
 }
 
 void LibraryPanel::filesDropped (const juce::StringArray& paths, int, int)

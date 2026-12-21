@@ -360,7 +360,17 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
                                                const std::function<bool()>& shouldAbort, const DecodeOptions& opts)
 {
     static juce::CriticalSection fallbackLock;
-    const juce::CriticalSection::ScopedLockType lock (fallbackLock);
+    // A cancelled/replaced load must not block behind another long-running fallback decode.
+    while (! fallbackLock.tryEnter())
+    {
+        if (shouldAbort && shouldAbort()) { error = "Cancelled while waiting for FFmpeg"; return nullptr; }
+        juce::Thread::sleep (10);
+    }
+    struct FallbackUnlock
+    {
+        juce::CriticalSection& lock;
+        ~FallbackUnlock() { lock.exit(); }
+    } unlock { fallbackLock };
     if (shouldAbort && shouldAbort()) { error = "Cancelled"; return nullptr; }
     auto appDir = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
    #if JUCE_WINDOWS
@@ -383,8 +393,23 @@ std::shared_ptr<TrackData> decodeMp3Fallback (const juce::File& source, juce::Au
         juce::ChildProcess probe;
         if (! probe.start (probeArgs, juce::ChildProcess::wantStdErr | juce::ChildProcess::wantStdOut))
         { error = "FFmpeg process could not be created: " + executable + ". Place a genuine ffmpeg.exe beside CHOOM MIX DECK."; return nullptr; }
-        if (! probe.waitForProcessToFinish (10000))
-        { probe.kill(); error = "FFmpeg was started but did not answer '-version' within 10 s: " + executable; return nullptr; }
+        bool probeDone = false;
+        for (int wait = 0; wait < 100; ++wait)
+        {
+            if (shouldAbort && shouldAbort())
+            {
+                probe.kill(); probe.waitForProcessToFinish (2000);
+                error = "Cancelled while checking FFmpeg";
+                return nullptr;
+            }
+            if (probe.waitForProcessToFinish (100)) { probeDone = true; break; }
+        }
+        if (! probeDone)
+        {
+            probe.kill(); probe.waitForProcessToFinish (2000);
+            error = "FFmpeg was started but did not answer '-version' within 10 s: " + executable;
+            return nullptr;
+        }
         const auto probeText = probe.readAllProcessOutput();
         const auto probeExit = juce::String ((juce::int64) probe.getExitCode());
         if (probe.getExitCode() != 0 || ! probeText.containsIgnoreCase ("ffmpeg version"))

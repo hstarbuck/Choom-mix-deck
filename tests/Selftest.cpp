@@ -155,11 +155,23 @@ void testPagedAudioSource()
 
     float l[4] {}, r[4] {};
     const juce::int64 coldSeekFrame = 8 * PagedAudioSource::kPageFrames + 100;
-    g_allocCount = 0; g_freeCount = 0; g_trackAllocs = true;
-    const bool initialMiss = ! paged->source->tryRead4 (coldSeekFrame, 1.0, l, r);
-    g_trackAllocs = false;
+    bool initialMiss = false;
+    {
+        struct ColdPageProbeGuard
+        {
+            ColdPageProbeGuard() { PagedAudioSource::setWorkerPausedForTesting (true); }
+            ~ColdPageProbeGuard()
+            {
+                g_trackAllocs = false;
+                PagedAudioSource::setWorkerPausedForTesting (false);
+            }
+        } guard;
+        g_allocCount = 0; g_freeCount = 0; g_trackAllocs = true;
+        initialMiss = ! paged->source->tryRead4 (coldSeekFrame, 1.0, l, r);
+        g_trackAllocs = false;
+    }
     check (initialMiss && g_allocCount.load() == 0 && g_freeCount.load() == 0,
-           "Paged source: cold page request is nonblocking and performs no render-thread allocation");
+           "Paged source: deterministically cold page request is nonblocking and performs no render-thread allocation");
 
     bool boundaryReady = paged->source->tryRead4 (PagedAudioSource::kPageFrames - 2, 1.0, l, r);
     bool boundaryMatches = boundaryReady;
