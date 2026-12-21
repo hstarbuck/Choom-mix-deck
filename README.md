@@ -19,34 +19,37 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 | Recording | 24-bit WAV recording using a non-blocking writer |
 | MIDI | Device discovery, learn mode, button/knob/relative-jog mappings and profiles |
 | Keyboard | Shortcuts, shortcut rebinding and an in-app shortcut reference |
+| Workspace | Independently movable, resizable and collapsible panels; optional multi-panel selection and group movement |
 
 ## Download the Windows build
 
-The Windows x64 preview **v0.1.1** is published as a GitHub pre-release. Download the [v0.1.1 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip) from the [v0.1.1 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1). The previous [v0.1.0 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.0) remains available.
+The latest **published** Windows x64 preview is **v0.1.2** (GitHub pre-release). Download the [v0.1.2 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.2/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip) from the [v0.1.2 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2). The release asset is 45,684,764 bytes; SHA-256: 80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09. The previous [v0.1.1 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1) remains available.
 
-1. The direct v0.1.1 download link above is the simplest route. Alternatively, open the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases) and choose **v0.1.1 — Windows x64 preview** (marked *Pre-release*). Do not choose v0.1.0 if you want the current preview.
+1. The direct v0.1.2 download link above is the simplest route. Alternatively, open the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases) and choose **v0.1.2 — Windows x64 preview** (marked *Pre-release*).
 2. Download the **Windows x64 ZIP** asset.
-3. (Recommended) Verify the ZIP against the SHA-256 digest below. The same digest is provided in the repository checksum sidecar [`CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256`](https://github.com/hstarbuck/Choom-mix-deck/blob/main/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256).
+3. (Recommended) Verify the ZIP against the SHA-256 digest below. The same digest is provided in the [v0.1.2 release checksum sidecar](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.2/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip.sha256).
 
    **SHA-256**
-   ```text
-   be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716
-   ```
+   ~~~text
+   80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09
+   ~~~
 
 4. Extract the complete folder.
-5. Run `CHOOM MIX DECK.exe`.
+5. Run CHOOM MIX DECK.exe.
 
-Keep the executable and its accompanying files together—particularly `ffmpeg.exe` and the bundled third-party notices. The current distribution is a ZIP package, not a signed installer.
+Keep the executable and its accompanying files together—particularly ffmpeg.exe and the bundled third-party notices. The published distribution is a ZIP package, not a signed installer.
 
-## About the project
+## Project and source status
 
-CHOOM MIX DECK is an early-development release. The published v0.1.1 download is a fixed snapshot; the `main` branch may contain later changes that are not included in that release. See [CHANGELOG.md](CHANGELOG.md) for release history and notable post-release changes, and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the current verification status and known limitations.
+The canonical project version is **0.1.2** (see VERSION), and the v0.1.2 Windows x64 preview is published. The later MP3/reliability audit was merged to main after the v0.1.2 tag, so the current main branch contains additional fixes that are not included in the fixed v0.1.2 release ZIP. The v0.1.2 release tag points to commit 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6; the audit merge is commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. A newer source commit does not change an already-published release asset.
 
-[View the CI workflow and its latest runs](https://github.com/hstarbuck/Choom-mix-deck/actions/workflows/mp3-compat-ci.yml) · [Audit status and verification matrix](docs/AUDIT_STATUS.md) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
+See [CHANGELOG.md](CHANGELOG.md) for release history and merged-but-unreleased work, [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for current behaviour and verification boundaries, and [docs/AUDIT_STATUS.md](docs/AUDIT_STATUS.md) for engineering evidence.
+
+[View the CI workflow and its latest runs](https://github.com/hstarbuck/Choom-mix-deck/actions/workflows/mp3-compat-ci.yml) · [Audit status](docs/AUDIT_STATUS.md) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
 
 ## Versioning
 
-The canonical project version is stored in [`VERSION`](VERSION) and currently reads `0.1.1`. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a `v*` release tag that does not exactly match it. The project is in the `0.y.z` development phase; `1.0.0` will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
+The canonical project version is stored in VERSION and currently reads 0.1.2. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a v* release tag that does not exactly match it. The project is in the 0.y.z development phase; 1.0.0 will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
 
 ## Audio formats and MP3 compatibility
 
@@ -56,9 +59,9 @@ The application uses JUCE's audio readers for supported formats, including **WAV
 2. If decoding fails, or the reader reports a materially inconsistent duration, the application can invoke **FFmpeg as a separate process** to recover the source to a temporary WAV.
 3. The recovered WAV is used as the track's backing audio and retained for the lifetime of that loaded track; it is cleaned up when the owning track data is destroyed.
 
-The Windows release package places a genuine `ffmpeg.exe` beside the application so the fallback is available without relying on a system-wide FFmpeg installation. If you are running a self-built copy and need the fallback, install FFmpeg or place a compatible FFmpeg executable beside CHOOM MIX DECK.
+The published Windows package places a genuine ffmpeg.exe beside the application so the fallback is available without relying on a system-wide FFmpeg installation. If you are running a self-built copy and need the fallback, install FFmpeg or place a compatible FFmpeg executable beside CHOOM MIX DECK.
 
-A deck marked `[FFMPEG]` used the compatibility fallback. Very long tracks can require substantial temporary disk space: a 50-minute, stereo, 44.1 kHz, 32-bit-float WAV is approximately 529,200,000 bytes (about 505 MiB), excluding filesystem overhead. This disk usage is separate from the in-memory decode budget. Check the reported duration and listen through the track when validating a recovered file: successful fallback playback is not proof that every frame in the original source was intact. If fallback decoding fails, the application writes diagnostic information under the user's application-data directory in `CHOOM MIX DECK/Logs`.
+A deck marked [FFMPEG] used the compatibility fallback. Very long tracks can require substantial temporary disk space: a 50-minute, stereo, 44.1 kHz, 32-bit-float WAV is approximately 529,200,000 bytes (about 505 MiB), excluding filesystem overhead. This disk usage is separate from the in-memory decode budget. Check the reported duration and listen through the track when validating a recovered file: successful fallback playback is not proof that every frame in the original source was intact. If fallback decoding fails, the application writes diagnostic information under the user's application-data directory in CHOOM MIX DECK/Logs.
 
 ## Build from source
 
@@ -74,27 +77,25 @@ A deck marked `[FFMPEG]` used the compatibility fallback. Very long tracks can r
 
 From a Visual Studio Developer PowerShell or a terminal with the MSVC toolchain available:
 
-```powershell
+~~~powershell
 git clone https://github.com/hstarbuck/Choom-mix-deck.git
 cd Choom-mix-deck
-
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel
-
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe"
-```
+~~~
 
 Check the version embedded in the executable:
 
-```powershell
+~~~powershell
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --version
-```
+~~~
 
 Run the application self-test with:
 
-```powershell
+~~~powershell
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --selftest
-```
+~~~
 
 The self-test does not require an audio device. See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for additional build options and platform notes.
 
@@ -110,6 +111,12 @@ Linux CI currently compiles and runs the standalone decoder/policy and MP3 fixtu
 - Use the hot-cue pads to set and trigger cue points. Shift/right-click clears a pad; double-click renames it.
 - Use the BPM readout to tap tempo. GRID sets the beat-one position; the nudge controls adjust the beat grid.
 - Open **KEYS** for the shortcut list. Settings contains audio, jog, mixer, MIDI and shortcut configuration.
+
+## Workspace
+
+The workspace provides independently movable Deck A/B, Waveform A/B, Overview A/B, Mixer, Effects and Library/Wall panels. Move a panel from its title strip, resize it using its resize grip, or collapse/restore it from the panel chrome. Ctrl-click title strips to select multiple panels for group movement; selected panels remain independently operable. Playback continues while panels are rearranged because the workspace hosts existing content components rather than recreating the decks.
+
+Workspace geometry and group selection are currently session-only. Saved layouts, docking/split layouts, edge snapping, dedicated visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented. CHOOM-WALL remains a mode within Library/Wall, not a separate workspace panel.
 
 ## Accessibility
 
@@ -127,18 +134,18 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 
 ## Repository map
 
-- `src/` — application and audio-engine source
-- `tests/` — application self-tests and UI tests
-- `tools/` — build and test support
-- `docs/ARCHITECTURE.md` — application architecture
-- `docs/AUDIT_STATUS.md` — release audit, verification evidence, architecture bounds and remaining acceptance gaps
-- `docs/BUILD_WINDOWS.md` — Windows build instructions and CI platform scope
-- `docs/KNOWN_LIMITATIONS.md` — canonical verification status and known limitations
-- `docs/TEST_CHECKLIST.md` — manual test checklist
-- `docs/MP3_COMPATIBILITY_REMEDIATION.md` — MP3 recovery policy, decode-memory work and test status
-- `docs/MP3_INTEGRATION_RISK_REVIEW.md` — integration risks and remaining verification boundaries
-- `docs/MP3_SOURCE_AUDIT.md` — source audit of the experimental fallback prototype; historical findings, not a description of the current release implementation
-- `.github/workflows/` — automated Windows and Linux verification
+- src/ — application and audio-engine source
+- tests/ — application self-tests and UI tests
+- tools/ — build and test support
+- docs/ARCHITECTURE.md — application architecture
+- docs/AUDIT_STATUS.md — engineering audit, verification evidence and remaining acceptance gaps
+- docs/BUILD_WINDOWS.md — Windows build instructions and CI platform scope
+- docs/KNOWN_LIMITATIONS.md — canonical verification status and known limitations
+- docs/TEST_CHECKLIST.md — automated and manual test checklist
+- docs/WORKSPACE_SYSTEM_DESIGN.md — workspace design contract and implementation status
+- docs/MP3_COMPAT_AUDIT.md — merged MP3/reliability audit implementation and evidence
+- docs/MP3_COMPATIBILITY_REMEDIATION.md, docs/MP3_INTEGRATION_RISK_REVIEW.md, docs/MP3_SOURCE_AUDIT.md — historical, explicitly scoped MP3 investigations
+- .github/workflows/ — automated Windows and Linux verification
 
 ## Dependencies and licensing
 
@@ -146,4 +153,4 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 
 The application uses **JUCE 8.0.9**. Review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistributing builds, particularly for closed-source distribution.
 
-The Windows v0.1.1 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes `--enable-gpl` and `--enable-version3`, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under `licenses/ffmpeg/` and summarised in `THIRD_PARTY_NOTICES.txt` inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.
+The published Windows v0.1.2 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes --enable-gpl and --enable-version3, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under licenses/ffmpeg/ and summarised in THIRD_PARTY_NOTICES.txt inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.

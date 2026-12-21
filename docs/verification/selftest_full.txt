@@ -1,3 +1,5 @@
+HISTORICAL VERIFICATION SNAPSHOT — captured before the v0.1.2 workspace and subsequent reliability audit. This file records an older self-test run (89 passed, 0 failed); it is retained for historical reference and is not the current self-test inventory or evidence for current main. For current verification scope and commit-specific CI, see ../TEST_CHECKLIST.md and ../AUDIT_STATUS.md.
+
 CHOOM MIX DECK self-test (JUCE JUCE v8.0.9)
 
 [PASS] Playback: position advances at real time (44.1k track on 48k device)  --  pos=1.9896 s, expected ~1.985

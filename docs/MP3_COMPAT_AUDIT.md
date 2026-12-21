@@ -1,12 +1,14 @@
 # MP3 Compatibility / Reliability Audit
 
-Branch: audit/mp3-compat
+Status: **merged to main**.
+Pull request: [#5 — MP3 compatibility and reliability audit hardening](https://github.com/hstarbuck/Choom-mix-deck/pull/5).
+Merge commit: [dcbbbf8b564724ed9779a11011bf414b96d79f4a](https://github.com/hstarbuck/Choom-mix-deck/commit/dcbbbf8b564724ed9779a11011bf414b96d79f4a).
+Implementation branch: audit/mp3-compat.
+Pre-merge verification: [CI run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) — Windows and Linux jobs passed.
 
-Current mainline baseline: 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6.
+This document records changes merged to main after the published v0.1.2 release. The release package is a fixed snapshot and does not contain this later reliability audit.
 
-This audit branch is based on current mainline, with its earlier branch history preserved as a second parent.
-
-## Implemented in this audit pass
+## Implemented
 
 ### Loop exit semantics
 - Mainline already exited a loop on external seeks and cue jumps. The audit tightens that condition to declicked/user-directed jumps only.
@@ -28,19 +30,27 @@ This audit branch is based on current mainline, with its earlier branch history 
 - MainComponent detaches panel hosts, cancels producers, drains the shared decode/import pool while owners and AudioFormatManager remain alive, then destroys those owners and drains the waveform pool.
 
 ### Large library imports
-- Mainline already scans folders and prepares metadata off the UI thread.
-- The message-thread commit now runs in batches of 48 tracks, reports progress, and saves once after the final batch rather than doing one large UI commit.
+- Folder scanning and metadata preparation remain off the UI thread.
+- The message-thread commit runs in batches of 48 tracks, reports progress, and saves once after the final batch rather than doing one large UI commit.
 
 ### Deterministic real-time test
 - The cold-page test previously depended on winning a race against the page worker.
 - A narrow test seam pauses the process-wide page workers while the test requests a known-cold page and measures allocation/free activity.
 - An RAII guard restores the allocation tracker and resumes page workers after the probe.
 
-## Housekeeping
+### Housekeeping
 - Removed the unused ChildProcess placeholder from DeckController::loadFile.
 
-## Verification boundaries
-- No DSP changes, version bump, release, or merge to main are part of this audit branch.
-- CI must pass on this current-main-based tree before promotion.
-- Windows runtime checks are still required for playback, FFmpeg cancellation, large folder imports, and repeated shutdown.
-- A green CI run does not prove physical audio output or compatibility with every real-world MP3.
+## Verification
+
+- Pre-merge CI run [#285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493), on implementation head 469033958c54cb72b244d896793ce275604ac0ce: Windows and Linux jobs passed.
+- Linux logs: standalone policy/scanner 67/0; ThreadSanitizer 67/0; AddressSanitizer/UndefinedBehaviorSanitizer 67/0; FFmpeg fixtures 11/11.
+- The merge to main was completed by PR #5 at dcbbbf8b564724ed9779a11011bf414b96d79f4a. The push-triggered post-merge main run [#286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) passed both Windows and Linux jobs on merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. Windows application self-test: 164 passed, 0 failed; policy/scanner: 67 checks, 0 failed; MP3 fixtures: 11, 0 failed. Linux policy/scanner: 67 checks, 0 failed in plain, TSan and ASan/UBSan builds; MP3 fixtures: 11, 0 failed. The generated Windows v0.1.2 ZIP SHA-256 was 12D5645B4244A58244F1C1B5535239F5B53FCA9A62504CDC1AF165338D9B0F33. This is a CI artifact, not a published GitHub Release.
+- CI does not prove physical audio output, exhaustive hardware compatibility, or that every real-world MP3 is intact.
+
+## Scope and boundaries
+
+- No DSP changes were made.
+- The audit did not publish a new release or change the project version.
+- The changes improve cancellation, shutdown ordering, import responsiveness and test determinism; they do not establish universal audio-device or codec compatibility.
+- Windows runtime checks on physical devices, repeated shutdown, real-world MP3s and large folder imports remain useful manual acceptance work.

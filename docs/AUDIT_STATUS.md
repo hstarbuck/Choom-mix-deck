@@ -1,13 +1,11 @@
 # CHOOM MIX DECK — engineering audit status
 
-**Release:** [v0.1.1 Windows x64 preview](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1), published as a GitHub pre-release.
-**Release tag:** `v0.1.1`.
-**Tagged source commit:** [`45a143cb85432b1bfd874285d82eaa094f7b6ea2`](https://github.com/hstarbuck/Choom-mix-deck/commit/45a143cb85432b1bfd874285d82eaa094f7b6ea2).
-**Release verification:** [CI run #233](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49709262876) — Windows and Linux jobs passed.
-**Published package:** [Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip).
-**SHA-256:** `be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716`.
-**Manual validation:** user completed the long-track dual-deck soak test and the three-file live-replacement test described below.
-**Release boundary:** unsigned ZIP preview; physical audio/MIDI hardware acceptance and broader codec/stress coverage remain open.
+**Source version:** 0.1.2 (root VERSION file).
+**Latest published release:** [v0.1.2 Windows x64 preview](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2), tagged at 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6.
+**Current main reliability merge:** [PR #5](https://github.com/hstarbuck/Choom-mix-deck/pull/5), merge commit [dcbbbf8b564724ed9779a11011bf414b96d79f4a](https://github.com/hstarbuck/Choom-mix-deck/commit/dcbbbf8b564724ed9779a11011bf414b96d79f4a).
+**Pre-merge verification:** [CI run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) — Windows and Linux jobs passed.
+**Post-merge verification:** [CI run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) — Windows and Linux jobs both passed on the merge commit.
+**Release boundary:** v0.1.2 is a fixed, unsigned ZIP preview. The later reliability audit merged to main after the v0.1.2 tag and is not included in that published package.
 
 ## Executive summary
 
@@ -15,7 +13,7 @@ CHOOM stores large tracks in bounded paged audio sources rather than requiring a
 
 MP3 recovery checks the reader's declared length against an independent MPEG-frame scan. A materially inconsistent MP3 length is not allowed to proceed as a known-good paged source: the decode path attempts FFmpeg recovery to a temporary WAV and records the recovery backend. Waveform indexing publishes actionable failure diagnostics rather than only a generic unavailable state.
 
-The user tested three separate 50+ minute MP3s in the real Windows application: one loaded and played on Deck A; a second loaded on Deck B while A was playing, then both played; a third was dragged onto either deck while both were playing, replacing that deck's track and remaining playable. Waveforms rendered. The user also confirmed completion of the planned soak test. Exact soak duration, device/driver, sample rate, buffer size and measured dropout telemetry were not recorded. This is useful real-machine evidence for the tested files and setup, not a universal hardware or codec guarantee.
+The v0.1.2 workspace foundation is merged to main. Existing Deck A/B, Waveform A/B, Overview A/B, Mixer, Effects and Library/Wall content is hosted in independently movable/resizable/collapsible panels. Title-strip-only movement and optional group movement are implemented; playback continues because content components are not recreated. Geometry and group selection remain session-only; docking, snapping and saved layouts are not implemented.
 
 ## Implemented architecture and bounds
 
@@ -23,12 +21,12 @@ The user tested three separate 50+ minute MP3s in the real Windows application: 
 |---|---|---|
 | Track storage | Resident source for smaller tracks; paged source for large decoded PCM or JUCE int-frame overflow | Avoids whole-track stereo-float PCM residency for large tracks |
 | Page size/cache | 16,384 stereo frames per page; 32 slots per source | 4 MiB per source |
-| Page scheduling | Process-wide `AudioPageManager`; two workers; round-robin source service | Up to four source contexts; 16 MiB aggregate decoded-page cache |
+| Page scheduling | Process-wide AudioPageManager; two workers; round-robin source service | Up to four source contexts; 16 MiB aggregate decoded-page cache |
 | Reader lifetime | One active decoder lane per source; unregister and drain claimed work before destruction | Protects source teardown from active worker use |
 | Real-time path | Four-sample reads from published pages; atomics and bounded request enqueue | No decode, file I/O, allocation, mutex wait or worker join in audio callback |
 | Waveform | 32-frame base peaks plus 2x coarser levels | Fine extrema retained; overview avoids traversing all fine peaks |
 | Background work | Two load/analysis workers, one waveform worker, two page workers | Five application-level workers shared across both decks |
-| Admission budget | Process-wide reservations for selected source storage, waveform estimate and declared scratch | 25% physical RAM, clamped to 256–3,000 decimal MB; 1,500 MB fallback; `CHOOM_DECODE_BUDGET_MB` override. Not a total process-RAM cap. |
+| Admission budget | Process-wide reservations for selected source storage, waveform estimate and declared scratch | 25% physical RAM, clamped to 256–3,000 decimal MB; 1,500 MB fallback; CHOOM_DECODE_BUDGET_MB override. Not a total process-RAM cap. |
 
 The manager uses fixed source quotas; it does not dynamically borrow unused cache slots. Separate sources referencing the same file are not deduplicated. Codec-internal allocations, UI/library state, artwork, OS caches and temporary FFmpeg WAV files are outside the decode-budget accounting.
 
@@ -38,25 +36,27 @@ The MP3 path independently scans MPEG frame headers and compares the resulting e
 
 The synthetic 50-minute MP3 regression deliberately corrupts Xing/Info duration metadata while leaving the encoded audio frames intact, then checks FFmpeg recovery and a full waveform scan. A temporary stereo 44.1 kHz, 32-bit-float WAV for a 50-minute track is approximately 529,200,000 bytes (about 505 MiB), before filesystem overhead. This disk requirement is separate from the in-memory decode budget.
 
+## Reliability audit merged after v0.1.2
+
+PR #5 merged the MP3/reliability audit to main:
+
+- Loop state is cleared on declicked/user-directed jumps outside the active range; internal no-declick operations retain loop state.
+- Existing half/double BPM SYNC folding was retained; no duplicate implementation was introduced.
+- FFmpeg fallback-slot waiting and version probing now observe cancellation while waiting.
+- Shutdown explicitly invalidates deck/library background producers, drains shared decode/import work while owners remain alive, then tears down owners and drains waveform work.
+- Large prepared library imports are committed to the message thread in batches of 48 with progress and one final save.
+- The cold-page self-test now pauses workers deterministically under an RAII guard rather than depending on a scheduling race.
+- Removed an unused ChildProcess placeholder.
+
+See [MP3_COMPAT_AUDIT.md](MP3_COMPAT_AUDIT.md) for implementation detail and verification references.
+
 ## Verification evidence
 
-**Tagged source:** [`45a143cb85432b1bfd874285d82eaa094f7b6ea2`](https://github.com/hstarbuck/Choom-mix-deck/commit/45a143cb85432b1bfd874285d82eaa094f7b6ea2).
+**Pre-merge implementation CI:** [run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) passed Windows and Linux jobs on implementation head 469033958c54cb72b244d896793ce275604ac0ce. Linux logs recorded standalone policy/scanner 67/0, ThreadSanitizer 67/0, AddressSanitizer/UndefinedBehaviorSanitizer 67/0, and FFmpeg fixtures 11/11.
 
-**Release-tagged workflow:** [CI run #233](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49709262876) completed successfully on tag `v0.1.1`.
+**Post-merge main CI:** [run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) was triggered by merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. Both Windows and Linux jobs completed successfully. Windows passed the MSVC Release build, canonical version check, FFmpeg validation, application self-test (**164 passed, 0 failed**), UI smoke, standalone policy/scanner tests (**67 checks, 0 failed**), MP3 fixture suite (**11 fixtures, 0 failed**), staged dependency checks, package launch, relocation and ZIP checksum verification. The generated v0.1.2 package ZIP SHA-256 was 12D5645B4244A58244F1C1B5535239F5B53FCA9A62504CDC1AF165338D9B0F33. Linux passed the standalone policy/scanner suite (**67 checks, 0 failed** in plain, TSan and ASan/UBSan builds) and MP3 fixtures (**11 fixtures, 0 failed**). The Windows compiler emitted non-fatal warnings for deprecated JUCE writer APIs, numeric conversions and getenv; they did not fail the build.
 
-- **Windows:** MSVC Release application build; canonical version check; FFmpeg executable validation; application self-test; real-window UI smoke; standalone policy/scanner tests; generated-MP3 fixture suite; staged dependency verification; package launch; relocation with spaces/restricted PATH; ZIP finalisation and upload.
-- **Linux:** standalone plain, ThreadSanitizer, AddressSanitizer/UndefinedBehaviorSanitizer and generated-MP3 fixture tests.
-- **Published package:** [Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip), 45,576,437 bytes. SHA-256: `be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716`. The matching checksum is committed in [`CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256`](../CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256).
-- The Windows ZIP is unsigned. The workflow's UI smoke test is not physical audio playback; CI has no physical audio interface. Linux CI does not build or launch the JUCE desktop application.
-
-### Manual real-application evidence reported by the user
-
-- A 50+ minute MP3 loaded on Deck A; waveform rendered; playback worked.
-- A second 50+ minute MP3 loaded on Deck B while Deck A was playing; both decks played simultaneously.
-- A third 50+ minute MP3 was dragged onto either deck while both were playing; replacement loaded and could play.
-- The user confirmed the planned soak test was completed.
-
-Exact files, audio device, driver, sample rate, buffer size, soak duration and measured dropout telemetry were not recorded. This is successful functional spot-check evidence, not a measured performance certification.
+**Published v0.1.2 package:** [Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.2/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip), 45,684,764 bytes. SHA-256: 80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09. The ZIP is unsigned. Release-tagged CI run [#259](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50193236064) passed Windows and Linux jobs.
 
 ## Remaining limits and further verification
 
@@ -71,20 +71,23 @@ Exact files, audio device, driver, sample rate, buffer size, soak duration and m
 | Medium | Full-file integrity | Paged files are activated after opening-page priming; later pages can still fail on demand |
 | Medium | Temporary recovery disk space | Low-disk-space handling and cleanup under cancellation/crash need further validation |
 | Medium | Analysis accuracy | Corpus-based BPM/key assessment on real and variable-tempo material |
+| Medium | Workspace persistence | Saved layouts, docking, snapping, keyboard layout commands and monitor/DPI-aware restoration are not implemented |
 
-## Audit acceptance checklist
+## Acceptance checklist
 
-- [x] v0.1.1 tag points to the documented source commit.
-- [x] Release-tagged Windows workflow passed application build, self-test, UI smoke, package staging, launch and relocation.
-- [x] Release-tagged Linux plain, TSan, ASan/UBSan and MP3 fixture jobs passed.
+- [x] v0.1.2 tag points to commit 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6 and its published ZIP.
+- [x] v0.1.2 release-tagged Windows workflow [#259](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50193236064) passed application build, self-test, UI smoke, package staging, launch and relocation.
+- [x] v0.1.2 release-tagged Linux plain, TSan, ASan/UBSan and MP3 fixture jobs passed.
 - [x] Synthetic 50-minute MP3 with deliberately inconsistent Xing/Info duration is covered by the application self-test.
 - [x] User manually verified two simultaneous 50+ minute MP3 decks and live replacement by a third long MP3.
-- [x] User-reported long-track/two-deck soak test completed; exact duration and telemetry were not recorded.
+- [x] v0.1.2 workspace foundation merged; user manually confirmed title-strip movement, group movement and uninterrupted playback.
+- [x] MP3/reliability audit merged to main after pre-merge Windows/Linux CI passed.
 - [ ] Physical MIDI controller and jog-wheel acceptance.
 - [ ] Codec-wide long-file random-access and damaged-file matrix.
 - [ ] Four-source saturation, repeated replacement and low-disk/low-memory stress.
 - [ ] Measured audio-device latency/dropout study.
+- [ ] Workspace persistence, docking, keyboard and multi-monitor acceptance.
 
 ## Branch and release boundary
 
-The v0.1.1 tag and its release package are a fixed preview snapshot. Later changes on `main` are not included in the ZIP. CI and the published ZIP are unsigned; no signed installer is published. Do not infer hardware certification, exhaustive codec compatibility or full-file integrity from the passing workflow or reported manual spot-check alone.
+The v0.1.2 tag and its release package are a fixed preview snapshot. The later reliability audit merged to main after the tag and is not included in that ZIP. CI and the published ZIP are unsigned; no signed installer is published. Do not infer hardware certification, exhaustive codec compatibility or full-file integrity from passing workflows or reported manual spot-checks alone.

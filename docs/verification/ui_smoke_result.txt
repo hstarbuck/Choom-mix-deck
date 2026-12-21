@@ -1,3 +1,5 @@
+HISTORICAL UI SMOKE SNAPSHOT — captured before the v0.1.2 workspace and subsequent reliability audit. This transcript is retained as historical evidence; it is not the current automated workflow result or a substitute for current commit-specific CI. For current verification scope, see ../TEST_CHECKLIST.md and ../AUDIT_STATUS.md.
+
 [PASS] App starts; both decks decode + analyse (BPM/grid) and load  --  deck BPMs 124.00 / 128.00
 [PASS] Mouse click on PLAY starts Deck A; position advances in real time  --  1.49 s of audio in 1.5 s
 [PASS] Playback speed is 1.0x  --  spd=1.0

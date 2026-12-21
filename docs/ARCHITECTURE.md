@@ -49,4 +49,13 @@ tests           Selftest.cpp (headless engine, paging, waveform, transport and a
 - **Windows application job**: configures and builds the JUCE desktop application with MSVC; runs the headless `--selftest` suite, real-window `--ui-smoke`, standalone policy/scanner and FFmpeg fixture checks, then staged-package launch, dependency, relocation and checksum validation.
 - **Linux standalone job**: does not build or launch the JUCE desktop application. It runs decoder/policy tests as plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer variants, then the FFmpeg-generated MP3 fixture suite.
 - The Windows `--ui-smoke` check is a window/component-tree smoke test. It is not a mouse-driven end-to-end interaction suite and does not exercise physical audio or MIDI hardware.
-- Verification is commit-specific. See [engineering audit status](AUDIT_STATUS.md) for the exact candidate commit, Windows/Linux CI evidence, user-reported real-track test and remaining hardware acceptance work. Do not cite a successful run on an earlier commit as proof for a later branch head.
+- Verification is commit-specific. See [engineering audit status](AUDIT_STATUS.md) for the v0.1.2 release evidence, post-merge main commit dcbbbf8b564724ed9779a11011bf414b96d79f4a, Windows/Linux CI run #286, user-reported real-track test and remaining hardware acceptance work. Do not cite a successful run on an earlier commit as proof for a later branch head.
+
+
+## Cancellation, import and shutdown lifecycle
+
+- Deck loading/analysis work is invalidated through the deck controller's asynchronous state before its owner is destroyed. Library import/analysis callbacks are invalidated before LibraryPanel teardown.
+- The main component detaches workspace hosts and cancels deck/library producers before draining the shared decode/import pool. The library, deck owners and AudioFormatManager remain alive until that pool has drained. Those owners are then destroyed, followed by the waveform worker pool drain.
+- FFmpeg fallback-slot acquisition and its bounded version probe observe cancellation while waiting. The process timeout and kill/wait cleanup path remain in place.
+- Folder enumeration and metadata preparation run away from the message thread. Prepared records are applied to the library in message-thread batches of 48, with progress reporting and one final save after the final batch.
+- These lifecycle guarantees protect component/resource teardown and UI responsiveness. They do not certify physical audio hardware behaviour or prove that every real-world MP3 is complete.
