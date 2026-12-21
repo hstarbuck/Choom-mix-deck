@@ -841,6 +841,10 @@ void testDecode()
 
 void testSync()
 {
+    check (std::abs (foldSyncRatio (2.0) - 1.0) < 1.0e-12, "Sync: 2:1 tempo ratio folds to unison");
+    check (std::abs (foldSyncRatio (0.5) - 1.0) < 1.0e-12, "Sync: 1:2 tempo ratio folds to unison");
+    check (std::abs (foldSyncRatio (124.0 / 128.0) - 124.0 / 128.0) < 1.0e-12, "Sync: ordinary tempo ratio is preserved");
+    check (foldSyncRatio (0.0) == 0.0, "Sync: invalid tempo ratio is rejected");
     AudioEngine e; e.prepare (SR, 512);
     auto a = clickTrack (124.0, 0.2, 40.0), b = clickTrack (128.0, 0.5, 40.0);
     settle (e, 0, a); settle (e, 1, b);
