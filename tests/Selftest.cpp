@@ -401,6 +401,12 @@ void testLoops()
     r.d.post (Cmd::Seek, 0, 10.0 * 44100.0); r.run (0.01); r.d.post (Cmd::LoopIn); r.run (0.01);
     r.d.post (Cmd::Seek, 0, 11.234 * 44100.0); r.run (0.01); r.d.post (Cmd::LoopOut); r.run (0.01);
     check (r.d.status.loopActive.load() && std::abs ((r.d.status.loopOut.load() - r.d.status.loopIn.load()) / 44100.0 - 1.234) < 0.002, "Loop: manual in/out");
+    r.d.post (Cmd::Seek, 0, 12.0 * 44100.0); r.run (0.01);
+    check (! r.d.status.loopActive.load(), "Loop: external seek outside active range exits loop");
+    r.d.post (Cmd::Seek, 0, 10.5 * 44100.0); r.run (0.01);
+    r.d.post (Cmd::LoopToggle); r.run (0.01);
+    r.d.setHotCue (0, 8.0 * 44100.0); r.d.post (Cmd::HotCueDown, 0); r.run (0.01);
+    check (! r.d.status.loopActive.load(), "Loop: hot cue outside active range exits loop");
 }
 
 // ============================================================================================ MIXER
