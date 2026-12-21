@@ -23,7 +23,7 @@ The CI workflow has separate Windows application and Linux standalone paths; the
 ### Current evidence
 
 - **Pre-merge audit CI:** [run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) passed Windows and Linux jobs on audit implementation head 469033958c54cb72b244d896793ce275604ac0ce.
-- **Post-merge main CI:** [run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) was triggered by merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. This is the authoritative run for the merged mainline; consult its final job conclusions.
+- **Post-merge main CI:** [run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) was triggered by merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a; both Windows and Linux jobs passed.
 - Linux logs from run #285 recorded standalone policy/scanner 67/0, ThreadSanitizer 67/0, AddressSanitizer/UndefinedBehaviorSanitizer 67/0, and FFmpeg fixtures 11/11.
 - Earlier v0.1.2 workspace candidate CI: [run #258](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50191150766).
 - Earlier v0.1.1 release-tagged CI: [run #233](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49709262876), Windows and Linux jobs passed.
