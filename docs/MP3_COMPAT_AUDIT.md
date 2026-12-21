@@ -6,7 +6,7 @@ Merge commit: [dcbbbf8b564724ed9779a11011bf414b96d79f4a](https://github.com/hsta
 Implementation branch: audit/mp3-compat.
 Pre-merge verification: [CI run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) — Windows and Linux jobs passed.
 
-This document records the changes that were merged. It is not a release note for a newly published binary: the repository version is 0.1.2, and the latest published Windows release remains v0.1.1.
+This document records changes merged to main after the published v0.1.2 release. The release package is a fixed snapshot and does not contain this later reliability audit.
 
 ## Implemented
 
