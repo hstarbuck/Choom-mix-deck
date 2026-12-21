@@ -10,7 +10,8 @@ class LibraryPanel : public juce::Component, public juce::TableListBoxModel, pri
 {
 public:
     LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::ThreadPool& pool);
-    ~LibraryPanel() override { alive->store (false); ++importGeneration; }
+    ~LibraryPanel() override { cancelBackgroundJobs(); }
+    void cancelBackgroundJobs() { alive->store (false, std::memory_order_release); ++importGeneration; }
     void paint (juce::Graphics&) override;
     void resized() override;
     void refresh();
