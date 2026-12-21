@@ -5,6 +5,22 @@
 
 namespace choom
 {
+// Fold tempo ratios by octave so half/double-time matches remain within pitch range.
+inline double foldSyncRatio (double ratio)
+{
+    if (! std::isfinite (ratio) || ratio <= 0.0) return 0.0;
+    const int octave = (int) std::floor (std::log2 (ratio));
+    double best = 0.0, bestMovement = std::numeric_limits<double>::max();
+    for (int k = octave - 2; k <= octave + 2; ++k)
+    {
+        const double candidate = std::ldexp (ratio, -k);
+        if (candidate < 0.5 || candidate > 1.5) continue;
+        const double movement = std::abs (std::log (candidate));
+        if (movement < bestMovement) { bestMovement = movement; best = candidate; }
+    }
+    return best;
+}
+
 /** Message-thread owner of everything about one deck that is not real-time: track loading / analysis, library
     persistence of cues and grid, tempo/beat sync helpers, memory cues. */
 class DeckController
