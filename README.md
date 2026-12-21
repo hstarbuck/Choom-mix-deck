@@ -41,7 +41,7 @@ Keep the executable and its accompanying files together—particularly ffmpeg.ex
 
 ## Project and source status
 
-The canonical project version is **0.1.2** (see VERSION). The v0.1.2 workspace implementation and the subsequent MP3/reliability audit are merged to main, but **v0.1.1 remains the latest published release**. A source version in VERSION does not mean a matching GitHub Release or downloadable package has been published. The v0.1.1 ZIP is a fixed snapshot; it does not contain the later workspace or reliability changes.
+The canonical project version is **0.1.2** (see VERSION), and the v0.1.2 Windows x64 preview is published. The later MP3/reliability audit was merged to main after the v0.1.2 tag, so the current main branch contains additional fixes that are not included in the fixed v0.1.2 release ZIP. The v0.1.2 release tag points to commit 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6; the audit merge is commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. A newer source commit does not change an already-published release asset.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and merged-but-unreleased work, [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for current behaviour and verification boundaries, and [docs/AUDIT_STATUS.md](docs/AUDIT_STATUS.md) for engineering evidence.
 
