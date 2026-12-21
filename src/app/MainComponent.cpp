@@ -70,8 +70,15 @@ MainComponent::~MainComponent()
     saveState(); stopTimer(); silent.stopTimer(); midi.closeAll();
     engine.stopRecording();
     deviceManager.removeAudioCallback (this); deviceManager.closeAudioDevice();
-    library.save();
+
+    // Stop producers first, then drain the shared pool while its format manager,
+    // Library and controller objects are still alive. Queued UI callbacks see
+    // their cleared alive flags and become no-ops.
+    libraryPanel.reset();
+    for (auto& d : decks) if (d) d->cancelBackgroundJobs();
+    pool.removeAllJobs (true, -1);
     for (auto& d : decks) d.reset();
+    library.save();
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr); setLookAndFeel (nullptr);
 }
 
