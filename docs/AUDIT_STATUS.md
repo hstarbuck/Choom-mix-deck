@@ -4,7 +4,7 @@
 **Latest published release:** [v0.1.1 Windows x64 preview](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1).
 **Current main reliability merge:** [PR #5](https://github.com/hstarbuck/Choom-mix-deck/pull/5), merge commit [dcbbbf8b564724ed9779a11011bf414b96d79f4a](https://github.com/hstarbuck/Choom-mix-deck/commit/dcbbbf8b564724ed9779a11011bf414b96d79f4a).
 **Pre-merge verification:** [CI run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) — Windows and Linux jobs passed.
-**Post-merge verification:** [CI run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) — check the linked run for final Windows and Linux conclusions.
+**Post-merge verification:** [CI run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) — Windows and Linux jobs both passed on the merge commit.
 **Release boundary:** v0.1.1 is a fixed, unsigned ZIP preview. Mainline v0.1.2 source and later audit changes are not included in that published package.
 
 ## Executive summary
