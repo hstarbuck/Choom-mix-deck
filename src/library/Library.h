@@ -1,6 +1,7 @@
 #pragma once
 #include "../engine/Common.h"
 #include "../engine/TrackData.h"
+#include <unordered_map>
 
 namespace choom
 {
@@ -24,6 +25,8 @@ struct TrackInfo
     bool cacheValid() const { auto f = file(); return analysed && f.existsAsFile() && f.getSize() == size && f.getLastModificationTime().toMilliseconds() == mtime; }
 };
 
+struct PreparedTrackInfo { juce::String path, title, artist, album; double duration = 0.0, sampleRate = 44100.0; juce::int64 size = 0, mtime = 0; };
+
 struct Crate { juce::String name; juce::StringArray paths; };
 
 /** Local track database: metadata, analysis cache, per-track cues, crates/playlists. Message-thread only. Stored as XML. */
@@ -39,6 +42,7 @@ public:
     TrackInfo* find (const juce::String& path) const;
     TrackInfo& addOrUpdate (const juce::File& f, juce::AudioFormatManager& fm);
     int importFiles (const juce::Array<juce::File>& files, juce::AudioFormatManager& fm);
+    void importPrepared (const std::vector<PreparedTrackInfo>& batch);
     int importFolder (const juce::File& dir, juce::AudioFormatManager& fm, bool recursive = true);
     void remove (const juce::String& path);
     void storeAnalysis (const juce::String& path, const Analysis& a, const juce::File& f);
@@ -53,6 +57,7 @@ public:
 private:
     juce::File file;
     std::vector<std::unique_ptr<TrackInfo>> items;
+    std::unordered_map<std::string, TrackInfo*> pathIndex;
     bool dirty = false;
 };
 }
