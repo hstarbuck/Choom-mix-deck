@@ -839,6 +839,33 @@ void testDecode()
     dir.deleteRecursively();
 }
 
+void testLibraryPreparedImport()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_prepared_library_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    const auto audio = dir.getChildFile ("track.wav");
+    { juce::WavAudioFormat wav; auto source = rampTrack (1.0); std::unique_ptr<juce::FileOutputStream> os (audio.createOutputStream());
+      if (os) if (std::unique_ptr<juce::AudioFormatWriter> writer { wav.createWriterFor (os.get(), 44100.0, 2, 16, {}, 0) }) { os.release(); writer->writeFromAudioSampleBuffer (source->audio, 0, (int) source->numFrames); } }
+    Library lib (dir);
+    PreparedTrackInfo p; p.path = audio.getFullPathName(); p.title = "Prepared title"; p.artist = "Prepared artist";
+    p.duration = 1.0; p.sampleRate = 44100.0; p.size = audio.getSize(); p.mtime = audio.getLastModificationTime().toMilliseconds();
+    lib.importPrepared ({ p });
+    auto* first = lib.find (p.path);
+    check (first != nullptr && first->title == "Prepared title", "Library: prepared import inserts and indexes metadata");
+    if (first) first->cue = 3.25;
+    p.title = "Updated title";
+    lib.importPrepared ({ p });
+    check (lib.find (p.path) != nullptr && lib.find (p.path)->title == "Updated title" && std::abs (lib.find (p.path)->cue - 3.25) < 1.0e-9,
+           "Library: prepared update preserves cue data and refreshes metadata");
+    lib.save();
+    Library reloaded (dir); reloaded.load();
+    check (reloaded.find (p.path) != nullptr && reloaded.find (p.path)->title == "Updated title",
+           "Library: path index is rebuilt when XML library loads");
+    reloaded.remove (p.path);
+    check (reloaded.find (p.path) == nullptr, "Library: removal clears path index");
+    dir.deleteRecursively();
+}
+
 void testSync()
 {
     check (std::abs (foldSyncRatio (2.0) - 1.0) < 1.0e-12, "Sync: 2:1 tempo ratio folds to unison");
@@ -883,7 +910,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "recording", testRecording }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "libraryimport", testLibraryPreparedImport }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
