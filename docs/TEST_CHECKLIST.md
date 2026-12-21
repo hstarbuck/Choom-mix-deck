@@ -65,7 +65,7 @@ This sequence was reported as successful by the user on the actual Windows appli
 
 ### Repeat / extended soak test
 
-- [ ] Keep both decks playing long tracks for at least 20–30 minutes; listen for glitches/dropouts and monitor memory/disk growth.
+- [x] Maintainer confirmed the planned two-deck long-track soak test was completed. Exact duration, device/driver/buffer configuration and measured dropout telemetry were not recorded; treat this as reported functional evidence, not a measured performance certification.
 - [ ] Replace Deck A repeatedly while Deck B continues playing; then reverse the roles.
 - [ ] Repeat replacement several times with different 50+ minute MP3s; verify waveform belongs to the current track after each replacement.
 - [ ] Stop and unload both decks, then load fresh tracks; check temporary recovery WAVs and other resources are retired.
