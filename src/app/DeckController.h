@@ -2,6 +2,7 @@
 #include "../engine/AudioEngine.h"
 #include "../engine/JogController.h"
 #include "../library/Library.h"
+#include <limits>
 
 namespace choom
 {
