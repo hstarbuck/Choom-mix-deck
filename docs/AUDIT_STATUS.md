@@ -75,9 +75,9 @@ See [MP3_COMPAT_AUDIT.md](MP3_COMPAT_AUDIT.md) for implementation detail and ver
 
 ## Acceptance checklist
 
-- [x] v0.1.1 tag points to its documented source commit and published ZIP.
-- [x] v0.1.1 release-tagged Windows workflow passed application build, self-test, UI smoke, package staging, launch and relocation.
-- [x] v0.1.1 release-tagged Linux plain, TSan, ASan/UBSan and MP3 fixture jobs passed.
+- [x] v0.1.2 tag points to commit 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6 and its published ZIP.
+- [x] v0.1.2 release-tagged Windows workflow [#259](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50193236064) passed application build, self-test, UI smoke, package staging, launch and relocation.
+- [x] v0.1.2 release-tagged Linux plain, TSan, ASan/UBSan and MP3 fixture jobs passed.
 - [x] Synthetic 50-minute MP3 with deliberately inconsistent Xing/Info duration is covered by the application self-test.
 - [x] User manually verified two simultaneous 50+ minute MP3 decks and live replacement by a third long MP3.
 - [x] v0.1.2 workspace foundation merged; user manually confirmed title-strip movement, group movement and uninterrupted playback.
@@ -90,4 +90,4 @@ See [MP3_COMPAT_AUDIT.md](MP3_COMPAT_AUDIT.md) for implementation detail and ver
 
 ## Branch and release boundary
 
-The v0.1.1 tag and its release package are a fixed preview snapshot. Later v0.1.2 workspace and audit changes on main are not included in that ZIP. CI and the published ZIP are unsigned; no signed installer is published. Do not infer hardware certification, exhaustive codec compatibility or full-file integrity from passing workflows or reported manual spot-checks alone.
+The v0.1.2 tag and its release package are a fixed preview snapshot. The later reliability audit merged to main after the tag and is not included in that ZIP. CI and the published ZIP are unsigned; no signed installer is published. Do not infer hardware certification, exhaustive codec compatibility or full-file integrity from passing workflows or reported manual spot-checks alone.
