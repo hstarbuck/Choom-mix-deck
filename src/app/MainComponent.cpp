@@ -120,9 +120,11 @@ MainComponent::~MainComponent()
     deviceManager.closeAudioDevice();
     library.save();
     for (auto& host : panelHosts) host.reset(); // detach borrowed content before destroying owners
-    libraryPanel.reset(); // cancel queued import/analysis callbacks before draining their worker pool
-    for (auto& d : decks) d.reset(); // invalidate deck worker state before waiting for queued decoders
-    pool.removeAllJobs (true, -1);   // stop decode/analysis/import workers before their dependencies disappear
+    if (libraryPanel) libraryPanel->cancelBackgroundJobs();
+    for (auto& d : decks) if (d) d->cancelBackgroundJobs();
+    pool.removeAllJobs (true, -1); // drain decode/analysis/import workers while owners and dependencies remain alive
+    libraryPanel.reset();
+    for (auto& d : decks) d.reset();
     DeckController::drainBackgroundJobs(); // waveform workers also hold the shared format manager
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr); setLookAndFeel (nullptr);
 }
