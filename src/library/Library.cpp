@@ -12,14 +12,14 @@ bool Library::isAudioFile (const juce::File& f)
 
 TrackInfo* Library::find (const juce::String& path) const
 {
-    for (auto& t : items) if (t->path == path) return t.get();
-    return nullptr;
+    const auto it = pathIndex.find (path.toStdString());
+    return it != pathIndex.end() ? it->second : nullptr;
 }
 
 TrackInfo& Library::addOrUpdate (const juce::File& f, juce::AudioFormatManager& fm)
 {
     TrackInfo* t = find (f.getFullPathName());
-    if (t == nullptr) { items.push_back (std::make_unique<TrackInfo>()); t = items.back().get(); t->path = f.getFullPathName(); }
+    if (t == nullptr) { items.push_back (std::make_unique<TrackInfo>()); t = items.back().get(); t->path = f.getFullPathName(); pathIndex[t->path.toStdString()] = t; }
     const bool changed = (t->size != f.getSize() || t->mtime != f.getLastModificationTime().toMilliseconds());
     if (changed || t->title.isEmpty())
     {
@@ -49,9 +49,31 @@ int Library::importFolder (const juce::File& dir, juce::AudioFormatManager& fm, 
     return importFiles (found, fm);
 }
 
+void Library::importPrepared (const std::vector<PreparedTrackInfo>& batch)
+{
+    for (const auto& p : batch)
+    {
+        TrackInfo* t = find (p.path);
+        if (t == nullptr)
+        {
+            items.push_back (std::make_unique<TrackInfo>());
+            t = items.back().get();
+            t->path = p.path;
+            pathIndex[t->path.toStdString()] = t;
+        }
+        const bool changed = (t->size != p.size || t->mtime != p.mtime);
+        t->title = p.title; t->artist = p.artist; t->album = p.album;
+        t->duration = p.duration; t->sampleRate = p.sampleRate;
+        if (changed) { t->analysed = false; t->bpm = 0.0; t->key = -1; }
+        t->size = p.size; t->mtime = p.mtime;
+    }
+    if (! batch.empty()) dirty = true;
+}
+
 void Library::remove (const juce::String& path)
 {
     items.erase (std::remove_if (items.begin(), items.end(), [&] (auto& t) { return t->path == path; }), items.end());
+    pathIndex.erase (path.toStdString());
     for (auto& c : crates) c.paths.removeString (path);
     dirty = true;
 }
@@ -109,7 +131,7 @@ void Library::save()
 
 void Library::load()
 {
-    items.clear(); crates.clear(); recent.clear();
+    items.clear(); pathIndex.clear(); crates.clear(); recent.clear();
     auto xml = juce::XmlDocument::parse (file);
     if (xml == nullptr || ! xml->hasTagName ("ChoomLibrary")) return;
     for (auto* e : xml->getChildIterator())
@@ -125,6 +147,7 @@ void Library::load()
             for (auto* h : e->getChildWithTagNameIterator ("HotCue"))
             { const int i = h->getIntAttribute ("i"); if (i >= 0 && i < kNumHotCues) { t->hot[i] = h->getDoubleAttribute ("pos", -1); t->hotLabel[i] = h->getStringAttribute ("label"); t->hotColour[i] = (juce::uint32) h->getIntAttribute ("colour"); } }
             for (auto* h : e->getChildWithTagNameIterator ("MemCue")) t->mem.push_back ({ h->getDoubleAttribute ("pos"), h->getStringAttribute ("label") });
+            pathIndex[t->path.toStdString()] = t.get();
             items.push_back (std::move (t));
         }
         else if (e->hasTagName ("Crate"))
