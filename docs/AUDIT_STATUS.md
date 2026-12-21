@@ -54,7 +54,7 @@ See [MP3_COMPAT_AUDIT.md](MP3_COMPAT_AUDIT.md) for implementation detail and ver
 
 **Pre-merge implementation CI:** [run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) passed Windows and Linux jobs on implementation head 469033958c54cb72b244d896793ce275604ac0ce. Linux logs recorded standalone policy/scanner 67/0, ThreadSanitizer 67/0, AddressSanitizer/UndefinedBehaviorSanitizer 67/0, and FFmpeg fixtures 11/11.
 
-**Post-merge main CI:** [run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) was triggered by the merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. Use its live result for the final Windows and Linux job state; do not substitute the pre-merge result for a post-merge claim.
+**Post-merge main CI:** [run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) was triggered by merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. Both Windows and Linux jobs completed successfully. Windows passed the Release build, application self-test, UI smoke, FFmpeg/fixture checks, package staging, launch, relocation and checksum validation; Linux passed plain, TSan, ASan/UBSan and MP3 fixture tests.
 
 **Published v0.1.1 package:** [Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip), 45,576,437 bytes. SHA-256: be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716. The ZIP is unsigned. Its release-tagged CI run #233 passed Windows and Linux jobs.
 
