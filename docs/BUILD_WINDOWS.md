@@ -51,7 +51,7 @@ A repository version is not proof that a matching GitHub Release exists. The lat
 
 ## Package and release status
 
-The CI workflow creates a Windows x64 ZIP containing the application, FFmpeg fallback executable, third-party notices, build information and checksums. The Actions artifact is temporary (14-day retention in the current workflow); a GitHub Release asset is the durable distribution channel. The CI ZIP is not a signed installer. packaging/ChoomMixDeck.iss is a legacy, incomplete Inno Setup draft: it is not used by CI, is not a verified installer build, and does not stage the bundled FFmpeg executable or its third-party notices. Do not use it to produce or distribute a release installer. The latest published distribution is the verified v0.1.1 ZIP from GitHub Releases.
+The CI workflow creates a Windows x64 ZIP containing the application, FFmpeg fallback executable, third-party notices, build information and checksums. The Actions artifact is temporary (14-day retention in the current workflow); a GitHub Release asset is the durable distribution channel. The CI ZIP is not a signed installer. packaging/ChoomMixDeck.iss is a legacy, incomplete Inno Setup draft: it is not used by CI, is not a verified installer build, and does not stage the bundled FFmpeg executable or its third-party notices. Do not use it to produce or distribute a release installer. The latest published distribution is the verified v0.1.2 ZIP from GitHub Releases.
 
 ## Data locations
 
