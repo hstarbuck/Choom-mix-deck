@@ -36,17 +36,88 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
 
 void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
 {
-    int n = 0;
-    for (auto& f : files) n += folder ? lib.importFolder (f, formats, true) : lib.importFiles ({ f }, formats);
-    juce::ignoreUnused (n);
+    if (files.isEmpty()) return;
+    const unsigned generation = ++importGeneration;
+    auto aliveFlag = alive; auto* fm = &formats; auto* self = this;
+    std::vector<juce::File> roots;
+    for (const auto& f : files) roots.push_back (f);
+    addFiles.setButtonText ("SCANNING...");
+    addFolder.setButtonText ("SCANNING...");
+    pool.addJob ([roots = std::move (roots), folder, aliveFlag, fm, self, generation]
+    {
+        auto prepared = std::make_shared<std::vector<PreparedTrackInfo>>();
+        std::unordered_set<std::string> seen;
+        for (const auto& root : roots)
+        {
+            if (! aliveFlag->load() || self->importGeneration.load() != generation) return;
+            std::vector<juce::File> candidates;
+            if (folder || root.isDirectory())
+            {
+                juce::Array<juce::File> found;
+                root.findChildFiles (found, juce::File::findFiles, true, "*");
+                for (const auto& f : found) candidates.push_back (f);
+            }
+            else candidates.push_back (root);
+
+            for (const auto& f : candidates)
+            {
+                if (! aliveFlag->load() || self->importGeneration.load() != generation) return;
+                if (! Library::isAudioFile (f) || ! seen.insert (f.getFullPathName().toStdString()).second) continue;
+                PreparedTrackInfo p;
+                p.path = f.getFullPathName(); p.size = f.getSize(); p.mtime = f.getLastModificationTime().toMilliseconds();
+                const auto tags = TrackData::readTags (f, *fm);
+                p.title = tags.title; p.artist = tags.artist; p.album = tags.album;
+                if (std::unique_ptr<juce::AudioFormatReader> reader { fm->createReaderFor (f) })
+                {
+                    p.sampleRate = reader->sampleRate;
+                    p.duration = reader->sampleRate > 0.0 ? (double) reader->lengthInSamples / reader->sampleRate : 0.0;
+                }
+                if (p.title.isEmpty()) p.title = f.getFileNameWithoutExtension();
+                prepared->push_back (std::move (p));
+            }
+        }
+        juce::MessageManager::callAsync ([aliveFlag, self, prepared, generation]
+        {
+            if (! aliveFlag->load() || self->importGeneration.load() != generation) return;
+            self->applyImportBatch (prepared, 0, generation);
+        });
+    });
+}
+
+void LibraryPanel::applyImportBatch (std::shared_ptr<std::vector<PreparedTrackInfo>> prepared, size_t offset, unsigned generation)
+{
+    if (! alive->load() || importGeneration.load() != generation) return;
+    constexpr size_t batchSize = 48;
+    const size_t end = std::min (offset + batchSize, prepared->size());
+    if (end > offset)
+    {
+        std::vector<PreparedTrackInfo> batch (prepared->begin() + (std::ptrdiff_t) offset,
+                                              prepared->begin() + (std::ptrdiff_t) end);
+        lib.importPrepared (batch);
+    }
+    if (end < prepared->size())
+    {
+        const auto progress = juce::String ((int) end) + "/" + juce::String ((int) prepared->size());
+        addFiles.setButtonText ("IMPORT " + progress);
+        addFolder.setButtonText ("IMPORT " + progress);
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<LibraryPanel> (this), prepared, end, generation]
+        {
+            if (safe != nullptr) safe->applyImportBatch (prepared, end, generation);
+        });
+        refresh();
+        return;
+    }
+    addFiles.setButtonText ("+ FILES");
+    addFolder.setButtonText ("+ FOLDER");
+    lib.saveIfDirty();
     refresh();
 }
 
-void LibraryPanel::filesDropped (const juce::StringArray& f, int, int)
+void LibraryPanel::filesDropped (const juce::StringArray& paths, int, int)
 {
-    int n = 0;
-    for (auto& s : f) { juce::File file (s); if (file.isDirectory()) n += lib.importFolder (file, formats, true); else if (Library::isAudioFile (file)) n += lib.importFiles ({ file }, formats); }
-    juce::ignoreUnused (n); refresh();
+    juce::Array<juce::File> files;
+    for (const auto& path : paths) files.add (juce::File (path));
+    import (files, false);
 }
 
 void LibraryPanel::refresh()
