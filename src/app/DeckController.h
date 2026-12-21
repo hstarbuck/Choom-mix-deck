@@ -38,6 +38,7 @@ public:
     int numMemoryCues() const { auto* t = info(); return t ? (int) t->mem.size() : 0; }
     void toggleAutoLoop (double beats);
     void saveNow();
+    void cancelBackgroundJobs();
 
     DeckEngine& engine;
     JogController jog;
