@@ -3,7 +3,7 @@
 > **Archived branch note:** this document records an earlier `audit/mp3-compat` slice and its baseline at commit `3f57b83`. It is not a description of the current `main` branch or `audit/audio-source-architecture`. Use [AUDIT_STATUS.md](AUDIT_STATUS.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for current implementation and verification status.
 
 
-Branch: `audit/mp3-compat`. Not merged to `main`. The release executable is untouched.
+This earlier experimental slice is not the later completed audit merged by PR #5. Its implementation notes are historical and must not be used as a description of current main or the published v0.1.2 release package.
 
 ## Baseline (read from branch source at commit 3f57b83)
 - `TrackData::decode` (src/engine/TrackData.cpp): `createReaderFor`, rejects `lengthInSamples <= 0`, rejects `lengthInSamples*8 > kMaxBytes (1e9)`, allocates a full 2-channel float buffer, reads 65,536-frame chunks, and on any `reader->read()==false` returns `"Read error at <pos>"`. No diagnostics beyond that string.
