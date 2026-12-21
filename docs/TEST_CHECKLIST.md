@@ -7,28 +7,51 @@ The CI workflow has separate Windows application and Linux standalone paths; the
 ### Windows application job
 
 - Builds the JUCE desktop application with MSVC.
-- Runs `CHOOM MIX DECK.exe --selftest`, including paged-source, sparse 50-minute WAV, concurrent-source cold-seek, waveform-pyramid and 50-minute synthetic MP3/Xing-mismatch recovery cases.
+- Verifies the executable reports the canonical VERSION value.
+- Runs CHOOM MIX DECK.exe --selftest, including paged-source, sparse 50-minute WAV, concurrent-source cold-seek, waveform-pyramid and 50-minute synthetic MP3/Xing-mismatch recovery cases.
 - The long MP3 regression deliberately overstates Xing/Info frame count without changing MPEG audio frames, forces the paged decode path, checks FFmpeg fallback and scans the recovered backing file through the complete waveform.
-- Runs `CHOOM MIX DECK.exe --ui-smoke`: launches a real application window, constructs the component tree and paints it. This is a window/UI smoke test, not a mouse-driven end-to-end interaction suite.
+- Runs CHOOM MIX DECK.exe --ui-smoke: launches a real application window, constructs the component tree and paints it. This is a window/UI smoke test, not a mouse-driven end-to-end interaction suite.
 - Builds/runs standalone policy/scanner tests and the FFmpeg-generated MP3 fixture suite.
 - Stages the Windows package, checks runtime dependencies, launches the staged app, tests relocation and verifies package checksums.
 
 ### Linux standalone job
 
 - Does **not** build or launch the JUCE desktop application; this workflow has no Linux desktop-application UI test.
-- Builds and runs `tools/decode_tests/decode_policy_tests.cpp` in plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer configurations.
+- Builds and runs tools/decode_tests/decode_policy_tests.cpp in plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer configurations.
 - Runs the FFmpeg-generated MP3 fixture suite.
 
 ### Current evidence
 
-- Candidate commit: [`4f4500559133dfc1136ca4fa2db236ff4e98baa8`](https://github.com/hstarbuck/Choom-mix-deck/commit/4f4500559133dfc1136ca4fa2db236ff4e98baa8).
-- [CI run #224](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49699756148): Windows and Linux jobs both passed.
-- Windows CI test package: [artifact 16955082845](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49699756148/artifacts/16955082845), unsigned test ZIP.
-- Package SHA-256: `0524641fb741a14ab75d49e9ed03fa1efbfeeec68731c225fc19fb3d1da1e7c2`.
+- **Pre-merge audit CI:** [run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) passed Windows and Linux jobs on audit implementation head 469033958c54cb72b244d896793ce275604ac0ce.
+- **Post-merge main CI:** [run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) was triggered by merge commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. This is the authoritative run for the merged mainline; consult its final job conclusions.
+- Linux logs from run #285 recorded standalone policy/scanner 67/0, ThreadSanitizer 67/0, AddressSanitizer/UndefinedBehaviorSanitizer 67/0, and FFmpeg fixtures 11/11.
+- Earlier v0.1.2 workspace candidate CI: [run #258](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50191150766).
+- Earlier v0.1.1 release-tagged CI: [run #233](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49709262876), Windows and Linux jobs passed.
 
-**Scope note:** automated self-tests and the UI smoke test do not prove audible playback, device latency, physical jog-wheel behaviour or compatibility with a particular MIDI controller.
+**Scope note:** automated self-tests and the UI smoke test do not prove audible playback, device latency, physical jog-wheel behaviour or compatibility with a particular MIDI controller. Linux CI does not build or launch the desktop application.
 
-## B. Manual long-track / dual-deck acceptance
+## B. Workspace interaction acceptance
+
+The maintainer manually confirmed the following on the v0.1.2 workspace build:
+
+- [x] Move panels independently using their title strips.
+- [x] Confirm blank/content areas do not initiate panel dragging.
+- [x] Resize panels independently using the resize grip.
+- [x] Select multiple panels with Ctrl-click on title strips and move the group.
+- [x] Confirm playback continues while an individual panel or selected group is moved.
+- [x] Collapse and restore panels.
+
+Remaining workspace acceptance:
+
+- [ ] Verify layout behaviour after repeated window resizing and minimum-size changes.
+- [ ] Verify workspace behaviour across multiple monitors and mixed DPI scales.
+- [ ] Test keyboard-accessible panel movement, resize and visibility commands when implemented.
+- [ ] Test persisted layouts, docking and snapping when implemented.
+- [ ] Verify a future standalone Wall panel without duplicating Library state.
+
+Workspace geometry and group selection are currently session-only. Docking, snapping, saved layouts, dedicated visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented.
+
+## C. Manual long-track / dual-deck acceptance
 
 ### User-reported successful real-application spot-check
 
@@ -50,7 +73,21 @@ This sequence was reported as successful by the user on the actual Windows appli
 - [ ] Test rapid forward/reverse scratch, direction changes, hot cues and loop wraps while the other deck continues.
 - [ ] Test a low-disk-space condition before relying on FFmpeg recovery for very long files.
 
-## C. Broader paged-source acceptance
+## D. Reliability audit regression coverage
+
+The post-v0.1.2 audit merged by PR #5 added or hardened these checks:
+
+- [x] External seek/hot-cue loop exit semantics remain covered.
+- [x] Half/double and ordinary-ratio SYNC regression checks remain covered; existing implementation retained.
+- [x] FFmpeg fallback-slot waiting observes cancellation.
+- [x] FFmpeg version-probe wait observes cancellation.
+- [x] Background producer cancellation and shutdown drain ordering are explicit.
+- [x] Prepared library imports are committed in bounded batches of 48, with progress and one final save.
+- [x] Cold-page allocation test pauses page workers deterministically and restores state through an RAII guard.
+- [x] Pre-merge Windows and Linux CI passed in run #285.
+- [ ] Physical-device playback and repeated shutdown stress remain manual acceptance work.
+
+## E. Broader paged-source acceptance
 
 These checks validate real decoder, filesystem, audio-device and controller behaviour that hosted CI cannot prove.
 
@@ -61,10 +98,10 @@ These checks validate real decoder, filesystem, audio-device and controller beha
 5. [ ] Replace/unload a track while its waveform index is building. Load another immediately; confirm no stale waveform, deadlock or incorrect track error appears.
 6. [ ] Inspect waveform at fine zoom and overview zoom. Confirm transients remain legible and zoom changes detail smoothly.
 7. [ ] Observe BUFFERING / AUDIO READ ERROR under forced seek pressure. Confirm the deck holds position on a miss and reports a damaged page rather than skipping silently.
-8. [ ] On a low-memory machine, reduce `CHOOM_DECODE_BUDGET_MB` to a controlled value above 256 MB; confirm admission waits/fails clearly rather than exhausting memory.
+8. [ ] On a low-memory machine, reduce CHOOM_DECODE_BUDGET_MB to a controlled value above 256 MB; confirm admission waits/fails clearly rather than exhausting memory.
 9. [ ] Leave both decks playing and recording while switching tracks, then stop/unload. Confirm audio remains stable and background work is cancelled/retired cleanly.
 
-## D. Manual mixer / transport test
+## F. Manual mixer / transport test
 
 Each step must be audible through the actual output. Automated coverage is noted in brackets.
 
@@ -82,7 +119,7 @@ Each step must be audible through the actual output. Automated coverage is noted
 
 Also check vinyl brake, reverse, cue preview, headphone cue, and master limiter by ear.
 
-## E. Hardware checks on Windows
+## G. Hardware checks on Windows
 
 - [ ] Settings > AUDIO: select WASAPI device, set buffer 128/256/512, read reported latency, confirm no dropouts under engine load.
 - [ ] Multi-channel device: set headphone mode "Separate output pair" and verify cue/master split.
