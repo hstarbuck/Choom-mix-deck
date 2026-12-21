@@ -8,7 +8,13 @@ DeckController::DeckController (int idx, AudioEngine& e, Library& l, juce::Audio
     : engine (e.deck (idx)), jog (e.deck (idx)), index (idx), audio (e), lib (l), formats (fm), pool (p)
 { for (auto& h : lastHot) h = -1; }
 
-DeckController::~DeckController() { alive->store (false); }
+DeckController::~DeckController() { cancelBackgroundJobs(); }
+
+void DeckController::cancelBackgroundJobs()
+{
+    alive->store (false, std::memory_order_release);
+    ++loadSerial;
+}
 
 Param& DeckController::P (const char* name) { return audio.params["deck" + juce::String (index + 1) + "." + name]; }
 
@@ -17,7 +23,6 @@ void DeckController::loadFile (const juce::File& f)
     if (! f.existsAsFile()) { if (onError) onError ("File not found: " + f.getFullPathName()); return; }
     const unsigned serial = ++loadSerial;
     loadState = 1; statusText = "LOADING  " + f.getFileNameWithoutExtension();
-    juce::ChildProcess dummy; (void) dummy;
     Analysis cached; bool haveCache = false;
     if (auto* t = lib.find (f.getFullPathName())) if (t->cacheValid()) { cached.valid = true; cached.bpm = t->bpm; cached.gridOffsetSec = t->gridOffset; cached.key = t->key; haveCache = true; }
     auto aliveFlag = alive; auto* self = this; auto* fm = &formats;
@@ -30,13 +35,16 @@ void DeckController::loadFile (const juce::File& f)
             juce::MessageManager::callAsync ([=] { if (! aliveFlag->load() || self->loadSerial.load() != serial) return; self->loadState = 0; self->statusText = "ERROR"; if (self->onError) self->onError (err); });
             return;
         }
+        if (! aliveFlag->load() || self->loadSerial.load() != serial) return;
         Analysis a = cached;
         if (! haveCache)
         {
             self->loadState = 2;
             auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, [aliveFlag, self, serial] { return ! aliveFlag->load() || self->loadSerial.load() != serial; });
+            if (! aliveFlag->load() || self->loadSerial.load() != serial) return;
             a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec; a.confidence = r.confidence;
             a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+            if (! aliveFlag->load() || self->loadSerial.load() != serial) return;
         }
         juce::MessageManager::callAsync ([=] { if (! aliveFlag->load() || self->loadSerial.load() != serial) return; self->finishLoad (t, a, f.getFullPathName()); });
     });
