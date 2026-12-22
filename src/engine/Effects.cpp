@@ -2,6 +2,29 @@
 
 namespace choom
 {
+namespace
+{
+float reverbWetTrimDb (float room, float damping) noexcept
+{
+    // Measured stationary-noise wet-only level compensation, in dB, at
+    // room/damping control values 0, 0.33, 0.66 and 1.0. Bilinear interpolation
+    // keeps the compensation smooth between the calibration points.
+    static constexpr float trimDb[4][4] =
+    {
+        { 4.11f, 2.86f, 2.13f, 1.56f },
+        { 5.48f, 3.72f, 2.77f, 2.06f },
+        { 7.70f, 4.99f, 3.76f, 2.85f },
+        { 13.09f, 7.79f, 6.10f, 4.85f }
+    };
+    const float x = clampv (room, 0.0f, 1.0f) * 3.0f;
+    const float y = clampv (damping, 0.0f, 1.0f) * 3.0f;
+    const int x0 = std::min (2, (int) x), y0 = std::min (2, (int) y);
+    const float tx = x - (float) x0, ty = y - (float) y0;
+    const float low = trimDb[x0][y0] + (trimDb[x0 + 1][y0] - trimDb[x0][y0]) * tx;
+    const float high = trimDb[x0][y0 + 1] + (trimDb[x0 + 1][y0 + 1] - trimDb[x0][y0 + 1]) * tx;
+    return low + (high - low) * ty;
+}
+}
 const double kBeatDivisions[7] = { 0.125, 0.25, 0.5, 0.75, 1.0, 2.0, 4.0 };
 const char*  kBeatDivNames[7]  = { "1/8", "1/4", "1/2", "3/4", "1", "2", "4" };
 const char* fxName (int t)
@@ -191,13 +214,14 @@ void EffectProcessor::process (float* L, float* R, int n, const FxSnapshot& s)
         float wetL[kMaxBlock], wetR[kMaxBlock];
         std::memcpy (wetL, L, sizeof (float) * (size_t) n); std::memcpy (wetR, R, sizeof (float) * (size_t) n);
         reverb.processStereo (wetL, wetR, n);
-        // The reverb processor is configured wet-only. Apply the same per-sample
-        // smoothed crossfade as every other effect: 0 = dry, 1 = wet.
+        // The reverb processor is configured wet-only. Normalise its measured
+        // room/damping-dependent output level before the per-sample dry/wet mix.
+        const float wetGain = dbToGain (-reverbWetTrimDb (p1Cur, p2Cur));
         for (int i = 0; i < n; ++i)
         {
             const float m = mixRamp[(size_t) i];
-            L[i] = L[i] * (1.0f - m) + wetL[i] * m;
-            R[i] = R[i] * (1.0f - m) + wetR[i] * m;
+            L[i] = L[i] * (1.0f - m) + wetL[i] * wetGain * m;
+            R[i] = R[i] * (1.0f - m) + wetR[i] * wetGain * m;
         }
     }
     lastOn = active; p1Cur = p1t; p2Cur = p2t;
