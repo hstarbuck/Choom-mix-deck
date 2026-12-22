@@ -15,6 +15,9 @@
 #include "library/Library.h"
 #include "analysis/BpmAnalyzer.h"
 #include <cstdlib>
+#if ! JUCE_WINDOWS
+ #include <sys/stat.h>
+#endif
 #include <cstdarg>
 #include <new>
 #include <thread>
@@ -1696,8 +1699,14 @@ void testDecode()
             fakeOptions.ffmpegArgumentsPrefixForTesting.add (fakeFfmpeg.getFullPathName());
            #else
             auto fakeFfmpeg = dir.getChildFile ("fake-ffmpeg.sh");
-            fakeFfmpeg.replaceWithText ("#!/bin/sh\nif [ \"$2\" = \"-version\" ]; then echo 'ffmpeg version fake'; exit 0; fi\nexec sleep 8\n");
+            fakeFfmpeg.replaceWithText ("#!/bin/sh\nif [ \"$2\" = \"-version\" ]; then echo 'ffmpeg version fake'; exit 0; fi\nexec sleep 8\n", false, false, "\n");
             fakeFfmpeg.setExecutePermission (true);
+            const auto scriptText = fakeFfmpeg.loadFileAsString();
+            struct stat scriptStat {};
+            const bool scriptExecutable = ::stat (fakeFfmpeg.getFullPathName().toRawUTF8(), &scriptStat) == 0
+                                       && (scriptStat.st_mode & S_IXUSR) != 0;
+            check (! scriptText.containsChar ('\r') && scriptExecutable,
+                   "FFmpeg POSIX test fixture: script uses LF-only line endings and is executable");
             fakeOptions.ffmpegExecutableForTesting = fakeFfmpeg.getFullPathName();
            #endif
             DecodeReport cancelReport;
