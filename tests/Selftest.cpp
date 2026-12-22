@@ -1453,6 +1453,35 @@ void testLibraryPanelLoadButtons()
                 if (button->getButtonText() == label) return button;
         return nullptr;
     };
+    auto* buildWall = findButton ("BUILD MY WALL");
+    auto* skipWall = findButton ("SKIP FOR NOW");
+    std::vector<juce::ComboBox*> setupCombos;
+    for (int i = 0; i < panel.getNumChildComponents(); ++i)
+        if (auto* combo = dynamic_cast<juce::ComboBox*> (panel.getChildComponent (i))) setupCombos.push_back (combo);
+    bool wizardBoundsValid = buildWall != nullptr && skipWall != nullptr && setupCombos.size() == 3;
+    const int wizardWidths[] = { 900, 1300, 1560, 1920 };
+    const int wizardHeights[] = { 120, 140, 180, 240 };
+    auto insidePanel = [] (const juce::Component* component, int width, int height)
+    {
+        if (component == nullptr || ! component->isVisible()) return false;
+        const auto b = component->getBounds();
+        return b.getX() >= 0 && b.getY() >= 0 && b.getRight() <= width && b.getBottom() <= height;
+    };
+    for (const int height : wizardHeights)
+        for (const int width : wizardWidths)
+        {
+            panel.setSize (width, height);
+            panel.resized();
+            wizardBoundsValid = wizardBoundsValid && insidePanel (buildWall, width, height)
+                && insidePanel (skipWall, width, height);
+            for (auto* combo : setupCombos)
+                wizardBoundsValid = wizardBoundsValid && insidePanel (combo, width, height);
+        }
+    check (wizardBoundsValid,
+           "Library onboarding: BUILD, SKIP and all three selectors stay inside 900/1300/1560/1920 x 120/140/180/240 layouts");
+    panel.setSize (1000, 700);
+    panel.resized();
+
     juce::TableListBox* table = nullptr;
     for (int i = 0; i < panel.getNumChildComponents(); ++i)
         if ((table = dynamic_cast<juce::TableListBox*> (panel.getChildComponent (i))) != nullptr) break;

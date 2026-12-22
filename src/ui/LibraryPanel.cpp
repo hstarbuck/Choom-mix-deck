@@ -549,20 +549,29 @@ void LibraryPanel::paint (juce::Graphics& g)
     if (! wallMode) return;
     if (! wallSetupComplete)
     {
-        const auto hero = wallBounds.getUnion (wallDetailBounds);
+        const auto hero = wallBounds;
+        const bool compactWelcome = hero.getHeight() < 145;
         g.setColour (Col::panel); g.fillRoundedRectangle (hero.toFloat(), 10.0f);
         g.setColour (Col::edge); g.drawRoundedRectangle (hero.toFloat().reduced (0.5f), 10.0f, 1.0f);
-        g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
-        g.drawText ("WELCOME TO CHOOM", hero.getX() + 24, hero.getY() + 10, hero.getWidth() - 48, 14, juce::Justification::centredLeft);
-        g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (19.0f, juce::Font::bold)));
-        g.drawText ("LET'S SET THE SCENE.", hero.getX() + 24, hero.getY() + 27, hero.getWidth() - 48, 24, juce::Justification::centredLeft);
-        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.5f)));
-        g.drawText ("BPM and key seed the first pass. Genre and energy cues can join as Choom learns your library.",
-                   hero.getX() + 24, hero.getY() + 52, hero.getWidth() - 48, 15, juce::Justification::centredLeft);
-        g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
-        g.drawText ("01  WHERE DO YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 17, wallContext.getWidth(), 14, juce::Justification::centredLeft);
-        g.drawText ("02  WHAT JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 17, wallJourney.getWidth(), 14, juce::Justification::centredLeft);
-        g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 17, wallPriority.getWidth(), 14, juce::Justification::centredLeft);
+        if (compactWelcome)
+        {
+            g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
+            g.drawText ("CHOOM SETUP", hero.getX() + 16, hero.getY() + 3, hero.getWidth() - 32, 14, juce::Justification::centredLeft);
+        }
+        else
+        {
+            g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+            g.drawText ("WELCOME TO CHOOM", hero.getX() + 24, hero.getY() + 10, hero.getWidth() - 48, 14, juce::Justification::centredLeft);
+            g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (19.0f, juce::Font::bold)));
+            g.drawText ("LET'S SET THE SCENE.", hero.getX() + 24, hero.getY() + 27, hero.getWidth() - 48, 24, juce::Justification::centredLeft);
+            g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.5f)));
+            g.drawText ("BPM and key seed the first pass. Genre and energy cues can join as Choom learns your library.",
+                       hero.getX() + 24, hero.getY() + 52, hero.getWidth() - 48, 15, juce::Justification::centredLeft);
+            g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
+            g.drawText ("01  WHERE DO YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 17, wallContext.getWidth(), 14, juce::Justification::centredLeft);
+            g.drawText ("02  WHAT JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 17, wallJourney.getWidth(), 14, juce::Justification::centredLeft);
+            g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 17, wallPriority.getWidth(), 14, juce::Justification::centredLeft);
+        }
         return;
     }
 
@@ -742,16 +751,34 @@ void LibraryPanel::resized()
     newCrateBtn.setBounds (bar.removeFromLeft (82).reduced (1));
     search.setBounds (bar.reduced (3, 1));
     r.removeFromTop (8);
-    crateList.setBounds (r.removeFromLeft (118));
-    r.removeFromLeft (8);
-    wallDetailBounds = r.removeFromRight (196);
-    r.removeFromRight (8);
-    wallBounds = r;
 
-    auto welcome = wallBounds.getUnion (wallDetailBounds);
-    const int sidePad = 24, gap = 10, buildWidth = 128, skipWidth = 78;
-    const int comboWidth = juce::jmax (100, (welcome.getWidth() - sidePad * 2 - gap * 4 - buildWidth - skipWidth) / 3);
-    const int comboY = welcome.getY() + 88;
+    const bool showWelcome = ! wallSetupComplete && wallMode;
+    if (showWelcome)
+    {
+        // The onboarding layout gets the entire content region. Keeping the crate
+        // rail and detail pane allocated at small heights clipped the action row.
+        crateList.setVisible (false);
+        wallDetailBounds = {};
+        wallBounds = r;
+    }
+    else
+    {
+        crateList.setVisible (true);
+        crateList.setBounds (r.removeFromLeft (118));
+        r.removeFromLeft (8);
+        wallDetailBounds = r.removeFromRight (196);
+        r.removeFromRight (8);
+        wallBounds = r;
+    }
+
+    const auto welcome = wallBounds;
+    const bool compactWelcome = welcome.getHeight() < 145;
+    const int sidePad = compactWelcome ? 16 : 24;
+    const int gap = compactWelcome ? 6 : 10;
+    const int buildWidth = compactWelcome ? 112 : 128;
+    const int skipWidth = compactWelcome ? 74 : 78;
+    const int comboWidth = juce::jmax (60, (welcome.getWidth() - sidePad * 2 - gap * 4 - buildWidth - skipWidth) / 3);
+    const int comboY = compactWelcome ? welcome.getY() + (welcome.getHeight() - 28) / 2 : welcome.getY() + 88;
     int comboX = welcome.getX() + sidePad;
     wallContext.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
     wallJourney.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
@@ -759,7 +786,6 @@ void LibraryPanel::resized()
     buildWallBtn.setBounds (comboX, comboY, buildWidth, 28); comboX += buildWidth + gap;
     skipWallBtn.setBounds (comboX, comboY, skipWidth, 28);
 
-    const bool showWelcome = ! wallSetupComplete && wallMode;
     wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome);
     buildWallBtn.setVisible (showWelcome); skipWallBtn.setVisible (showWelcome);
 
