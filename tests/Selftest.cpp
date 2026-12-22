@@ -5,6 +5,7 @@
 #include "engine/AudioEngine.h"
 #include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
+#include "ui/LibraryPanel.h"
 #include "engine/JogController.h"
 #include "engine/Eq3.h"
 #include "app/DeckController.h"
@@ -1412,6 +1413,84 @@ void testLimiter()
            "peak " + juce::String (quietPeak, 6) + " for 0.5 input");
 }
 
+void testLibraryPanelLoadButtons()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_panel_load_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    juce::WavAudioFormat wav;
+    juce::Array<juce::File> files;
+    bool fixturesWritten = true;
+    for (int track = 0; track < 3; ++track)
+    {
+        auto audio = makeTrack ([track] (double t, float& l, float& r)
+        {
+            l = r = 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * (220.0 + 55.0 * track) * t);
+        }, 2.0, SR);
+        const auto file = dir.getChildFile ("track_" + juce::String (track) + ".wav");
+        std::unique_ptr<juce::FileOutputStream> stream (file.createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> writer (stream ? wav.createWriterFor (stream.get(), SR, 2, 16, {}, 0) : nullptr);
+        if (writer != nullptr)
+        {
+            stream.release();
+            fixturesWritten = writer->writeFromAudioSampleBuffer (audio->audio, 0, (int) audio->numFrames) && fixturesWritten;
+            files.add (file);
+        }
+        else fixturesWritten = false;
+    }
+
+    Library lib (dir);
+    for (const auto& file : files) lib.addOrUpdate (file, fm);
+    juce::ThreadPool pool (1);
+    ui::LibraryPanel panel (lib, fm, pool);
+    panel.setSize (1000, 700);
+    panel.resized();
+
+    auto findButton = [&] (const juce::String& label) -> juce::TextButton*
+    {
+        for (int i = 0; i < panel.getNumChildComponents(); ++i)
+            if (auto* button = dynamic_cast<juce::TextButton*> (panel.getChildComponent (i)))
+                if (button->getButtonText() == label) return button;
+        return nullptr;
+    };
+    juce::TableListBox* table = nullptr;
+    for (int i = 0; i < panel.getNumChildComponents(); ++i)
+        if ((table = dynamic_cast<juce::TableListBox*> (panel.getChildComponent (i))) != nullptr) break;
+    auto* wallToggle = findButton ("SHOW LIST");
+    auto* loadA = findButton ("LOAD A");
+    auto* loadB = findButton ("LOAD B");
+    const bool controlsFound = table != nullptr && wallToggle != nullptr && loadA != nullptr && loadB != nullptr;
+    if (! controlsFound || ! fixturesWritten || files.size() != 3)
+    {
+        check (false, "Library panel: three-track load-button regression fixture is constructed");
+        dir.deleteRecursively();
+        return;
+    }
+
+    wallToggle->setToggleState (false, juce::dontSendNotification);
+    wallToggle->onClick(); // enter the list view through its mode callback
+    const bool initiallyDisabled = ! loadA->isEnabled() && ! loadB->isEnabled() && table->getSelectedRow() < 0;
+    table->selectRow (1);
+    const bool enabledAfterSelection = loadA->isEnabled() && loadB->isEnabled();
+    int callbackDeck = -99;
+    juce::String callbackPath;
+    panel.onLoad = [&] (int deck, const juce::File& file) { callbackDeck = deck; callbackPath = file.getFullPathName(); };
+    loadA->onClick();
+    const bool deckALoaded = callbackDeck == 0 && callbackPath == files[1].getFullPathName();
+    loadB->onClick();
+    const bool deckBLoaded = callbackDeck == 1 && callbackPath == files[1].getFullPathName();
+    table->deselectAllRows();
+    const bool disabledAfterDeselect = ! loadA->isEnabled() && ! loadB->isEnabled();
+    check (initiallyDisabled && enabledAfterSelection && deckALoaded && deckBLoaded && disabledAfterDeselect,
+           "Library panel: LOAD A/B track list selection enables, dispatches the selected track, and disables on deselection",
+           "initialDisabled=" + juce::String (initiallyDisabled ? "yes" : "no")
+               + " selectedEnabled=" + juce::String (enabledAfterSelection ? "yes" : "no")
+               + " deckA=" + juce::String (deckALoaded ? "yes" : "no")
+               + " deckB=" + juce::String (deckBLoaded ? "yes" : "no")
+               + " deselectedDisabled=" + juce::String (disabledAfterDeselect ? "yes" : "no"));
+    dir.deleteRecursively();
+}
+
 std::shared_ptr<TrackData> clickTrack (double bpm, double offset, double seconds, double sr = 44100.0);
 
 void pumpUi (AudioEngine& e, int ms)
@@ -1821,7 +1900,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "librarypanel", testLibraryPanelLoadButtons }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);

@@ -35,7 +35,7 @@ public:
     juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
     void cellDoubleClicked (int row, int, const juce::MouseEvent&) override { loadRow (row, -1); }
     void cellClicked (int row, int, const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { table.selectRow (row); rowMenu (row); } }
-    void selectedRowsChanged (int) override { updateArtwork(); }
+    void selectedRowsChanged (int) override { updateLoadButtons(); updateArtwork(); }
     // files from the OS
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
     void filesDropped (const juce::StringArray& f, int, int) override;
@@ -60,6 +60,7 @@ private:
     void addToCrate (const juce::String& crate, int row);
     void newCrate (const juce::StringArray& paths = {});
     void analyseRow (int row);
+    void updateLoadButtons();
     void updateArtwork();
     void requestVisibleArtwork();
     void rebuildWallOrder();

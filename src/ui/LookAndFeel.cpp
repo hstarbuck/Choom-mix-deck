@@ -127,25 +127,28 @@ void ChoomLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w,
 void ChoomLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool hover, bool down)
 {
     auto r = b.getLocalBounds().toFloat().reduced (1.0f);
+    const bool enabled = b.isEnabled();
     const bool on = b.getToggleState();
-    const auto accent = b.findColour (juce::TextButton::buttonOnColourId);
+    const auto accent = b.findColour (juce::TextButton::buttonOnColourId).withMultipliedSaturation (enabled ? 1.0f : 0.25f);
     auto base = b.findColour (juce::TextButton::buttonColourId);
-    if (down) base = base.darker (0.3f); else if (hover) base = base.brighter (0.12f);
-    g.setColour (juce::Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (r.translated (0, 1.5f), 4.0f);
+    if (! enabled) base = base.darker (0.65f);
+    if (down && enabled) base = base.darker (0.3f); else if (hover && enabled) base = base.brighter (0.12f);
+    g.setColour (juce::Colours::black.withAlpha (enabled ? 0.5f : 0.22f)); g.fillRoundedRectangle (r.translated (0, 1.5f), 4.0f);
     if (on)
     {
-        g.setColour (accent.withAlpha (0.28f)); g.fillRoundedRectangle (r.expanded (1.5f), 5.0f);
-        g.setGradientFill (juce::ColourGradient (accent.brighter (0.25f), r.getX(), r.getY(), accent.darker (0.35f), r.getX(), r.getBottom(), false));
+        g.setColour (accent.withAlpha (enabled ? 0.28f : 0.08f)); g.fillRoundedRectangle (r.expanded (enabled ? 1.5f : 0.0f), 5.0f);
+        g.setGradientFill (juce::ColourGradient (accent.brighter (enabled ? 0.25f : 0.05f), r.getX(), r.getY(), accent.darker (0.35f), r.getX(), r.getBottom(), false));
     }
-    else g.setGradientFill (juce::ColourGradient (base.brighter (0.18f), r.getX(), r.getY(), base.darker (0.35f), r.getX(), r.getBottom(), false));
+    else g.setGradientFill (juce::ColourGradient (base.brighter (enabled ? 0.18f : 0.02f), r.getX(), r.getY(), base.darker (0.35f), r.getX(), r.getBottom(), false));
     g.fillRoundedRectangle (r, 4.0f);
-    g.setColour (on ? accent.brighter (0.4f) : Col::edge); g.drawRoundedRectangle (r, 4.0f, 1.0f);
-    g.setColour (juce::Colours::white.withAlpha (on ? 0.25f : 0.08f)); g.drawLine (r.getX() + 4, r.getY() + 1.5f, r.getRight() - 4, r.getY() + 1.5f);
+    g.setColour ((on ? accent.brighter (0.4f) : Col::edge).withAlpha (enabled ? 1.0f : 0.35f)); g.drawRoundedRectangle (r, 4.0f, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (enabled ? (on ? 0.25f : 0.08f) : 0.025f)); g.drawLine (r.getX() + 4, r.getY() + 1.5f, r.getRight() - 4, r.getY() + 1.5f);
 }
 
 void ChoomLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
-    g.setColour (b.getToggleState() ? b.findColour (juce::TextButton::textColourOnId) : b.findColour (juce::TextButton::textColourOffId));
+    const auto colour = b.getToggleState() ? b.findColour (juce::TextButton::textColourOnId) : b.findColour (juce::TextButton::textColourOffId);
+    g.setColour (colour.withAlpha (b.isEnabled() ? 1.0f : 0.35f));
     g.setFont (getTextButtonFont (b, b.getHeight()));
     g.drawText (b.getButtonText(), b.getLocalBounds().reduced (2, 0), juce::Justification::centred, true);
 }

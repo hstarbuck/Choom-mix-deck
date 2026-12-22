@@ -84,21 +84,21 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     {
         wallSetupComplete = true;
         wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false); skipWallBtn.setVisible (false);
-        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0);
+        rebuildWallOrder(); requestVisibleArtwork(); updateLoadButtons();
         wallGoodBtn.setEnabled (wallSelected >= 0); wallBadBtn.setEnabled (wallSelected >= 0); resized(); repaint();
     };
     skipWallBtn.onClick = [this]
     {
         wallContext.setSelectedId (1); wallJourney.setSelectedId (4); wallPriority.setSelectedId (5);
         wallSetupComplete = true;
-        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0);
+        rebuildWallOrder(); requestVisibleArtwork(); updateLoadButtons();
         wallGoodBtn.setEnabled (wallSelected >= 0); wallBadBtn.setEnabled (wallSelected >= 0); resized(); repaint();
     };
     wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
     wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
     wallBtn.setButtonText ("SHOW LIST");
     wallContext.setVisible (true); wallJourney.setVisible (true); wallPriority.setVisible (true); buildWallBtn.setVisible (true); skipWallBtn.setVisible (true);
-    wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); wallBtn.setButtonText (wallMode ? "SHOW LIST" : "SHOW WALL"); table.setVisible (! wallMode); resized(); repaint(); };
+    wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); wallBtn.setButtonText (wallMode ? "SHOW LIST" : "SHOW WALL"); table.setVisible (! wallMode); updateLoadButtons(); resized(); repaint(); };
     startTimerHz (4);
     refresh();
 }
@@ -221,6 +221,13 @@ void LibraryPanel::filesDropped (const juce::StringArray& paths, int, int)
     import (files, true);
 }
 
+void LibraryPanel::updateLoadButtons()
+{
+    const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
+    loadA.setEnabled (hasSelection);
+    loadB.setEnabled (hasSelection);
+}
+
 void LibraryPanel::refresh()
 {
     const auto previousFocus = selectedPath();
@@ -258,8 +265,7 @@ void LibraryPanel::refresh()
     wallOrder.clear();
     rebuildWallOrder();
     table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
-    const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
-    loadA.setEnabled (hasSelection); loadB.setEnabled (hasSelection);
+    updateLoadButtons();
     updateArtwork();
     const auto focusPath = selectedPath();
     wallGoodBtn.setToggleState (wallPositive.contains (focusPath), juce::dontSendNotification);
@@ -787,7 +793,7 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     const int index = wallOrder[(size_t) position];
     wallSelected = index;
     rebuildWallOrder();
-    loadA.setEnabled (true); loadB.setEnabled (true);
+    updateLoadButtons();
     wallGoodBtn.setToggleState (wallPositive.contains (selectedPath()), juce::dontSendNotification);
     wallBadBtn.setToggleState (wallNegative.contains (selectedPath()), juce::dontSendNotification);
     wallGoodBtn.setEnabled (true); wallBadBtn.setEnabled (true);
