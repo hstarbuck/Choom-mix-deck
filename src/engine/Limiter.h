@@ -19,7 +19,7 @@ public:
     void reset()
     {
         dl.fill (0.0f); dr.fill (0.0f); gt.fill (1.0f); box.fill (1.0f);
-        w = 0; gRel = 1.0f; sum = (float) (n + 1); minGain.store (1.0f);
+        w = 0; gRel = 1.0f; sum = (double) (n + 1); minGain.store (1.0f);
     }
     int latencySamples() const noexcept { return n; }
     void process (float* L, float* R, int count) noexcept
@@ -34,7 +34,7 @@ public:
             for (int k = 0; k <= n; ++k) m = std::min (m, gt[(size_t) ((w - k) & kMask)]);
             gRel = m < gRel ? m : gRel + (1.0f - gRel) * relCoef;
             sum += gRel - box[(size_t) ((w - (n + 1)) & kMask)]; box[(size_t) w] = gRel;
-            const float g = std::min (1.0f, sum / (float) (n + 1));
+            const float g = std::min (1.0f, (float) (sum / (double) (n + 1)));
             const int r = (w - n) & kMask;
             L[i] = dl[(size_t) r] * g; R[i] = dr[(size_t) r] * g;
             lowest = std::min (lowest, g);
@@ -46,6 +46,7 @@ public:
 private:
     static constexpr int kMax = 1024, kMask = kMax - 1;
     std::array<float, kMax> dl {}, dr {}, gt {}, box {};
-    int n = 72, w = 0; float ceiling = 0.89f, relCoef = 0.001f, gRel = 1.0f, sum = 73.0f;
+    int n = 72, w = 0; float ceiling = 0.89f, relCoef = 0.001f, gRel = 1.0f;
+    double sum = 73.0;
 };
 }
