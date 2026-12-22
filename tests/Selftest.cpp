@@ -1116,6 +1116,53 @@ void testReverbWetDry()
     float residual = 0.0f;
     for (int i = 0; i < 512; ++i) residual = std::max (residual, std::max (std::abs (L[i]), std::abs (R[i])));
     check (residual < 1.0e-7f, "FX Reverb: switching effect types clears the previous reverb tail", juce::String (residual, 9));
+
+    // Stationary-noise level survey across the full room-size / damping control matrix.
+    double minimumWetDb = std::numeric_limits<double>::infinity();
+    double maximumWetDb = -std::numeric_limits<double>::infinity();
+    juce::String matrixLevels;
+    for (const float room : { 0.0f, 0.33f, 0.66f, 1.0f })
+        for (const float damping : { 0.0f, 0.33f, 0.66f, 1.0f })
+        {
+            EffectProcessor measured;
+            measured.prepare (SR);
+            FxSnapshot state;
+            state.type = FxType::Reverb; state.on = true; state.mix = 1.0f; state.p1 = room; state.p2 = damping;
+            juce::Random noise (0x43484f4f);
+            double inputEnergy = 0.0, wetOnlyEnergy = 0.0;
+            constexpr int measurementStart = (int) SR;
+            constexpr int measurementEnd = (int) (3.0 * SR);
+            float inL[512], inR[512];
+            for (int base = 0; base < measurementEnd; base += 512)
+            {
+                const int count = std::min (512, measurementEnd - base);
+                for (int i = 0; i < count; ++i)
+                {
+                    inL[i] = 0.2f * (noise.nextFloat() * 2.0f - 1.0f);
+                    inR[i] = 0.2f * (noise.nextFloat() * 2.0f - 1.0f);
+                }
+                float referenceL[512], referenceR[512];
+                std::copy (inL, inL + count, referenceL);
+                std::copy (inR, inR + count, referenceR);
+                measured.process (inL, inR, count, state);
+                if (base + count <= measurementStart) continue;
+                const int first = std::max (0, measurementStart - base);
+                for (int i = first; i < count; ++i)
+                {
+                    inputEnergy += (double) referenceL[i] * referenceL[i] + (double) referenceR[i] * referenceR[i];
+                    wetOnlyEnergy += (double) inL[i] * inL[i] + (double) inR[i] * inR[i];
+                }
+            }
+            const double ratio = std::sqrt (wetOnlyEnergy / inputEnergy);
+            const double wetDb = 20.0 * std::log10 (ratio + 1.0e-12);
+            minimumWetDb = std::min (minimumWetDb, wetDb);
+            maximumWetDb = std::max (maximumWetDb, wetDb);
+            matrixLevels += "(" + juce::String (room, 2) + "," + juce::String (damping, 2) + ")="
+                         + juce::String (wetDb, 2) + "dB ";
+        }
+    check (minimumWetDb >= -2.0 && maximumWetDb <= 2.0,
+           "FX Reverb: stationary-noise wet level stays within +/-2 dB across room/damping controls",
+           "measured range " + juce::String (minimumWetDb, 2) + " to " + juce::String (maximumWetDb, 2) + " dB; " + matrixLevels);
 }
 
 void testJogThreadSafety()
