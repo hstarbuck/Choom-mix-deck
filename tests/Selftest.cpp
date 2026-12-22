@@ -15,9 +15,6 @@
 #include "library/Library.h"
 #include "analysis/BpmAnalyzer.h"
 #include <cstdlib>
-#if ! JUCE_WINDOWS
- #include <sys/stat.h>
-#endif
 #include <cstdarg>
 #include <new>
 #include <thread>
@@ -26,6 +23,10 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#if ! JUCE_WINDOWS
+ #include <sys/stat.h>
+ #include <unistd.h>
+#endif
 
 // ---- optional allocation tracker: proves the audio path performs no heap allocation
 static thread_local bool g_trackAllocs = false;
@@ -772,13 +773,15 @@ void testLibrarySaveIntegrity()
     const auto libraryFile = dir.getChildFile ("library.xml");
 
     // A failed replacement must leave the previous complete library in place,
-    // and the dirty state must allow a later retry.
+    // and the dirty state must allow a later retry. Windows can make the file
+    // itself read-only; POSIX must deny writes to the containing directory.
     {
         Library lib (dir);
         lib.markDirty();
         const bool initialSave = lib.save();
         const auto original = libraryFile.loadFileAsString();
         lib.noteLoaded ("retry-after-failed-save.wav");
+       #if JUCE_WINDOWS
         libraryFile.setReadOnly (true);
         const bool failedSave = ! lib.save();
         const bool originalPreserved = libraryFile.loadFileAsString() == original;
@@ -788,6 +791,26 @@ void testLibrarySaveIntegrity()
                "Library save: failed replacement preserves the previous XML and remains retryable",
                "initial=" + juce::String (initialSave ? "true" : "false") + " failed=" + juce::String (failedSave ? "true" : "false")
                    + " preserved=" + juce::String (originalPreserved ? "true" : "false") + " retry=" + juce::String (retrySucceeded ? "true" : "false"));
+       #else
+        if (::geteuid() == 0)
+        {
+            logf ("[SKIP] Library save failure regression: POSIX directory-permission test is not meaningful as root\\n");
+        }
+        else
+        {
+            const bool directoryLocked = ::chmod (dir.getFullPathName().toRawUTF8(), 0555) == 0;
+            const bool failedSave = directoryLocked && ! lib.save();
+            const bool originalPreserved = directoryLocked && libraryFile.loadFileAsString() == original;
+            const bool directoryRestored = ::chmod (dir.getFullPathName().toRawUTF8(), 0755) == 0;
+            const bool retrySucceeded = directoryRestored && lib.saveIfDirty()
+                                     && juce::XmlDocument::parse (libraryFile) != nullptr;
+            check (initialSave && directoryLocked && failedSave && originalPreserved && directoryRestored && retrySucceeded,
+                   "Library save: POSIX directory denial preserves prior XML and remains retryable",
+                   "initial=" + juce::String (initialSave ? "true" : "false") + " locked=" + juce::String (directoryLocked ? "true" : "false")
+                       + " failed=" + juce::String (failedSave ? "true" : "false") + " preserved=" + juce::String (originalPreserved ? "true" : "false")
+                       + " restored=" + juce::String (directoryRestored ? "true" : "false") + " retry=" + juce::String (retrySucceeded ? "true" : "false"));
+        }
+       #endif
     }
 
     // A malformed library is backed up before the empty replacement is allowed.
