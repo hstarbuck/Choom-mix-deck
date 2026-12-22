@@ -1517,6 +1517,48 @@ void testLibraryPanelLoadButtons()
                + " deckA=" + juce::String (deckALoaded ? "yes" : "no")
                + " deckB=" + juce::String (deckBLoaded ? "yes" : "no")
                + " deselectedDisabled=" + juce::String (disabledAfterDeselect ? "yes" : "no"));
+    auto writeImportFixture = [&] (const juce::String& name, double frequency)
+    {
+        auto audio = makeTrack ([frequency] (double t, float& l, float& r)
+        {
+            l = r = 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * frequency * t);
+        }, 1.0, SR);
+        const auto file = dir.getChildFile (name);
+        std::unique_ptr<juce::FileOutputStream> stream (file.createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> writer (stream ? wav.createWriterFor (stream.get(), SR, 2, 16, {}, 0) : nullptr);
+        if (writer == nullptr) return juce::File();
+        stream.release();
+        return writer->writeFromAudioSampleBuffer (audio->audio, 0, (int) audio->numFrames) ? file : juce::File();
+    };
+    const auto firstImport = writeImportFixture ("first_import.wav", 330.0);
+    const auto rejectedImport = writeImportFixture ("rejected_import.wav", 550.0);
+    juce::Label* importStatus = nullptr;
+    for (int i = 0; i < panel.getNumChildComponents(); ++i)
+        if ((importStatus = dynamic_cast<juce::Label*> (panel.getChildComponent (i))) != nullptr) break;
+    bool importReentrancyPassed = firstImport.existsAsFile() && rejectedImport.existsAsFile() && importStatus != nullptr;
+    if (importReentrancyPassed)
+    {
+        juce::StringArray firstDrop, secondDrop;
+        firstDrop.add (firstImport.getFullPathName());
+        secondDrop.add (rejectedImport.getFullPathName());
+        panel.filesDropped (firstDrop, 0, 0);
+        panel.filesDropped (secondDrop, 0, 0);
+        const bool visibleRejection = importStatus->isVisible() && importStatus->getText() == "IMPORT BUSY - WAIT";
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds (10);
+        while (std::chrono::steady_clock::now() < deadline && lib.find (firstImport.getFullPathName()) == nullptr)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        const bool firstWasNotLost = lib.find (firstImport.getFullPathName()) != nullptr;
+        const bool secondWasRejected = lib.find (rejectedImport.getFullPathName()) == nullptr;
+        const bool progressCleared = ! importStatus->isVisible();
+        importReentrancyPassed = visibleRejection && firstWasNotLost && secondWasRejected && progressCleared;
+        check (importReentrancyPassed,
+               "Library import: overlapping drop is visibly rejected without invalidating the first import",
+               "visibleReject=" + juce::String (visibleRejection ? "yes" : "no")
+                   + " firstCompleted=" + juce::String (firstWasNotLost ? "yes" : "no")
+                   + " secondRejected=" + juce::String (secondWasRejected ? "yes" : "no")
+                   + " statusCleared=" + juce::String (progressCleared ? "yes" : "no"));
+    }
+    else check (false, "Library import: reentrancy fixtures and progress label are constructed");
     dir.deleteRecursively();
 }
 

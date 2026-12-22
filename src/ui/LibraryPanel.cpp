@@ -15,8 +15,12 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.setSortColumnId (1, true);
     table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
     crateList.setRowHeight (22);
-    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn, (juce::Component*) &wallGoodBtn, (juce::Component*) &wallBadBtn }) addAndMakeVisible (*c);
+    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &importProgressLabel, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn, (juce::Component*) &wallGoodBtn, (juce::Component*) &wallBadBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
+    importProgressLabel.setJustificationType (juce::Justification::centred);
+    importProgressLabel.setColour (juce::Label::textColourId, Col::amber);
+    importProgressLabel.setFont (choom::mkFont (choom::FO (9.0f, juce::Font::bold)));
+    importProgressLabel.setVisible (false);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
     loadA.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 1); };
     addFiles.onClick = [this]
@@ -106,7 +110,20 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
 void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
 {
     if (files.isEmpty()) return;
+    if (importInProgress)
+    {
+        importRejectNotice = true;
+        importProgressLabel.setText ("IMPORT BUSY - WAIT", juce::dontSendNotification);
+        importProgressLabel.setVisible (true);
+        return;
+    }
 
+    importInProgress = true;
+    importRejectNotice = false;
+    importProgress->scanned.store (0, std::memory_order_release);
+    importProgress->total.store (0, std::memory_order_release);
+    importProgress->scanning.store (true, std::memory_order_release);
+    const auto progress = importProgress;
     const auto aliveFlag = alive;
     const auto generation = importGeneration;
     const unsigned myGeneration = generation->fetch_add (1, std::memory_order_acq_rel) + 1;
@@ -115,10 +132,10 @@ void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
     const auto inputs = files;
     addFiles.setEnabled (false);
     addFolder.setEnabled (false);
-    addFiles.setButtonText ("IMPORTING...");
-    addFolder.setButtonText (folder ? "SCANNING..." : "IMPORTING...");
+    importProgressLabel.setText ("SCANNING...", juce::dontSendNotification);
+    importProgressLabel.setVisible (true);
 
-    pool.addJob ([aliveFlag, generation, myGeneration, self, fm, inputs, folder]
+    pool.addJob ([aliveFlag, generation, myGeneration, self, fm, inputs, folder, progress]
     {
         const auto cancelled = [aliveFlag, generation, myGeneration]
         {
@@ -136,12 +153,18 @@ void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
                 candidates.add (input);
         }
 
+        progress->total.store ((unsigned) candidates.size(), std::memory_order_release);
+        progress->scanned.store (0, std::memory_order_release);
         std::vector<PreparedTrackInfo> prepared;
         prepared.reserve ((size_t) candidates.size());
         for (const auto& file : candidates)
         {
             if (cancelled()) return;
-            if (! Library::isAudioFile (file)) continue;
+            if (! Library::isAudioFile (file))
+            {
+                progress->scanned.fetch_add (1, std::memory_order_release);
+                continue;
+            }
 
             PreparedTrackInfo item;
             item.path = file.getFullPathName();
@@ -171,8 +194,10 @@ void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
             item.mtime = file.getLastModificationTime().toMilliseconds();
             if (cancelled()) return;
             prepared.push_back (std::move (item));
+            progress->scanned.fetch_add (1, std::memory_order_release);
         }
 
+        progress->scanning.store (false, std::memory_order_release);
         auto batchSource = std::make_shared<std::vector<PreparedTrackInfo>> (std::move (prepared));
         juce::MessageManager::callAsync ([aliveFlag, generation, myGeneration, self, batchSource]
         {
@@ -209,8 +234,12 @@ void LibraryPanel::applyImportBatch (std::shared_ptr<std::vector<PreparedTrackIn
         return;
     }
     lib.saveIfDirty();
+    importInProgress = false;
+    importRejectNotice = false;
+    importProgress->scanning.store (false, std::memory_order_release);
     addFiles.setEnabled (true); addFolder.setEnabled (true);
     addFiles.setButtonText ("+ FILES"); addFolder.setButtonText ("+ FOLDER");
+    importProgressLabel.setVisible (false);
     refresh();
 }
 
@@ -749,7 +778,9 @@ void LibraryPanel::resized()
     addFiles.setBounds (bar.removeFromLeft (76).reduced (1));
     addFolder.setBounds (bar.removeFromLeft (82).reduced (1));
     newCrateBtn.setBounds (bar.removeFromLeft (82).reduced (1));
-    search.setBounds (bar.reduced (3, 1));
+    auto searchBounds = bar.reduced (3, 1);
+    importProgressLabel.setBounds (searchBounds.removeFromRight (112));
+    search.setBounds (searchBounds);
     r.removeFromTop (8);
 
     const bool showWelcome = ! wallSetupComplete && wallMode;
