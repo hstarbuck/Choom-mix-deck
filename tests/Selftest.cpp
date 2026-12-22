@@ -1338,6 +1338,52 @@ void testLimiter()
     for (int i = N / 2; i < N; ++i) pkHigh = std::max (pkHigh, std::abs (L[(size_t) i]));
     check (std::abs (pkLow - 0.5f) < 0.002f, "Limiter: transparent below the ceiling (unity gain)", "peak " + juce::String (pkLow, 4) + " for 0.5 in");
     check (pkHigh <= dbToGain (-1.0f) + 1e-4f && pkHigh > 0.8f, "Limiter: +5 dB over-range input is held at the -1 dBFS ceiling with no overshoot", "peak " + juce::String (pkHigh, 4) + ", ceiling " + juce::String (dbToGain (-1.0f), 4));
+
+    // Exercise the rolling-window accumulator for six minutes at the production block size.
+    // Keep only one block resident so this remains a bounded-memory, deterministic stress test.
+    constexpr int blockSize = 512;
+    constexpr int stressBlocks = (6 * 60 * (int) SR) / blockSize;
+    float stressL[blockSize] {}, stressR[blockSize] {};
+    const double phaseStep = 2.0 * juce::MathConstants<double>::pi * 440.0 / SR;
+    double phase = 0.0;
+    float stressPeak = 0.0f;
+    for (int block = 0; block < stressBlocks; ++block)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float sample = 1.8f * (float) std::sin (phase);
+            stressL[i] = stressR[i] = sample;
+            phase += phaseStep;
+            if (phase >= 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
+        }
+        lim.process (stressL, stressR, blockSize);
+        for (int i = 0; i < blockSize; ++i) stressPeak = std::max (stressPeak, std::abs (stressL[i]));
+    }
+    const float target = dbToGain (-1.0f);
+    check (stressPeak <= target * 1.001f,
+           "Limiter: six-minute 48 kHz / 512-sample stress remains within 0.1% of the ceiling",
+           "peak " + juce::String (stressPeak, 6) + ", limit " + juce::String (target * 1.001f, 6));
+
+    // Allow the release state to settle, then confirm below-ceiling material returns to unity.
+    std::fill (std::begin (stressL), std::end (stressL), 0.0f);
+    std::fill (std::begin (stressR), std::end (stressR), 0.0f);
+    for (int block = 0; block < (int) SR / blockSize; ++block) lim.process (stressL, stressR, blockSize);
+    float quietPeak = 0.0f;
+    for (int block = 0; block < (int) SR / blockSize; ++block)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float sample = 0.5f * (float) std::sin (phase);
+            stressL[i] = stressR[i] = sample;
+            phase += phaseStep;
+            if (phase >= 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
+        }
+        lim.process (stressL, stressR, blockSize);
+        for (int i = 0; i < blockSize; ++i) quietPeak = std::max (quietPeak, std::abs (stressL[i]));
+    }
+    check (std::abs (quietPeak - 0.5f) < 0.002f,
+           "Limiter: unity gain is restored for quiet material after the long stress run",
+           "peak " + juce::String (quietPeak, 6) + " for 0.5 input");
 }
 
 std::shared_ptr<TrackData> clickTrack (double bpm, double offset, double seconds, double sr = 44100.0);
