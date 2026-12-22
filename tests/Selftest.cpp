@@ -1757,6 +1757,32 @@ void testBpm()
         check (bpmOk && gridOk, "BPM analysis: " + juce::String (c.bpm, 1) + " BPM, first downbeat at " + juce::String (c.off, 2) + " s",
                "detected " + juce::String (res.bpm, 2) + " BPM, downbeat error " + juce::String (d * 1000, 1) + " ms (beat-grid error mod bar)");
     }
+
+    for (const Case c : { Case { 93.5, 0.17 }, Case { 94.0, 0.41 }, Case { 96.0, 0.83 }, Case { 100.0, 0.29 } })
+    {
+        auto t = clickTrack (c.bpm, c.off, 60.0);
+        const auto res = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+        const double period = 60.0 / c.bpm;
+        double offsetError = std::fmod (res.gridOffsetSec - c.off, 4.0 * period);
+        if (offsetError > 2.0 * period) offsetError -= 4.0 * period;
+        if (offsetError < -2.0 * period) offsetError += 4.0 * period;
+        check (res.valid && std::abs (res.bpm - c.bpm) <= 0.25 && std::abs (offsetError) <= 0.006,
+               "BPM analysis: tempo at or above 93.5 BPM stays within 0.25 BPM and 6 ms",
+               "input=" + juce::String (c.bpm, 2) + " detected=" + juce::String (res.bpm, 2)
+                   + " grid error=" + juce::String (offsetError * 1000.0, 2) + " ms");
+    }
+
+    for (const double bpm : { 80.0, 82.0, 84.0 })
+    {
+        auto t = clickTrack (bpm, 0.37, 60.0);
+        const auto res = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+        const bool normalTempo = std::abs (res.bpm - bpm) <= 0.25;
+        const bool doubleTempo = std::abs (res.bpm - 2.0 * bpm) <= 0.25;
+        check (res.valid && (normalTempo || doubleTempo),
+               "BPM analysis: low-tempo octave behaviour is characterised without retuning",
+               "input=" + juce::String (bpm, 1) + " detected=" + juce::String (res.bpm, 2)
+                   + (doubleTempo ? " (double-time; use grid /2 correction)" : " (normal tempo)"));
+    }
 }
 
 void testKey()
