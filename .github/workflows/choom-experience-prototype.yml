@@ -1,0 +1,49 @@
+name: choom-experience-prototype
+on:
+  push:
+    branches: [experiment/choom-experience-prototype-2026-12-23]
+    paths:
+      - 'experiments/choom-experience/**'
+      - '.github/workflows/choom-experience-prototype.yml'
+  pull_request:
+    paths:
+      - 'experiments/choom-experience/**'
+      - '.github/workflows/choom-experience-prototype.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate prototypes and comparative workshop scripts
+        run: node --test experiments/choom-experience/tests/validate.cjs
+      - name: Package standalone prototypes
+        run: |
+          zip -j choom-experience-prototype.zip experiments/choom-experience/index.html experiments/choom-experience/README.md
+          zip -j choom-experience-field-study.zip experiments/choom-experience/field-study.html experiments/choom-experience/README-field-study.md
+          zip -j choom-experience-workshop.zip experiments/choom-experience/workshop.html experiments/choom-experience/WORKSHOP.md experiments/choom-experience/RUN-WORKSHOP.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choom-experience-prototype
+          path: choom-experience-prototype.zip
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choom-experience-field-study
+          path: choom-experience-field-study.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choom-experience-workshop
+          path: choom-experience-workshop.zip
+          if-no-files-found: error
+          retention-days: 14
