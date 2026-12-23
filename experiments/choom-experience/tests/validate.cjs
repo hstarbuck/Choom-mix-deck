@@ -50,3 +50,9 @@ test('workshop discloses synthetic data and has no remote runtime dependencies',
   for (const s of ['synthetic','illustrative','DEMO FEATURES']) assert.ok(workshop.toLowerCase().includes(s.toLowerCase()), s);
   assert.doesNotMatch(workshop, /<script[^>]+src=["']https?:|<link[^>]+href=["']https?:|fetch\s*\(/i);
 });
+
+test('Windows workshop launcher opens the local HTML without PowerShell', () => {
+  const launcher = fs.readFileSync(path.join(__dirname, '..', 'RUN-WORKSHOP.cmd'), 'utf8');
+  assert.match(launcher, /start "" "%~dp0workshop.html"/);
+  assert.doesNotMatch(launcher, /powershell/i);
+});
