@@ -81,7 +81,7 @@ Before any production integration:
 
 ## Run
 
-Open `workshop.html` in a current desktop browser. No server, install, network connection, PowerShell or external dependency is required.
+On Windows, double-click `RUN-WORKSHOP.cmd`. Alternatively, open `workshop.html` in a current desktop browser. No server, install, network connection, PowerShell or external dependency is required.
 
 ## Interaction
 
