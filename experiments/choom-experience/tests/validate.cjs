@@ -18,3 +18,14 @@ test('honest simulation and analysis limits are disclosed', () => {
 test('no remote script, stylesheet or fetch dependency is introduced', () => {
   assert.doesNotMatch(html, /<script[^>]+src=["']https?:|<link[^>]+href=["']https?:|fetch\s*\(/i);
 });
+const fieldStudy = fs.readFileSync(path.join(__dirname, '..', 'field-study.html'), 'utf8');
+const fieldScript = [...fieldStudy.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)].map(x => x[1]).join('\\n');
+test('shared field study inline script parses', () => { assert.ok(fieldScript.length > 1000); new Function(fieldScript); });
+test('shared field study uses one field and integrated collection/deck surfaces', () => {
+  for (const s of ['SHARED MUSICAL FIELD','THE WALL / LIVE FIELD','COLLECTION','DECK A','DECK B','BLEND','double-click to load']) assert.ok(fieldStudy.includes(s), s);
+  assert.doesNotMatch(fieldStudy, /TRACK \/ ANALYSIS|LOCAL LIBRARY|MIXER|EFFECTS RACK/);
+});
+test('shared field study keeps demo boundaries explicit', () => {
+  for (const s of ['simulation','not calculated','A musical object']) assert.ok(fieldStudy.includes(s), s);
+  assert.doesNotMatch(fieldStudy, /<script[^>]+src=["']https?:|<link[^>]+href=["']https?:|fetch\\s*\\(/i);
+});
