@@ -56,3 +56,8 @@ test('Windows workshop launcher opens the local HTML without PowerShell', () => 
   assert.match(launcher, /start "" "%~dp0workshop.html"/);
   assert.doesNotMatch(launcher, /powershell/i);
 });
+
+test('legacy field study deck ownership renderer is not swallowed by escaped comment text', () => {
+  assert.match(fieldStudy, /Synthetic spatial positions and forms are illustrative[^\\n]*-->\\n<main/);
+  assert.match(fieldStudy, /Deck ownership is shown as a restrained ring[^\\n]*\\nfor\\(let d of \\["A","B"\\]\\)/);
+});
