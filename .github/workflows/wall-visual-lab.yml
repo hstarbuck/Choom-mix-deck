@@ -1,0 +1,50 @@
+name: wall-visual-lab
+
+on:
+  push:
+    branches: [audit/visualisation-wall-lab-2026-12-23]
+    paths:
+      - 'experiments/wall-visual-lab/**'
+      - 'docs/audits/VISUALISATION_ENGINE_WORKSHOP_2026-12-23.md'
+      - '.github/workflows/wall-visual-lab.yml'
+  pull_request:
+    paths:
+      - 'experiments/wall-visual-lab/**'
+      - 'docs/audits/VISUALISATION_ENGINE_WORKSHOP_2026-12-23.md'
+      - '.github/workflows/wall-visual-lab.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check experiments/wall-visual-lab/model.js
+          node --check experiments/wall-visual-lab/app.js
+          node --check experiments/wall-visual-lab/tests/visualisation-lab.test.cjs
+          node --check experiments/wall-visual-lab/tests/validate-html.cjs
+      - name: Run deterministic model tests
+        run: node --test experiments/wall-visual-lab/tests/visualisation-lab.test.cjs
+      - name: Validate HTML assets and disclosures
+        run: node experiments/wall-visual-lab/tests/validate-html.cjs
+      - name: Package standalone wall visual lab
+        run: |
+          mkdir -p dist
+          cd experiments/wall-visual-lab
+          zip -r ../../dist/choom-wall-field-lab.zip index.html model.js app.js README.md RUN-WALL-LAB.cmd
+      - name: Upload wall visual lab
+        uses: actions/upload-artifact@v4
+        with:
+          name: choom-wall-field-lab
+          path: dist/choom-wall-field-lab.zip
+          if-no-files-found: error
+          retention-days: 14
