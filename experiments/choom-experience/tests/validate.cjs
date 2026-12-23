@@ -58,6 +58,6 @@ test('Windows workshop launcher opens the local HTML without PowerShell', () => 
 });
 
 test('legacy field study deck ownership renderer is not swallowed by escaped comment text', () => {
-  assert.match(fieldStudy, /Synthetic spatial positions and forms are illustrative[^\\n]*-->\\n<main/);
-  assert.match(fieldStudy, /Deck ownership is shown as a restrained ring[^\\n]*\\nfor\\(let d of \\["A","B"\\]\\)/);
+  assert.ok(fieldStudy.includes("<!-- Synthetic spatial positions and forms are illustrative, not calculated from audio. -->\n<main"));
+  assert.ok(fieldStudy.includes("// Deck ownership is shown as a restrained ring around the loaded object; no spokes or centre connections.\nfor(let d of [\"A\",\"B\"])"));
 });
