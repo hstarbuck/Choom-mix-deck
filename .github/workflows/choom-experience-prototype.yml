@@ -1,0 +1,25 @@
+name: choom-experience-prototype
+on:
+  push:
+    branches: [experiment/choom-experience-prototype-2026-12-23]
+    paths:
+      - 'experiments/choom-experience/**'
+      - '.github/workflows/choom-experience-prototype.yml'
+  pull_request:
+    paths:
+      - 'experiments/choom-experience/**'
+      - '.github/workflows/choom-experience-prototype.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate prototype and embedded script
+        run: node --test experiments/choom-experience/tests/validate.cjs
