@@ -36,15 +36,15 @@ jobs:
         run: node --test experiments/wall-visual-lab/tests/visualisation-lab.test.cjs
       - name: Validate HTML assets and disclosures
         run: node experiments/wall-visual-lab/tests/validate-html.cjs
-      - name: Package standalone wall visual lab
-        run: |
-          mkdir -p dist
-          cd experiments/wall-visual-lab
-          zip -r ../../dist/choom-wall-field-lab.zip index.html model.js app.js README.md RUN-WALL-LAB.cmd
-      - name: Upload wall visual lab
+      - name: Upload standalone wall visual lab
         uses: actions/upload-artifact@v4
         with:
           name: choom-wall-field-lab
-          path: dist/choom-wall-field-lab.zip
+          path: |
+            experiments/wall-visual-lab/index.html
+            experiments/wall-visual-lab/model.js
+            experiments/wall-visual-lab/app.js
+            experiments/wall-visual-lab/README.md
+            experiments/wall-visual-lab/RUN-WALL-LAB.cmd
           if-no-files-found: error
           retention-days: 14
