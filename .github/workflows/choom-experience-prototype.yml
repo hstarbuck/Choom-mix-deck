@@ -27,7 +27,7 @@ jobs:
         run: |
           zip -j choom-experience-prototype.zip experiments/choom-experience/index.html experiments/choom-experience/README.md
           zip -j choom-experience-field-study.zip experiments/choom-experience/field-study.html experiments/choom-experience/README-field-study.md
-          zip -j choom-experience-workshop.zip experiments/choom-experience/workshop.html experiments/choom-experience/WORKSHOP.md
+          zip -j choom-experience-workshop.zip experiments/choom-experience/workshop.html experiments/choom-experience/WORKSHOP.md experiments/choom-experience/RUN-WORKSHOP.cmd
       - uses: actions/upload-artifact@v4
         with:
           name: choom-experience-prototype
