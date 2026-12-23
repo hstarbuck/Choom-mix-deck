@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 jobs:
-  validate:
+  validate-and-package:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -23,3 +23,11 @@ jobs:
           node-version: 22
       - name: Validate prototype and embedded script
         run: node --test experiments/choom-experience/tests/validate.cjs
+      - name: Package standalone prototype
+        run: zip -j choom-experience-prototype.zip experiments/choom-experience/index.html experiments/choom-experience/README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choom-experience-prototype
+          path: choom-experience-prototype.zip
+          if-no-files-found: error
+          retention-days: 14
