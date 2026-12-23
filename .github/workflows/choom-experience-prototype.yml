@@ -21,12 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Validate both prototypes and embedded scripts
+      - name: Validate prototypes and comparative workshop scripts
         run: node --test experiments/choom-experience/tests/validate.cjs
       - name: Package standalone prototypes
         run: |
           zip -j choom-experience-prototype.zip experiments/choom-experience/index.html experiments/choom-experience/README.md
           zip -j choom-experience-field-study.zip experiments/choom-experience/field-study.html experiments/choom-experience/README-field-study.md
+          zip -j choom-experience-workshop.zip experiments/choom-experience/workshop.html experiments/choom-experience/WORKSHOP.md
       - uses: actions/upload-artifact@v4
         with:
           name: choom-experience-prototype
@@ -37,5 +38,12 @@ jobs:
         with:
           name: choom-experience-field-study
           path: choom-experience-field-study.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choom-experience-workshop
+          path: choom-experience-workshop.zip
           if-no-files-found: error
           retention-days: 14
