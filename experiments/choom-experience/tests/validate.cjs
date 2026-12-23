@@ -30,3 +30,23 @@ test('shared field study keeps demo boundaries explicit and has no remote depend
   assert.ok(!fieldStudy.includes('fetch('));
   assert.ok(!fieldStudy.includes('https://'));
 });
+
+const workshop = fs.readFileSync(path.join(__dirname, '..', 'workshop.html'), 'utf8');
+const workshopScript = [...workshop.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)].map(x => x[1]).join('\\n');
+test('comparative workshop inline application script parses', () => {
+  assert.ok(workshopScript.length > 5000);
+  new Function(workshopScript);
+});
+test('workshop contains three genuinely different interaction models', () => {
+  for (const s of ['FIELD / SPATIAL EXPLORATION','FLOW / TEMPORAL EXPLORATION','RELATIONS / COMPARATIVE EXPLORATION','drawField','drawFlow','drawRelations']) assert.ok(workshop.includes(s), s);
+  assert.match(workshop, /if\\(mode==="field"\\)drawField/);
+  assert.match(workshop, /if\\(mode==="flow"\\)drawFlow/);
+  assert.match(workshop, /if\\(mode==="relations"\\)drawRelations/);
+});
+test('workshop preserves shared object selection and independent deck ownership across modes', () => {
+  for (const s of ['function select(i)','function load(d)','deck.A.track','deck.B.track','setMode(b.dataset.mode)','COLLECTION / SAME ENVIRONMENT']) assert.ok(workshop.includes(s), s);
+});
+test('workshop discloses synthetic data and has no remote runtime dependencies', () => {
+  for (const s of ['synthetic','illustrative','DEMO FEATURES']) assert.ok(workshop.toLowerCase().includes(s.toLowerCase()), s);
+  assert.doesNotMatch(workshop, /<script[^>]+src=["']https?:|<link[^>]+href=["']https?:|fetch\\s*\\(/i);
+});
