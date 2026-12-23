@@ -1,41 +1,41 @@
-# CHOOM Visualisation Engine workshop — results addendum
+# CHOOM Visualisation Engine workshop — results
 
 **Workshop PR:** https://github.com/hstarbuck/Choom-mix-deck/pull/8  
 **Stacked on:** https://github.com/hstarbuck/Choom-mix-deck/pull/7  
 **Branch:** audit/visualisation-wall-lab-2026-12-23  
-**Workshop head:** ea3c6affbda8deffc410b3ca2a1d995ec4fae98b
+**Final workshop head:** 66f9be25ef62a47097e4827d011147bbdf9408f9
 
 ## Scope result
 
-The workshop and wall-field experiment are committed as nine new files relative to the verified-defects audit branch. No production JUCE, audio, transport, mixer, workspace or track-analysis source file was changed by this workshop.
+The workshop and wall-field experiment are committed as ten new files relative to the verified-defects audit branch. No production JUCE, audio, transport, mixer, workspace or track-analysis source file was changed by this workshop.
 
 The old experiment/choom-wall branch was confirmed 43 commits behind main and was not used as the base.
 
 ## Automated verification
 
-GitHub Actions run #2 completed successfully:
+The final pull-request workflow run #6 completed successfully:
 
-https://github.com/hstarbuck/Choom-mix-deck/actions/runs/51212180025
+https://github.com/hstarbuck/Choom-mix-deck/actions/runs/51212408391
 
 All job steps passed:
 
-- JavaScript syntax checks.
-- Deterministic model tests.
-- HTML asset and disclosure validation.
-- ZIP packaging.
-- Artifact upload.
-
-The local deterministic model suite reported **12 passed, 0 failed**. The HTML asset/disclosure check passed.
+- JavaScript syntax checks for app.js, model.js and both test files.
+- Deterministic model suite: **12 passed, 0 failed**.
+- HTML asset and synthetic-input disclosure validation.
+- Flat ZIP artifact packaging and upload.
 
 ## Test artifact
 
 Artifact name: choom-wall-field-lab  
-Size: 14,068 bytes  
-SHA-256: b4d668add677b0b68c7a071000494a236c621ea616e46b19fa20b1dffa1edd08  
+Size: 14,158 bytes  
+SHA-256: 6da38b79d3928679435e17949717b990e58856b1d04d4ab873f4f49830d0f1a1  
+Artifact ID: 17612762120  
 Created: 2026-12-23  
 Expires: 2027-01-06
 
-Download it from the Artifacts section of the successful workflow run linked above.
+The artifact ZIP contains index.html, model.js, app.js, README.md and RUN-WALL-LAB.cmd at its root. It is a single-level ZIP; no nested extraction is required.
+
+Download from the Artifacts section of the successful workflow run above.
 
 ## What is not verified
 
@@ -46,7 +46,7 @@ Still required on the target Windows machine:
 - Confirm WEBGPU / WGSL ACTIVE in Chrome or Edge.
 - Run the in-browser checks at ?selftest.
 - Inspect all three render interpretations.
-- Test independent tempo, phase, play/pause and reset.
+- Test independent tempo, grid phase, play/pause and reset.
 - Test crossfader emphasis and cue/loop legibility.
 - Move the browser to the intended wall/ultrawide display and test fullscreen.
 - Report actual GPU/driver, resolution/scaling, viewing distance, frame stability and visual feedback.
