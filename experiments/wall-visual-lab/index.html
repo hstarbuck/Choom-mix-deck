@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>CHOOM — Wall Field Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#070a0e;--panel:rgba(12,17,23,.92);--line:#29333d;--muted:#87939e;--text:#e8edf1;--a:#65b8d8;--b:#e2a05b;--green:#9bc6a2}
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.4 Inter,Segoe UI,Arial,sans-serif}
+#stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 48%,#111a22 0,#080c11 52%,#05070a 100%)}
+#gpu{display:block;width:100%;height:100%;outline:none}
+#topbar{position:fixed;left:0;right:0;top:0;height:58px;padding:0 22px;display:flex;align-items:center;gap:18px;background:linear-gradient(180deg,rgba(4,7,10,.92),rgba(4,7,10,.52),transparent);pointer-events:none;transition:opacity .25s}
+.brand{font-weight:800;letter-spacing:.19em;font-size:13px}.brand span{color:var(--a)}.rule{height:19px;width:1px;background:#34404a}.eyebrow{font-size:10px;letter-spacing:.16em;color:#aab5be;text-transform:uppercase}.status{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:11px;color:#a9b5bf}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 9px rgba(155,198,162,.3)}
+#panel{position:fixed;left:18px;top:76px;width:292px;max-height:calc(100vh - 108px);overflow:auto;padding:16px;background:var(--panel);border:1px solid rgba(112,133,150,.25);border-radius:10px;box-shadow:0 18px 60px rgba(0,0,0,.35);backdrop-filter:blur(16px);transition:opacity .25s,transform .25s;scrollbar-width:thin;scrollbar-color:#3b4853 transparent}
+.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.panel-head strong{font-size:11px;letter-spacing:.14em;text-transform:uppercase}.micro{font-size:10px;color:var(--muted)}
+.group{padding:12px 0;border-top:1px solid rgba(120,140,156,.16)}.group:first-of-type{border-top:0}.group-title{font-size:10px;letter-spacing:.14em;color:#aab5be;text-transform:uppercase;margin-bottom:10px}
+.segment{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.segment button,.smallbtn,.action{border:1px solid #35414c;border-radius:6px;background:#141c24;color:#cbd4db;padding:8px 7px;font-size:10px;letter-spacing:.08em;cursor:pointer}.segment button[aria-pressed=true],.smallbtn.active{background:#253743;border-color:#5b91a7;color:#eaf6fb}.smallbtn{padding:6px 9px}.action{background:#d5e4ea;color:#111920;border-color:#d5e4ea;font-weight:700}.action.secondary{background:#18232c;color:#d5e4ea;border-color:#455663}
+.control{margin:10px 0}.control-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:5px;font-size:11px;color:#c4cdd4}.control-head output{font-variant-numeric:tabular-nums;color:#eef3f6}.range{width:100%;accent-color:#8bb7ca;height:16px;cursor:pointer}.deck-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0}.deck-name{font-size:11px;font-weight:700;letter-spacing:.12em}.deck-name.a{color:var(--a)}.deck-name.b{color:var(--b)}.deck-actions{display:flex;gap:5px}.deck-actions button{min-width:55px}
+.checkrow{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#c4cdd4;margin:9px 0}.checkrow input{accent-color:#8bb7ca}
+#bottom{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:end;justify-content:space-between;padding:34px 24px 18px;background:linear-gradient(0deg,rgba(4,7,10,.88),transparent);pointer-events:none;transition:opacity .25s}
+.legend{display:flex;gap:16px;align-items:center;font-size:10px;letter-spacing:.1em;color:#aeb9c1}.legend-item{display:flex;align-items:center;gap:7px}.swatch{width:8px;height:8px;border-radius:2px}.readout{text-align:right;color:#aeb9c1;font-size:10px;letter-spacing:.1em}.readout strong{font-size:12px;color:#e5edf2;font-weight:600}
+#toolbar{position:fixed;right:18px;top:76px;display:flex;gap:7px;transition:opacity .25s}#toolbar button{border:1px solid #34414c;background:rgba(12,17,23,.85);color:#d9e1e7;border-radius:6px;padding:8px 11px;font-size:10px;letter-spacing:.1em;cursor:pointer;backdrop-filter:blur(12px)}
+#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:560px;padding:22px 24px;border:1px solid #394651;border-radius:10px;background:rgba(9,13,18,.96);box-shadow:0 20px 80px #0008;text-align:left;display:none;z-index:5}#hint h2{font-size:16px;margin:0 0 8px}#hint p{font-size:12px;color:#b5c0c8;margin:6px 0}#hint code{color:#e9bd83}#hint button{margin-top:12px}
+body.clean #panel,body.clean #topbar,body.clean #bottom,body.clean #toolbar{opacity:0;pointer-events:none}body.clean:hover #topbar,body.clean:hover #bottom{opacity:.8}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);padding:8px 12px;border:1px solid #42515d;border-radius:6px;background:#101820;color:#dce5eb;font-size:11px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.show{opacity:1}
+@media(max-width:720px){#panel{left:10px;top:66px;width:min(292px,calc(100vw - 20px));max-height:calc(100vh - 100px)}#toolbar{right:10px;top:66px}#topbar{padding:0 12px}.eyebrow{display:none}#bottom{padding:28px 12px 12px}.readout{font-size:9px}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="gpu" aria-label="Interactive three-dimensional two-deck music visualisation"></canvas></div>
+<header id="topbar"><div class="brand">CHOOM<span>.</span></div><div class="rule"></div><div class="eyebrow">Wall Field Lab / Shared musical space</div><div class="status"><span class="dot" id="gpuDot"></span><span id="gpuStatus">Starting WebGPU</span></div></header>
+<aside id="panel">
+  <div class="panel-head"><strong>Visual field controls</strong><span class="micro">LAB 01</span></div>
+  <div class="group"><div class="group-title">Renderer interpretation</div><div class="segment" id="modes"><button data-mode="structure" aria-pressed="true">STRUCTURE</button><button data-mode="density" aria-pressed="false">DENSITY</button><button data-mode="field" aria-pressed="false">FIELD</button></div></div>
+  <div class="group">
+    <div class="group-title">Independent deck transports</div>
+    <div class="deck-row"><span class="deck-name a">DECK A</span><div class="deck-actions"><button class="smallbtn active" id="playA">PLAY</button><button class="smallbtn" id="resetA">RESET</button></div></div>
+    <div class="control"><div class="control-head"><label for="bpmA">Tempo A</label><output id="bpmAOut">124 BPM</output></div><input class="range" id="bpmA" type="range" min="70" max="180" step="0.1" value="124"></div>
+    <div class="control"><div class="control-head"><label for="phaseA">Grid phase A</label><output id="phaseAOut">0.00 beats</output></div><input class="range" id="phaseA" type="range" min="-0.5" max="0.5" step="0.01" value="0"></div>
+    <div class="deck-row"><span class="deck-name b">DECK B</span><div class="deck-actions"><button class="smallbtn active" id="playB">PLAY</button><button class="smallbtn" id="resetB">RESET</button></div></div>
+    <div class="control"><div class="control-head"><label for="bpmB">Tempo B</label><output id="bpmBOut">128 BPM</output></div><input class="range" id="bpmB" type="range" min="70" max="180" step="0.1" value="128"></div>
+    <div class="control"><div class="control-head"><label for="phaseB">Grid phase B</label><output id="phaseBOut">0.00 beats</output></div><input class="range" id="phaseB" type="range" min="-0.5" max="0.5" step="0.01" value="0"></div>
+    <div class="micro">Independent BPM, grid phase and play state. Both tracks advance against real elapsed time.</div>
+  </div>
+  <div class="group"><div class="group-title">Mix emphasis</div><div class="control"><div class="control-head"><label for="xfade">Crossfader influence</label><output id="xfadeOut">CENTRE</output></div><input class="range" id="xfade" type="range" min="-1" max="1" step="0.01" value="0"></div><div class="micro">Changes visual emphasis only. It does not remove either source.</div></div>
+  <div class="group">
+    <div class="group-title">Musical landmarks</div>
+    <div class="control"><div class="control-head"><label for="cueA">Cue A offset</label><output id="cueAOut">+8.0 s</output></div><input class="range" id="cueA" type="range" min="-18" max="18" step="0.5" value="8"></div>
+    <div class="control"><div class="control-head"><label for="cueB">Cue B offset</label><output id="cueBOut">−5.0 s</output></div><input class="range" id="cueB" type="range" min="-18" max="18" step="0.5" value="-5"></div>
+    <div class="control"><div class="control-head"><label for="loopBars">Loop span</label><output id="loopBarsOut">4 bars</output></div><input class="range" id="loopBars" type="range" min="1" max="8" step="1" value="4"></div>
+    <label class="checkrow"><span>Show beat / phrase grid</span><input id="showGrid" type="checkbox" checked></label>
+    <label class="checkrow"><span>Show cue / loop regions</span><input id="showCues" type="checkbox" checked></label>
+  </div>
+  <div class="group">
+    <div class="group-title">Spatial presentation</div>
+    <div class="control"><div class="control-head"><label for="activity">Activity scale</label><output id="activityOut">1.00×</output></div><input class="range" id="activity" type="range" min="0.35" max="1.8" step="0.05" value="1"></div>
+    <div class="control"><div class="control-head"><label for="horizon">Visible horizon</label><output id="horizonOut">24 seconds</output></div><input class="range" id="horizon" type="range" min="8" max="32" step="2" value="24"></div>
+    <div class="deck-actions"><button class="smallbtn" id="cameraReset">RESET CAMERA</button><button class="smallbtn" id="wallMode">WALL VIEW</button></div>
+  </div>
+  <div class="group"><div class="micro">INPUT: deterministic synthetic signal. No audio is captured, decoded or analysed. This lab tests visual grammar, spatial timing and display behaviour.</div></div>
+</aside>
+<div id="toolbar"><button id="togglePanel">HIDE CONTROLS [H]</button><button id="fullScreen">FULL SCREEN [F]</button></div>
+<footer id="bottom"><div class="legend"><span class="legend-item"><i class="swatch" style="background:var(--a)"></i>DECK A</span><span class="legend-item"><i class="swatch" style="background:var(--b)"></i>DECK B</span><span class="legend-item"><i class="swatch" style="background:#d1dce2"></i>CUE</span><span class="legend-item"><i class="swatch" style="background:#8abbaa"></i>LOOP</span><span class="legend-item">TIME: NORTH–SOUTH</span></div><div class="readout"><div><strong id="positionReadout">A 00:00.0&nbsp;&nbsp; B 00:00.0</strong></div><div>SYNTHETIC PERFORMANCE / NOT LIVE AUDIO</div></div></footer>
+<div id="hint"><h2 id="hintTitle">WebGPU unavailable</h2><p id="hintText">This experiment requires a browser with WebGPU enabled and a compatible graphics adapter.</p><p>Try a current Chrome or Edge build with hardware acceleration enabled. The lab does not silently switch to a fake GPU renderer.</p><button class="action secondary" id="hintClose">CLOSE</button></div>
+<div id="toast"></div>
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
