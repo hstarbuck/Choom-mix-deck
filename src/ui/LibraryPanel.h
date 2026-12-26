@@ -24,6 +24,8 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
     void refresh();
+    // Resolve user actions by the track's stable source path, never by a transient row index.
+    bool loadPath (const juce::String& path, int deck);
     juce::String selectedPath() const { const int r = wallMode ? wallSelected : table.getSelectedRow(); return (r >= 0 && r < (int) view.size()) ? view[(size_t) r]->path : juce::String(); }
     std::function<void (int, const juce::File&)> onLoad;
 
@@ -75,7 +77,8 @@ private:
     void loadRow (int row, int deck);
     void rowMenu (int row);
     void crateMenu (int row);
-    void addToCrate (const juce::String& crate, int row);
+    void addToCrate (const juce::String& crate, const juce::String& path);
+    void analysePath (const juce::String& path);
     void newCrate (const juce::StringArray& paths = {});
     void analyseRow (int row);
     void updateLoadButtons();
