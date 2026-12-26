@@ -40,8 +40,17 @@ public:
     // ---- audio thread
     void drainCommands();
     void render (float* outL, float* outR, int n);
-    bool takeSyncRequest()
+    bool takePhraseSyncRequest()
     {
+        if (! phraseSyncRequested.load (std::memory_order_acquire)) return false;
+        const double direction = reverseHeld ? -1.0 : 1.0;
+        const double targetSpeed = direction * (1.0 + (double) pitch.load (std::memory_order_relaxed))
+                                   + (double) bendCur;
+        if (! motorOn || touched || std::abs (speed - targetSpeed) > 0.001) return false;
+        return phraseSyncRequested.exchange (false, std::memory_order_acq_rel);
+    }
+    bool takeSyncRequest()
+    { 
         if (! syncRequested.load (std::memory_order_acquire)) return false;
         // A beat sync requested while the platter is stopped must not be consumed
         // at zero speed. Wait until motor spin-up (and any bend) reaches its target,
@@ -116,7 +125,7 @@ private:
     // loops / cues
     double loopIn = -1, loopOut = -1; bool loopOn = false;
     bool cuePreview = false; int hotPreview = -1;
-    std::atomic<bool> syncRequested { false };
+    std::atomic<bool> syncRequested { false }, phraseSyncRequested { false };
     // click-free jumps
     double ghostPos = 0.0, ghostSpeed = 0.0; int ghostLeft = 0, ghostTotal = 192;
 };
