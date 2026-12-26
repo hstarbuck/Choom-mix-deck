@@ -29,7 +29,6 @@ void LivingFieldView::drawTrack (juce::Graphics& g, juce::Rectangle<float> area,
                                  const std::shared_ptr<TrackData>& track, int deckIndex)
 {
     const auto accent = Col::deck (deckIndex);
-    const float centre = area.getCentreY();
     const float halfHeight = area.getHeight() * 0.43f;
 
     g.setColour (accent.withAlpha (0.045f));
@@ -56,14 +55,14 @@ void LivingFieldView::drawTrack (juce::Graphics& g, juce::Rectangle<float> area,
 
     g.setColour (Col::text);
     g.setFont (choom::mkFont (choom::FO (17.0f, juce::Font::bold)));
-    g.drawText (title, area.getX() + 18.0f, area.getY() + 10.0f, area.getWidth() * 0.62f, 25.0f, juce::Justification::centredLeft, true);
+    g.drawText (title, juce::Rectangle<float> (area.getX() + 18.0f, area.getY() + 10.0f, area.getWidth() * 0.62f, 25.0f), juce::Justification::centredLeft, true);
     g.setColour (Col::dim);
     g.setFont (choom::mkFont (choom::FO (11.5f)));
     juce::String meta = artist + "    ";
     if (bpm > 1.0) meta << juce::String (bpm, 1) << " BPM";
     if (track->analysis.key >= 0) meta << "    KEY " << track->analysis.key;
     meta << "    " << juce::String (duration / 60.0, 1) << " MIN";
-    g.drawText (meta, area.getX() + 18.0f, area.getY() + 36.0f, area.getWidth() * 0.72f, 18.0f, juce::Justification::centredLeft, true);
+    g.drawText (meta, juce::Rectangle<float> (area.getX() + 18.0f, area.getY() + 36.0f, area.getWidth() * 0.72f, 18.0f), juce::Justification::centredLeft, true);
 
     if (! track->peaksReady.load (std::memory_order_acquire))
     {
@@ -159,8 +158,8 @@ void LivingFieldView::paint (juce::Graphics& g)
 
     // A restrained spatial field: the track forms remain dominant; the centre
     // seam is the shared mixing territory, not a third dashboard panel.
-    juce::ColourGradient atmosphere (juce::Colour (0xff141923), 0.0f, 0.0f,
-                                     juce::Colour (0xff07090d), 0.0f, bounds.getBottom(), false);
+    auto atmosphere = juce::ColourGradient::vertical (juce::Colour (0xff141923), 0.0f,
+                                                       juce::Colour (0xff07090d), bounds.getBottom());
     g.setGradientFill (atmosphere);
     g.fillRect (bounds);
 
