@@ -264,6 +264,8 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
 
 void MainComponent::autoMixPrimeNext()
 {
+    if (autoMixState.state() == AutoMixState::Handoff)
+        autoMixState.apply (AutoMixEvent::BeginPriming);
     autoMixOutgoingDeck = autoMixActiveDeck;
     autoMixIncomingDeck = 1 - autoMixActiveDeck;
     autoMixTargetIndex = autoMixTrackIndex + 1;
@@ -398,13 +400,24 @@ void MainComponent::autoMixBeginTransition()
         return;
     }
 
+    const double frames = outgoing.engine.status.trackFrames.load (std::memory_order_relaxed);
+    const double position = outgoing.engine.status.pos.load (std::memory_order_relaxed);
+    const double sr = outgoing.engine.status.trackSR.load (std::memory_order_relaxed);
+    const double speed = std::max (0.05, std::abs (outgoing.engine.status.speed.load (std::memory_order_relaxed)));
+    const double remaining = frames > position && sr > 0.0 ? (frames - position) / (sr * speed) : timing.outgoingSeconds;
+
     double phase = outgoing.engine.beatPhase();
     double delaySeconds = 0.0;
     if (phase >= 0.0 && phase < 1.0)
         delaySeconds = (1.0 - phase) * 60.0 / outBpm;
+    double outgoingSeconds = timing.outgoingSeconds;
+    if (remaining <= outgoingSeconds + delaySeconds)
+        outgoingSeconds = std::max (0.05, remaining - delaySeconds);
+    if (outgoingSeconds <= 0.0)
+        delaySeconds = 0.0;
     const auto delaySamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
-    const auto outSamples = (std::uint64_t) std::llround (timing.outgoingSeconds * engine.getSampleRate());
-    const auto inSamples = (std::uint64_t) std::llround (timing.incomingSeconds * engine.getSampleRate());
+    const auto outSamples = (std::uint64_t) std::max (1.0, std::llround (outgoingSeconds * engine.getSampleRate()));
+    const auto inSamples = (std::uint64_t) std::max (1.0, std::llround (timing.incomingSeconds * engine.getSampleRate()));
     if (! engine.scheduleAutoMixTransition (autoMixOutgoingDeck, autoMixIncomingDeck,
                                              delaySamples, outSamples, inSamples))
     {
