@@ -584,8 +584,12 @@ void MainComponent::autoMixStartIncoming()
     const bool primeQueued = seekQueued && incoming.engine.post (Cmd::AutoMixPrime);
     if (! primeQueued)
     {
-        autoMixIncomingStarted = true; // let the release path stop/restore a partially primed deck
+        incoming.engine.post (Cmd::Pause);
+        autoMixIncomingStarted = true;
         autoMixReleaseToManual (autoMixActiveDeck, false);
+        const auto prefix = "deck" + juce::String (autoMixIncomingDeck + 1) + ".";
+        engine.params[prefix + "pitch"].setActual (autoMixOriginalPitch[autoMixIncomingDeck]);
+        engine.params[prefix + "range"].setActual (autoMixOriginalRange[autoMixIncomingDeck]);
         autoMixState.apply (AutoMixEvent::Fail);
         autoMixPanel->setStatus ("FAULT  /  incoming deck command queue rejected preroll", false, false);
         return;
