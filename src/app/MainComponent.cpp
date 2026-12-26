@@ -420,6 +420,14 @@ void MainComponent::tickAutoMix()
 
     if (state == AutoMixState::Mixing && autoMixTransitionStarted)
     {
+        if (! engine.autoMixAutomationEnabled())
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixTransitionStarted = false;
+            autoMixPanel->setStatus ("FAULT  /  audio device changed; manual control restored", false, false);
+            return;
+        }
         if (engine.autoMixFadeFinished (autoMixOutgoingDeck)
             && engine.autoMixFadeFinished (autoMixIncomingDeck))
         {
