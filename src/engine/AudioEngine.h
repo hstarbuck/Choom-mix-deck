@@ -87,8 +87,14 @@ private:
         std::atomic<int> phase { 0 }; // 0 idle, 1 running, 2 completed (endpoint held)
         std::atomic<bool> fadeIn { false };
     } autoMixEnvelope[kNumDecks];
-    std::atomic<std::uint64_t> autoMixSampleClock { 0 };
+    std::atomic<std::uint64_t> autoMixSampleClock { 0 }, autoMixScheduleSequence { 0 };
     std::atomic<bool> autoMixEnabled { false }, autoMixHeld { false };
+    struct AutoMixEnvelopeSnapshot
+    {
+        std::uint64_t startSample = 0, durationSamples = 0;
+        int phase = 0;
+        bool fadeIn = false;
+    } autoMixCached[kNumDecks]; // audio-thread-owned cache
     float autoMixGainAtSample (int deckIndex, std::uint64_t sample) noexcept;
 
     juce::TimeSliceThread writerThread { "CHOOM recorder" };
