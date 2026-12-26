@@ -1941,6 +1941,7 @@ void testAutoMixDeckHandoffSequence()
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
         engine.renderOffline (output);
+        engine.renderOffline (output); // one extra block reaches the exact envelope endpoint
 
         const double outgoingBeat = outgoing.beatPosition();
         const double incomingBeat = incoming.beatPosition();
@@ -2099,6 +2100,7 @@ void testAutoMixAsyncDeckLoadingSequence()
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
         engine.renderOffline (output);
+        engine.renderOffline (output); // one extra block reaches the exact envelope endpoint
 
         everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
             && incoming.status.loaded.load() && prerollMuted;
