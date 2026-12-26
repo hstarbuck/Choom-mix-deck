@@ -1818,6 +1818,7 @@ void testAutoMixAudioAutomation()
     const bool mutedBeforeStart = engine.autoMixCurrentGain (1) == 0.0;
     const bool accepted = engine.scheduleAutoMixTransition (0, 1, 0, 1024, 2048);
     engine.renderOffline (output);
+    engine.renderOffline (output); // one-block scheduling lead; now sample 512 is the active envelope origin
     const double outHalf = engine.autoMixCurrentGain (0);
     const double inQuarter = engine.autoMixCurrentGain (1);
     const bool independentProgress = accepted
