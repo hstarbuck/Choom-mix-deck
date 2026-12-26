@@ -1893,10 +1893,9 @@ void testAutoMixDeckHandoffSequence()
     for (int i = 0; i < (int) tracks.size(); ++i)
     {
         const double offset = 0.04 + (double) (i % 5) * 0.005;
-        // A 1.5 s fixture can end while the next-bar scheduler waits through
-        // preroll; that tests end-of-track behaviour, not phase alignment.
-        // Keep ample programme runway for all 49 phrase-aligned handoffs.
-        tracks[(size_t) i] = clickTrack (120.0, offset, 12.0);
+        // Match the 5 s async fixtures: 1.5 s can end while the next-bar
+        // scheduler waits through preroll, testing end-of-track rather than phase.
+        tracks[(size_t) i] = clickTrack (120.0, offset, 5.0);
         tracks[(size_t) i]->title = "automix_sequence_" + juce::String (i + 1);
     }
 
@@ -1983,8 +1982,8 @@ void testAutoMixDeckHandoffSequence()
             worstOutgoingSpeed = outgoing.status.speed.load();
             worstIncomingSpeed = incoming.status.speed.load();
         }
-        everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
-            && phaseErrorMs < 12.0
+        everyBeatWasAligned = everyBeatWasAligned && ! outgoing.status.ended.load()
+            && outgoingBeat >= 0.0 && incomingBeat >= 0.0 && phaseErrorMs < 12.0
             && std::abs (incoming.status.speed.load() - 1.0) < 0.001;
         everyEnvelopeCompleted = everyEnvelopeCompleted && scheduled
             && engine.autoMixFadeFinished (activeDeck) && engine.autoMixFadeFinished (incomingDeck)
