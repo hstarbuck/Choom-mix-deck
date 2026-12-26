@@ -204,6 +204,8 @@ void DeckEngine::applyCommand (const Command& c)
         case Cmd::AutoMixPrime:
             motorOn = true;
             braking = false;
+            bendCur = bendTarget = 0.0f;
+            lastBendSerial = bendSerial.load (std::memory_order_acquire);
             cuePreview = false;
             hotPreview = -1;
             loopOn = false;
