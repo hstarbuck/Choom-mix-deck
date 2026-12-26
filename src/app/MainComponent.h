@@ -89,6 +89,9 @@ private:
     int autoMixTrackIndex = -1, autoMixTargetIndex = -1;
     int autoMixActiveDeck = 0, autoMixOutgoingDeck = 0, autoMixIncomingDeck = 1;
     bool autoMixInitialLoad = false, autoMixHeld = false, autoMixTransitionStarted = false;
+    // A queued Play command is asynchronous. Only treat a stopped deck as a
+    // manual pause after playback has actually been observed for that load.
+    bool autoMixPlaybackObserved[kNumDecks] = { false, false };
     bool autoMixControlSnapshotValid = false;
     std::vector<float> autoMixControlSnapshot;
     juce::Label statusLabel, recTime, midiLabel, toast;
