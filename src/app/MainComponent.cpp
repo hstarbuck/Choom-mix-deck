@@ -646,8 +646,10 @@ void MainComponent::autoMixHoldOrResume()
 void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransition, const juce::String& changedParam)
 {
     autoMixControlSnapshotValid = false;
-    if (autoMixIncomingStarted && ! autoMixTransitionStarted)
-        decks[autoMixIncomingDeck]->engine.post (Cmd::Pause);
+    const bool stoppingMutedPreroll = autoMixIncomingStarted && ! autoMixTransitionStarted;
+    const int mutedPrerollDeck = autoMixIncomingDeck;
+    if (stoppingMutedPreroll)
+        decks[mutedPrerollDeck]->engine.post (Cmd::Pause);
     autoMixIncomingStarted = false;
     autoMixAlignmentStableTicks = 0;
     for (int d = 0; d < kNumDecks; ++d)
@@ -657,8 +659,9 @@ void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransit
         // Never snap the live programme deck back to its old tempo: that
         // would create an audible speed discontinuity at STOP/TAKE OVER/end.
         // Restore only an inactive deck, unless the user explicitly changed it.
-        if (! userChangedThisPitch
-            && ! decks[d]->engine.status.playing.load (std::memory_order_acquire))
+        const bool deckWillBeInactive = ! decks[d]->engine.status.playing.load (std::memory_order_acquire)
+            || (stoppingMutedPreroll && d == mutedPrerollDeck);
+        if (! userChangedThisPitch && deckWillBeInactive)
         {
             engine.params[prefix + "pitch"].setActual (autoMixOriginalPitch[d]);
             engine.params[prefix + "range"].setActual (autoMixOriginalRange[d]);
