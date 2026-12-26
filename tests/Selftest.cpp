@@ -1942,6 +1942,139 @@ void testAutoMixDeckHandoffSequence()
     engine.clearAutoMixAutomation();
 }
 
+void testAutoMixAsyncDeckLoadingSequence()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_automix_async_sequence");
+    dir.deleteRecursively();
+    dir.createDirectory();
+
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    juce::WavAudioFormat wav;
+    std::array<juce::File, 50> files;
+    std::array<double, 50> offsets {};
+
+    bool fixturesWritten = true;
+    for (int i = 0; i < (int) files.size(); ++i)
+    {
+        offsets[(size_t) i] = 0.035 + (double) (i % 5) * 0.004;
+        auto track = clickTrack (120.0, offsets[(size_t) i], 1.25);
+        files[(size_t) i] = dir.getChildFile ("sequence_" + juce::String (i + 1) + ".wav");
+        std::unique_ptr<juce::FileOutputStream> stream (files[(size_t) i].createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> writer (stream ? wav.createWriterFor (stream.get(), 44100.0, 2, 16, {}, 0) : nullptr);
+        if (writer == nullptr) { fixturesWritten = false; break; }
+        stream.release();
+        if (! writer->writeFromAudioSampleBuffer (track->audio, 0, (int) track->numFrames))
+        { fixturesWritten = false; break; }
+    }
+
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    juce::ThreadPool pool (2);
+    Library library (dir);
+    for (int i = 0; i < (int) files.size() && fixturesWritten; ++i)
+    {
+        auto& info = library.addOrUpdate (files[(size_t) i], formats);
+        info.analysed = true;
+        info.bpm = 120.0;
+        info.gridOffset = offsets[(size_t) i];
+    }
+
+    DeckController deckA (0, engine, library, formats, pool);
+    DeckController deckB (1, engine, library, formats, pool);
+    DeckController* controllers[2] = { &deckA, &deckB };
+    juce::AudioBuffer<float> output (2, 512);
+    auto waitForLoadedFile = [&] (DeckController& controller, int deck, const juce::File& file)
+    {
+        for (int attempt = 0; attempt < 5000; ++attempt)
+        {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+            engine.renderOffline (output);
+            controller.tick();
+            const auto track = controller.track();
+            if (track != nullptr && track->path == file.getFullPathName()
+                && engine.deck (deck).loadSettled() && engine.deck (deck).status.loaded.load())
+                return true;
+            juce::Thread::sleep (1);
+        }
+        return false;
+    };
+
+    bool allFilesLoaded = fixturesWritten;
+    bool everyIncomingTrackPlayed = fixturesWritten;
+    bool everyHandoffCompleted = fixturesWritten;
+    bool sequenceOrderPreserved = fixturesWritten;
+    int observedHandoffs = 0;
+    int activeDeck = 0;
+
+    if (fixturesWritten)
+    {
+        controllers[0]->loadFile (files[0]);
+        allFilesLoaded = waitForLoadedFile (*controllers[0], 0, files[0]);
+        sequenceOrderPreserved = allFilesLoaded && controllers[0]->track()->path == files[0].getFullPathName();
+        if (allFilesLoaded)
+        {
+            engine.deck (0).post (Cmd::Play);
+            engine.renderOffline (output);
+        }
+    }
+
+    for (int index = 1; index < (int) files.size() && allFilesLoaded; ++index)
+    {
+        const int incomingDeck = 1 - activeDeck;
+        auto& incomingController = *controllers[incomingDeck];
+        auto& incoming = engine.deck (incomingDeck);
+        auto& outgoing = engine.deck (activeDeck);
+
+        incomingController.loadFile (files[(size_t) index]);
+        const bool loaded = waitForLoadedFile (incomingController, incomingDeck, files[(size_t) index]);
+        allFilesLoaded = allFilesLoaded && loaded;
+        sequenceOrderPreserved = sequenceOrderPreserved && loaded
+            && incomingController.track() != nullptr
+            && incomingController.track()->path == files[(size_t) index].getFullPathName();
+
+        if (! loaded) break;
+
+        incomingController.syncTempo();
+        engine.renderOffline (output);
+        incoming.post (Cmd::Seek, 0, offsets[(size_t) index] * 44100.0);
+        incoming.post (Cmd::SyncBeat);
+        incoming.post (Cmd::Play);
+        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
+        for (int block = 0; block < 4; ++block) engine.renderOffline (output);
+
+        everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
+            && incoming.status.loaded.load();
+        everyHandoffCompleted = everyHandoffCompleted && scheduled
+            && engine.autoMixFadeFinished (activeDeck) && engine.autoMixFadeFinished (incomingDeck)
+            && std::abs (engine.autoMixCurrentGain (activeDeck)) < 1.0e-9
+            && std::abs (engine.autoMixCurrentGain (incomingDeck) - 1.0) < 1.0e-9;
+
+        outgoing.post (Cmd::Pause);
+        engine.renderOffline (output);
+        activeDeck = incomingDeck;
+        ++observedHandoffs;
+    }
+
+    const auto finalTrack = controllers[activeDeck]->track();
+    const bool finalTrackIsFifty = finalTrack != nullptr && finalTrack->path == files.back().getFullPathName()
+        && engine.deck (activeDeck).status.playing.load();
+
+    check (fixturesWritten && allFilesLoaded && sequenceOrderPreserved && observedHandoffs == 49,
+           "AutoMix async sequence: 50 real WAV files decode and activate in crate order across alternating DeckControllers",
+           "loaded=" + juce::String (allFilesLoaded ? "true" : "false") + " handoffs=" + juce::String (observedHandoffs));
+    check (everyIncomingTrackPlayed && finalTrackIsFifty,
+           "AutoMix async sequence: each incoming file starts on its assigned deck and track 50 remains the programme",
+           "final=" + (finalTrack != nullptr ? finalTrack->path : juce::String ("none")));
+    check (everyHandoffCompleted,
+           "AutoMix async sequence: every asynchronous load is followed by a completed paired audio handoff");
+    deckA.unload();
+    deckB.unload();
+    DeckController::drainBackgroundJobs();
+    pool.removeAllJobs (true, -1);
+    dir.deleteRecursively();
+}
+
 void testSync()
 {
     {
@@ -2008,7 +2141,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
