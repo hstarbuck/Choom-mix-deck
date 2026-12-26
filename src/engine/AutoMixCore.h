@@ -188,6 +188,57 @@ inline bool autoMixStoppedDeckIsManualPause (bool loaded, bool playing, bool end
     return loaded && ! playing && ! ended && playbackObserved;
 }
 
+struct AutoMixTempoMatch
+{
+    int rangeIndex = 0;
+    double pitch = 0.0;       // normalized control value for the selected pitch range
+    double effectiveBpm = 0.0;
+    bool valid = false;
+};
+
+/** AutoMix deliberately caps automatic tempo correction at +/-16%.
+    Half/double-time grids are folded, but extreme pitch shifts are rejected. */
+inline AutoMixTempoMatch calculateAutoMixTempoMatch (double masterBpm, double trackBpm) noexcept
+{
+    AutoMixTempoMatch result;
+    if (! std::isfinite (masterBpm) || ! std::isfinite (trackBpm)
+        || masterBpm < 20.0 || masterBpm > 400.0
+        || trackBpm < 20.0 || trackBpm > 400.0)
+        return result;
+
+    const double ratio = masterBpm / trackBpm;
+    const int octave = (int) std::floor (std::log2 (ratio));
+    double best = 0.0;
+    double distance = std::numeric_limits<double>::max();
+    for (int k = octave - 2; k <= octave + 2; ++k)
+    {
+        const double candidate = std::ldexp (ratio, -k);
+        if (candidate < 0.84 || candidate > 1.16) continue;
+        const double candidateDistance = std::abs (candidate - 1.0);
+        if (candidateDistance < distance)
+        {
+            best = candidate;
+            distance = candidateDistance;
+        }
+    }
+    if (distance == std::numeric_limits<double>::max()) return result;
+
+    const double correction = best - 1.0;
+    static constexpr double ranges[] = { 0.06, 0.10, 0.16 };
+    int rangeIndex = 2;
+    for (int i = 0; i < 2; ++i)
+        if (std::abs (correction) <= ranges[i] + 1.0e-9)
+        {
+            rangeIndex = i;
+            break;
+        }
+    result.rangeIndex = rangeIndex;
+    result.pitch = correction / ranges[rangeIndex];
+    result.effectiveBpm = trackBpm * (1.0 + correction);
+    result.valid = std::isfinite (result.pitch) && std::abs (result.pitch) <= 1.0 + 1.0e-9;
+    return result;
+}
+
 struct AutoMixTransitionDefinition
 {
     int outgoingBars = 16;
