@@ -1728,6 +1728,45 @@ void testAutoMixCore()
     check (envelopes, "AutoMix: independent equal-power envelopes are bounded and reach exact endpoints");
 }
 
+
+void testAutoMixAudioAutomation()
+{
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    juce::AudioBuffer<float> output (2, 512);
+
+    const bool accepted = engine.scheduleAutoMixTransition (0, 1, 0, 1024, 2048);
+    engine.renderOffline (output);
+    const double outHalf = engine.autoMixCurrentGain (0);
+    const double inQuarter = engine.autoMixCurrentGain (1);
+    const bool independentProgress = accepted
+        && std::abs (outHalf - std::cos (0.5 * juce::MathConstants<double>::halfPi)) < 0.002
+        && std::abs (inQuarter - std::sin (0.25 * juce::MathConstants<double>::halfPi)) < 0.002;
+    check (independentProgress, "AutoMix audio: paired envelopes advance per sample with independent durations",
+           "OUT=" + juce::String (outHalf, 3) + " IN=" + juce::String (inQuarter, 3));
+
+    engine.setAutoMixHeld (true);
+    engine.renderOffline (output);
+    const double heldOut = engine.autoMixCurrentGain (0);
+    const double heldIn = engine.autoMixCurrentGain (1);
+    const bool held = std::abs (heldOut - outHalf) < 1.0e-9 && std::abs (heldIn - inQuarter) < 1.0e-9;
+    engine.setAutoMixHeld (false);
+    engine.renderOffline (output);
+    engine.renderOffline (output);
+    const bool completed = engine.autoMixFadeFinished (0) && engine.autoMixFadeFinished (1)
+        && std::abs (engine.autoMixCurrentGain (0)) < 1.0e-9
+        && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-9;
+    check (held && completed, "AutoMix audio: HOLD freezes automation while playback clock resumes to exact endpoints");
+
+    engine.clearAutoMixAutomation();
+    const bool released = ! engine.autoMixAutomationEnabled()
+        && std::abs (engine.autoMixCurrentGain (0) - 1.0) < 1.0e-9
+        && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-9;
+    check (released && ! engine.scheduleAutoMixTransition (0, 0, 0, 100, 100)
+                   && ! engine.scheduleAutoMixTransition (0, 1, 0, 0, 100),
+           "AutoMix audio: automation releases cleanly and rejects invalid deck/duration requests");
+}
+
 void testSync()
 {
     {
@@ -1794,7 +1833,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "automix", testAutoMixCore }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
