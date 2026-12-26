@@ -432,9 +432,11 @@ void MainComponent::tickAutoMix()
                     autoMixPanel->setStatus ("FAULT  /  incoming IN grid is outside the track", false, false);
                     return;
                 }
-                double masterBpm = decks[autoMixOutgoingDeck]->engine.effectiveBpm();
+                auto& outgoingEngine = decks[autoMixOutgoingDeck]->engine;
+                double masterBpm = outgoingEngine.effectiveBpm();
                 if (masterBpm < 20.0)
-                    masterBpm = decks[autoMixOutgoingDeck]->engine.gridBpm.load (std::memory_order_acquire);
+                    masterBpm = outgoingEngine.gridBpm.load (std::memory_order_acquire)
+                              * (1.0 + outgoingEngine.pitch.load (std::memory_order_acquire));
                 if (! incoming.syncTempoForAutoMix (masterBpm))
                 {
                     autoMixReleaseToManual (autoMixActiveDeck, false);
@@ -475,7 +477,9 @@ void MainComponent::tickAutoMix()
         const double sr = outgoing.status.trackSR.load (std::memory_order_relaxed);
         const double speed = std::max (0.05, std::abs (outgoing.status.speed.load (std::memory_order_relaxed)));
         double bpm = outgoing.effectiveBpm();
-        if (bpm < 20.0) bpm = outgoing.gridBpm.load (std::memory_order_acquire);
+        if (bpm < 20.0)
+            bpm = outgoing.gridBpm.load (std::memory_order_acquire)
+                * (1.0 + outgoing.pitch.load (std::memory_order_acquire));
         if (frames <= 0.0 || sr <= 0.0 || bpm < 20.0) return;
         const auto timing = calculateAutoMixTiming (autoMixDefinition, bpm, bpm);
         if (! timing.valid) return;
@@ -591,7 +595,9 @@ void MainComponent::autoMixBeginTransition()
     auto& outgoing = *decks[autoMixOutgoingDeck];
     auto& incoming = *decks[autoMixIncomingDeck];
     double outBpm = outgoing.engine.effectiveBpm();
-    if (outBpm < 20.0) outBpm = outgoing.engine.gridBpm.load (std::memory_order_acquire);
+    if (outBpm < 20.0)
+        outBpm = outgoing.engine.gridBpm.load (std::memory_order_acquire)
+               * (1.0 + outgoing.engine.pitch.load (std::memory_order_acquire));
     double inBpm = incoming.engine.effectiveBpm();
     if (inBpm < 20.0)
     {
