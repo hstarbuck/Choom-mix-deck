@@ -76,7 +76,8 @@ double DeckEngine::beatPosition() const
 {
     if (gridBpm.load() <= 1.0) return -1.0;
     const double b = framesPerBeat(), g = gridOffsetFrames.load();
-    return (pos - g) / b; // audio-thread only: uses the live position
+    const double p = status.pos.load (std::memory_order_acquire);
+    return (p - g) / b; // atomic position snapshot; safe for UI diagnostics and audio-thread sync
 }
 
 void DeckEngine::jumpTo (double newPos, bool declick)
