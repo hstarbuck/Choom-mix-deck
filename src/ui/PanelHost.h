@@ -74,6 +74,41 @@ public:
     bool isGroupSelected() const noexcept { return groupSelected; }
     bool isCollapsed() const noexcept { return collapsed; }
 
+    void setCollapsed (bool shouldCollapse)
+    {
+        if (collapsed == shouldCollapse) return;
+        if (shouldCollapse)
+        {
+            expandedHeight = getHeight();
+            collapsed = true;
+            setSize (getWidth(), headerHeight);
+        }
+        else
+        {
+            collapsed = false;
+            setSize (getWidth(), juce::jmax (minimumHeight, expandedHeight));
+        }
+        resized();
+        if (onChanged) onChanged();
+    }
+
+    // Parent-window resizing changes the workspace coordinate system. Preserve
+    // the collapsed header while scaling the height that will be restored later.
+    void resizeWorkspace (juce::Rectangle<int> bounds, float heightScale)
+    {
+        if (collapsed)
+        {
+            expandedHeight = juce::jmax (minimumHeight, juce::roundToInt (expandedHeight * heightScale));
+            bounds.setHeight (headerHeight);
+        }
+        else
+        {
+            bounds.setHeight (juce::jmax (minimumHeight, bounds.getHeight()));
+            expandedHeight = bounds.getHeight();
+        }
+        setBounds (bounds);
+    }
+
     void mouseDown (const juce::MouseEvent& e) override
     {
         const auto local = e.getEventRelativeTo (this);
@@ -132,11 +167,7 @@ public:
     {
         const auto local = e.getEventRelativeTo (this);
         if (local.y < 0 || local.y >= headerHeight) return;
-        collapsed = ! collapsed;
-        if (collapsed) expandedHeight = getHeight();
-        setSize (getWidth(), collapsed ? headerHeight : juce::jmax (minimumHeight, expandedHeight));
-        resized();
-        if (onChanged) onChanged();
+        setCollapsed (! collapsed);
     }
 
 private:
