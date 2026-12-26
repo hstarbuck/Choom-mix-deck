@@ -1806,6 +1806,30 @@ void testAutoMixAudioAutomation()
         && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-9;
     check (held && completed, "AutoMix audio: HOLD freezes automation while playback clock resumes to exact endpoints");
 
+    // Re-arm the real AudioEngine envelope scheduler for every one of the
+    // 49 handoffs in a 50-track crate. This catches stale completed-envelope
+    // state or a deck-role swap that only works for the first transition.
+    int sequenceDeck = 0;
+    int sequenceIndex = 0;
+    bool allAudioHandoffsCompleted = true;
+    for (int handoff = 0; handoff < 49; ++handoff)
+    {
+        const auto plan = makeAutoMixHandoffPlan (sequenceDeck, sequenceIndex, 50);
+        const bool scheduled = plan.valid && plan.hasNext
+            && engine.scheduleAutoMixTransition (plan.outgoingDeck, plan.incomingDeck, 0, 256, 256);
+        engine.renderOffline (output);
+        allAudioHandoffsCompleted = allAudioHandoffsCompleted && scheduled
+            && engine.autoMixFadeFinished (plan.outgoingDeck)
+            && engine.autoMixFadeFinished (plan.incomingDeck)
+            && std::abs (engine.autoMixCurrentGain (plan.outgoingDeck)) < 1.0e-9
+            && std::abs (engine.autoMixCurrentGain (plan.incomingDeck) - 1.0) < 1.0e-9;
+        sequenceDeck = plan.incomingDeck;
+        sequenceIndex = plan.nextIndex;
+    }
+    const auto finalPlan = makeAutoMixHandoffPlan (sequenceDeck, sequenceIndex, 50);
+    check (allAudioHandoffsCompleted && finalPlan.valid && ! finalPlan.hasNext,
+           "AutoMix audio: real envelope scheduler completes 49 consecutive alternating handoffs without stale state");
+
     engine.clearAutoMixAutomation();
     const bool released = ! engine.autoMixAutomationEnabled()
         && std::abs (engine.autoMixCurrentGain (0) - 1.0) < 1.0e-9
