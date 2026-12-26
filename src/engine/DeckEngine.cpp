@@ -68,10 +68,15 @@ double DeckEngine::nearestBeat (double frame) const
 
 double DeckEngine::beatPhase() const
 {
+    const double p = beatPosition();
+    return p < 0.0 ? -1.0 : p - std::floor (p);
+}
+
+double DeckEngine::beatPosition() const
+{
     if (gridBpm.load() <= 1.0) return -1.0;
     const double b = framesPerBeat(), g = gridOffsetFrames.load();
-    const double p = (pos - g) / b;     // audio-thread only: uses the live position
-    return p - std::floor (p);
+    return (pos - g) / b; // audio-thread only: uses the live position
 }
 
 void DeckEngine::jumpTo (double newPos, bool declick)
