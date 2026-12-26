@@ -1780,6 +1780,11 @@ void testAutoMixCore()
     check (separateWindows, "AutoMix: OUT and IN use their own BPM and bar definitions",
            "OUT=" + juce::String (timing.outgoingSeconds, 2) + "s IN=" + juce::String (timing.incomingSeconds, 2) + "s");
 
+    const double nextBar = autoMixSecondsToNextBar (6.5, 120.0, 4);
+    const double onBar = autoMixSecondsToNextBar (8.0, 120.0, 4);
+    check (std::abs (nextBar - 0.75) < 1.0e-9 && onBar == 0.0,
+           "AutoMix phrase timing: transition start resolves to the next 4/4 bar downbeat");
+
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
     const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
     check (pitchMatch.valid && std::abs (pitchMatch.effectiveBpm - 120.0) < 1.0e-8
