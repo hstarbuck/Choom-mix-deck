@@ -304,6 +304,20 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
 }
 
 
+void AudioEngine::armAutoMixMuted (int deckIndex) noexcept
+{
+    if (deckIndex < 0 || deckIndex >= kNumDecks) return;
+    auto& envelope = autoMixEnvelope[deckIndex];
+    autoMixScheduleSequence.fetch_add (1, std::memory_order_acq_rel);
+    envelope.phase.store (0, std::memory_order_release);
+    envelope.fadeIn.store (true, std::memory_order_relaxed);
+    envelope.startSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_relaxed);
+    envelope.durationSamples.store (1, std::memory_order_relaxed);
+    envelope.phase.store (1, std::memory_order_release);
+    autoMixScheduleSequence.fetch_add (1, std::memory_order_release);
+    autoMixEnabled.store (true, std::memory_order_release);
+}
+
 bool AudioEngine::scheduleAutoMixFade (int deckIndex, bool fadeIn, std::uint64_t delaySamples,
                                        std::uint64_t durationSamples) noexcept
 {
