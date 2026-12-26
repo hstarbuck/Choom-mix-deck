@@ -1929,14 +1929,14 @@ void testAutoMixDeckHandoffSequence()
         // Match the production order: tempo sync during priming, then at the
         // transition seek to the first grid beat, request beat alignment, play,
         // and schedule the paired OUT/IN envelopes.
-        incoming.post (Cmd::SyncBeat);
+        incoming.post (Cmd::SyncPhrase);
         engine.renderOffline (output);
         incoming.post (Cmd::Seek, 0, gridOffset);
         incoming.post (Cmd::SyncBeat);
         incoming.post (Cmd::Play);
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
         engine.renderOffline (output);
-        // The incoming platter starts from rest. SyncBeat is deliberately held
+        // The incoming platter starts from rest. SyncPhrase is deliberately held
         // until its motor reaches commanded speed; render beyond the configured
         // spin-up so the assertion measures settled musical phase, not startup ramp.
         for (int settleBlock = 0; settleBlock < 48; ++settleBlock)
@@ -1975,7 +1975,7 @@ void testAutoMixDeckHandoffSequence()
            "AutoMix deck integration: 50 distinct tracks activate through 49 real alternating deck loads",
            "handoffs=" + juce::String (observedHandoffs));
     check (everyIncomingDeckStarted,
-           "AutoMix deck integration: every incoming deck receives the production Seek/SyncBeat/Play command sequence");
+           "AutoMix deck integration: every incoming deck receives the production Seek/SyncPhrase/Play command sequence");
     check (everyBeatWasAligned,
            "AutoMix deck integration: each incoming track is phase-aligned to the outgoing programme",
            "phase tolerance=12 ms; worst=" + juce::String (worstPhaseErrorMs, 3) + " ms");
