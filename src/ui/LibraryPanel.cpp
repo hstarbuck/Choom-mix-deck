@@ -12,6 +12,7 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.addColumn ("BPM", 3, 60, 40, 120, juce::TableHeaderComponent::defaultFlags);
     h.addColumn ("KEY", 4, 70, 40, 140, juce::TableHeaderComponent::defaultFlags);
     h.addColumn ("TIME", 5, 56, 40, 120, juce::TableHeaderComponent::defaultFlags);
+    h.addColumn ("FILEPATH", 6, 300, 120, 900, juce::TableHeaderComponent::defaultFlags);
     h.setSortColumnId (1, true);
     table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
     crateList.setRowHeight (22);
@@ -262,7 +263,7 @@ void LibraryPanel::refresh()
     const auto previousFocus = selectedPath();
     view.clear();
     const juce::String q = search.getText().trim().toLowerCase();
-    auto match = [&] (TrackInfo& t) { return q.isEmpty() || t.title.toLowerCase().contains (q) || t.artist.toLowerCase().contains (q) || t.album.toLowerCase().contains (q); };
+    auto match = [&] (TrackInfo& t) { return q.isEmpty() || t.title.toLowerCase().contains (q) || t.artist.toLowerCase().contains (q) || t.album.toLowerCase().contains (q) || t.path.toLowerCase().contains (q); };
     if (crateSel >= 2 && crateSel - 2 < (int) lib.crates.size())
     {
         for (auto& pth : lib.crates[(size_t) crateSel - 2].paths) if (auto* t = lib.find (pth)) if (match (*t)) view.push_back (t);   // crates keep their own order (playlist)
@@ -282,6 +283,7 @@ void LibraryPanel::refresh()
                 case 3: c = a->bpm < b->bpm ? -1 : a->bpm > b->bpm ? 1 : 0; break;
                 case 4: c = a->key - b->key; break;
                 case 5: c = a->duration < b->duration ? -1 : a->duration > b->duration ? 1 : 0; break;
+                case 6: c = a->path.compareIgnoreCase (b->path); break;
             }
             return sortFwd ? c < 0 : c > 0;
         };
@@ -319,6 +321,7 @@ void LibraryPanel::paintCell (juce::Graphics& g, int row, int col, int w, int h,
         case 3: s = t.analysed && t.bpm > 0 ? juce::String (t.bpm, 1) : "-"; c = Col::deckA; break;
         case 4: s = t.analysed && t.key >= 0 ? KeyAnalyzer::camelot (t.key) + " " + KeyAnalyzer::name (t.key) : "-"; c = Col::amber; break;
         case 5: s = juce::String ((int) t.duration / 60) + ":" + juce::String ((int) t.duration % 60).paddedLeft ('0', 2); c = Col::dim; break;
+        case 6: s = t.path; c = Col::dim; break;
     }
     g.setColour (c); g.setFont (choom::mkFont (choom::FO (13.0f))); g.drawText (s, 6, 0, w - 8, h, juce::Justification::centredLeft, true);
 }
@@ -331,35 +334,69 @@ juce::var LibraryPanel::getDragSourceDescription (const juce::SparseSet<int>& ro
 
 void LibraryPanel::loadRow (int row, int deck)
 {
-    if (row < 0 || row >= (int) view.size() || ! onLoad) return;
-    onLoad (deck, juce::File (view[(size_t) row]->path));
+    if (row < 0 || row >= (int) view.size()) return;
+    loadPath (view[(size_t) row]->path, deck);
+}
+
+bool LibraryPanel::loadPath (const juce::String& path, int deck)
+{
+    if (path.isEmpty() || lib.find (path) == nullptr || ! onLoad) return false;
+    onLoad (deck, juce::File (path));
+    return true;
 }
 
 void LibraryPanel::rowMenu (int row)
 {
     if (row < 0 || row >= (int) view.size()) return;
+
+    const auto path = view[(size_t) row]->path;
+    const auto removalCrate = crateSel >= 2 && crateSel - 2 < (int) lib.crates.size()
+        ? lib.crates[(size_t) crateSel - 2].name : juce::String();
+    juce::StringArray crateNames;
     juce::PopupMenu m, crates;
     m.addItem (1, "Load to Deck A"); m.addItem (2, "Load to Deck B"); m.addSeparator();
-    for (int i = 0; i < (int) lib.crates.size(); ++i) crates.addItem (100 + i, lib.crates[(size_t) i].name);
+    for (int i = 0; i < (int) lib.crates.size(); ++i)
+    {
+        crateNames.add (lib.crates[(size_t) i].name);
+        crates.addItem (100 + i, crateNames.getReference (i));
+    }
     crates.addSeparator(); crates.addItem (99, "New crate...");
     m.addSubMenu ("Add to crate", crates);
-    if (crateSel >= 2) m.addItem (3, "Remove from this crate");
+    if (removalCrate.isNotEmpty()) m.addItem (3, "Remove from this crate");
     m.addItem (4, "Analyse BPM / key"); m.addItem (5, "Remove from library");
-    const auto path = view[(size_t) row]->path;
-    m.showMenuAsync (juce::PopupMenu::Options(), [this, row, path] (int r)
+
+    juce::Component::SafePointer<LibraryPanel> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe, path, removalCrate, crateNames] (int result)
     {
-        if (r == 1) loadRow (row, 0); else if (r == 2) loadRow (row, 1);
-        else if (r == 3 && crateSel >= 2) { lib.crates[(size_t) crateSel - 2].paths.removeString (path); lib.markDirty(); lib.save(); refresh(); }
-        else if (r == 4) analyseRow (row);
-        else if (r == 5) { lib.remove (path); lib.save(); refresh(); }
-        else if (r == 99) newCrate ({ path });
-        else if (r >= 100) addToCrate (lib.crates[(size_t) r - 100].name, row);
+        if (safe == nullptr) return;
+        auto& panel = *safe;
+        if (result == 1) panel.loadPath (path, 0);
+        else if (result == 2) panel.loadPath (path, 1);
+        else if (result == 3 && removalCrate.isNotEmpty())
+        {
+            if (auto* crate = panel.lib.findCrate (removalCrate))
+            {
+                crate->paths.removeString (path);
+                panel.lib.markDirty(); panel.lib.save(); panel.refresh();
+            }
+        }
+        else if (result == 4) panel.analysePath (path);
+        else if (result == 5) { panel.lib.remove (path); panel.lib.save(); panel.refresh(); }
+        else if (result == 99) panel.newCrate ({ path });
+        else if (result >= 100 && result - 100 < crateNames.size())
+            panel.addToCrate (crateNames[result - 100], path);
     });
 }
 
-void LibraryPanel::addToCrate (const juce::String& name, int row)
+void LibraryPanel::addToCrate (const juce::String& name, const juce::String& path)
 {
-    if (auto* c = lib.findCrate (name)) if (row >= 0 && row < (int) view.size()) { c->paths.addIfNotAlreadyThere (view[(size_t) row]->path); lib.markDirty(); lib.save(); refresh(); }
+    if (path.isEmpty()) return;
+    if (auto* crate = lib.findCrate (name))
+    {
+        if (lib.find (path) == nullptr) return;
+        crate->paths.addIfNotAlreadyThere (path);
+        lib.markDirty(); lib.save(); refresh();
+    }
 }
 
 void LibraryPanel::newCrate (const juce::StringArray& paths)
@@ -383,10 +420,10 @@ void LibraryPanel::newCrate (const juce::StringArray& paths)
 // The generation counter is file-scope because the app has a single LibraryPanel.
 static std::atomic<unsigned> g_analysisGen { 0 };
 
-void LibraryPanel::analyseRow (int row)
+void LibraryPanel::analysePath (const juce::String& path)
 {
-    if (row < 0 || row >= (int) view.size()) return;
-    const juce::File f (view[(size_t) row]->path); auto aliveFlag = alive; auto* fm = &formats; auto* self = this;
+    if (path.isEmpty() || lib.find (path) == nullptr) return;
+    const juce::File f (path); auto aliveFlag = alive; auto* fm = &formats; auto* self = this;
     const unsigned myGen = ++g_analysisGen;
     const auto cancelled = [aliveFlag, myGen] { return ! aliveFlag->load() || g_analysisGen.load() != myGen; };
     pool.addJob ([=]
