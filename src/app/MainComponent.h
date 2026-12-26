@@ -11,6 +11,8 @@
 #include "../ui/LibraryPanel.h"
 #include "../ui/WaveformView.h"
 #include "../ui/LivingFieldView.h"
+#include "../ui/AutoMixPanel.h"
+#include "../engine/AutoMixCore.h"
 #include "../ui/SettingsPanel.h"
 #include "../ui/PanelHost.h"
 #include "../util/AppPaths.h"
@@ -40,6 +42,15 @@ private:
     void openSettings();
     void showShortcuts();
     void setFieldMode (bool enabled);
+    void startAutoMix (const juce::String& crate, const juce::StringArray& sequence, int outBars, int inBars);
+    void tickAutoMix();
+    void autoMixHoldOrResume();
+    void autoMixTakeover();
+    void autoMixNext();
+    void autoMixStop();
+    void autoMixPrimeNext();
+    void autoMixBeginTransition();
+    void autoMixReleaseToManual (int activeDeck, bool preserveTransition);
     void loadState();
     void persist() { stateRevision.fetch_add (1, std::memory_order_release); }
     struct SilentClock : public juce::HighResolutionTimer
@@ -69,8 +80,15 @@ private:
     std::unique_ptr<ui::MixerPanel> mixer;
     std::unique_ptr<ui::FxPanel> fxPanel;
     std::unique_ptr<ui::LibraryPanel> libraryPanel;
+    std::unique_ptr<ui::AutoMixPanel> autoMixPanel;
     // Hosts own presentation only; the audio/UI content objects above remain MainComponent-owned.
-    std::unique_ptr<ui::PanelHost> panelHosts[9];
+    std::unique_ptr<ui::PanelHost> panelHosts[10];
+    AutoMixStateMachine autoMixState;
+    AutoMixTransitionDefinition autoMixDefinition;
+    juce::StringArray autoMixSequence;
+    int autoMixTrackIndex = -1, autoMixTargetIndex = -1;
+    int autoMixActiveDeck = 0, autoMixOutgoingDeck = 0, autoMixIncomingDeck = 1;
+    bool autoMixInitialLoad = false, autoMixHeld = false, autoMixTransitionStarted = false;
     juce::Label statusLabel, recTime, midiLabel, toast;
     juce::TextButton fieldBtn { "FIELD" }, recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
     juce::StringArray midiDevices;
