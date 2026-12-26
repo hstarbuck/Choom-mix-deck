@@ -1855,6 +1855,7 @@ void testAutoMixAudioAutomation()
         const bool scheduled = plan.valid && plan.hasNext
             && engine.scheduleAutoMixTransition (plan.outgoingDeck, plan.incomingDeck, 0, 256, 256);
         engine.renderOffline (output);
+        engine.renderOffline (output); // one block reaches the safe start; the next runs the complete envelope
         allAudioHandoffsCompleted = allAudioHandoffsCompleted && scheduled
             && engine.autoMixFadeFinished (plan.outgoingDeck)
             && engine.autoMixFadeFinished (plan.incomingDeck)
