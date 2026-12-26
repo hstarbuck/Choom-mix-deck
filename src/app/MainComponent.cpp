@@ -243,6 +243,14 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
                 break;
             }
 
+    if (foundCurrent
+        && decks[autoMixActiveDeck]->engine.status.reverse.load (std::memory_order_acquire))
+    {
+        toast.setText ("AutoMix needs the programme deck in forward transport.", juce::dontSendNotification);
+        toastTicks = 180;
+        return;
+    }
+
     // AutoMix owns the crossfader while running. Put the selected starting deck
     // on programme and leave the other deck ready for the first primed track.
     for (int d = 0; d < kNumDecks; ++d)
@@ -470,6 +478,11 @@ void MainComponent::tickAutoMix()
     {
         auto& outgoing = decks[autoMixOutgoingDeck]->engine;
         const bool ended = outgoing.status.ended.load (std::memory_order_acquire);
+        if (outgoing.status.reverse.load (std::memory_order_acquire))
+        {
+            autoMixTakeover();
+            return;
+        }
         if (autoMixStoppedDeckIsManualPause (
                 outgoing.status.loaded.load (std::memory_order_acquire),
                 outgoing.status.playing.load (std::memory_order_acquire),
