@@ -48,6 +48,7 @@ public:
 
     // AutoMix envelope scheduling is lock-free from the UI and evaluated per sample
     // by the audio thread. Deck playback remains owned by DeckEngine.
+    void armAutoMixMuted (int deckIndex) noexcept;
     bool scheduleAutoMixFade (int deckIndex, bool fadeIn, std::uint64_t delaySamples,
                               std::uint64_t durationSamples) noexcept;
     bool scheduleAutoMixTransition (int outgoingDeck, int incomingDeck, std::uint64_t delaySamples,
