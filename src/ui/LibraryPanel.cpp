@@ -368,23 +368,23 @@ void LibraryPanel::rowMenu (int row)
     juce::Component::SafePointer<LibraryPanel> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options(), [safe, path, removalCrate, crateNames] (int result)
     {
-        if (safe == nullptr) return;
-        auto& panel = *safe;
-        if (result == 1) panel.loadPath (path, 0);
-        else if (result == 2) panel.loadPath (path, 1);
+        auto* panel = safe.getComponent();
+        if (panel == nullptr) return;
+        if (result == 1) panel->loadPath (path, 0);
+        else if (result == 2) panel->loadPath (path, 1);
         else if (result == 3 && removalCrate.isNotEmpty())
         {
-            if (auto* crate = panel.lib.findCrate (removalCrate))
+            if (auto* crate = panel->lib.findCrate (removalCrate))
             {
                 crate->paths.removeString (path);
-                panel.lib.markDirty(); panel.lib.save(); panel.refresh();
+                panel->lib.markDirty(); panel->lib.save(); panel->refresh();
             }
         }
-        else if (result == 4) panel.analysePath (path);
-        else if (result == 5) { panel.lib.remove (path); panel.lib.save(); panel.refresh(); }
-        else if (result == 99) panel.newCrate ({ path });
+        else if (result == 4) panel->analysePath (path);
+        else if (result == 5) { panel->lib.remove (path); panel->lib.save(); panel->refresh(); }
+        else if (result == 99) panel->newCrate ({ path });
         else if (result >= 100 && result - 100 < crateNames.size())
-            panel.addToCrate (crateNames[result - 100], path);
+            panel->addToCrate (crateNames[result - 100], path);
     });
 }
 
