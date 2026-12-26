@@ -1966,7 +1966,8 @@ void testAutoMixAsyncDeckLoadingSequence()
     for (int i = 0; i < (int) files.size(); ++i)
     {
         offsets[(size_t) i] = 0.035 + (double) (i % 5) * 0.004;
-        auto track = clickTrack (120.0, offsets[(size_t) i], 1.25);
+        // Keep the active programme comfortably longer than the simulated handoff window.
+        auto track = clickTrack (120.0, offsets[(size_t) i], 5.0);
         files[(size_t) i] = dir.getChildFile ("sequence_" + juce::String (i + 1) + ".wav");
         std::unique_ptr<juce::FileOutputStream> stream (files[(size_t) i].createOutputStream());
         std::unique_ptr<juce::AudioFormatWriter> writer (stream ? wav.createWriterFor (stream.get(), 44100.0, 2, 16, {}, 0) : nullptr);
@@ -2012,6 +2013,10 @@ void testAutoMixAsyncDeckLoadingSequence()
     bool everyIncomingTrackPlayed = fixturesWritten;
     bool everyIncomingPhaseAligned = fixturesWritten;
     double worstAsyncPhaseErrorMs = 0.0;
+    int worstAsyncHandoff = -1;
+    double worstOutgoingPhase = -1.0, worstIncomingPhase = -1.0;
+    double worstOutgoingSpeed = 0.0, worstIncomingSpeed = 0.0;
+    double worstOutgoingBpm = 0.0, worstIncomingBpm = 0.0;
     bool everyHandoffCompleted = fixturesWritten;
     bool sequenceOrderPreserved = fixturesWritten;
     int observedHandoffs = 0;
@@ -2056,10 +2061,22 @@ void testAutoMixAsyncDeckLoadingSequence()
 
         everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
             && incoming.status.loaded.load();
-        double phaseError = outgoing.beatPhase() - incoming.beatPhase();
+        const double outgoingPhase = outgoing.beatPhase();
+        const double incomingPhase = incoming.beatPhase();
+        double phaseError = outgoingPhase - incomingPhase;
         phaseError -= std::round (phaseError);
         const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
-        worstAsyncPhaseErrorMs = std::max (worstAsyncPhaseErrorMs, phaseErrorMs);
+        if (phaseErrorMs > worstAsyncPhaseErrorMs)
+        {
+            worstAsyncPhaseErrorMs = phaseErrorMs;
+            worstAsyncHandoff = index;
+            worstOutgoingPhase = outgoingPhase;
+            worstIncomingPhase = incomingPhase;
+            worstOutgoingSpeed = outgoing.status.speed.load();
+            worstIncomingSpeed = incoming.status.speed.load();
+            worstOutgoingBpm = outgoing.effectiveBpm();
+            worstIncomingBpm = incoming.effectiveBpm();
+        }
         everyIncomingPhaseAligned = everyIncomingPhaseAligned
             && outgoing.beatPhase() >= 0.0 && incoming.beatPhase() >= 0.0
             && phaseErrorMs < 12.0
@@ -2087,7 +2104,11 @@ void testAutoMixAsyncDeckLoadingSequence()
            "final=" + (finalTrack != nullptr ? finalTrack->path : juce::String ("none")));
     check (everyIncomingPhaseAligned,
            "AutoMix async sequence: DeckController tempo sync survives platter spin-up across all 49 handoffs",
-           "phase tolerance=12 ms; worst=" + juce::String (worstAsyncPhaseErrorMs, 3) + " ms");
+           "phase tolerance=12 ms; worst=" + juce::String (worstAsyncPhaseErrorMs, 3)
+               + " ms at handoff " + juce::String (worstAsyncHandoff + 1)
+               + "; phases=" + juce::String (worstOutgoingPhase, 6) + "/" + juce::String (worstIncomingPhase, 6)
+               + "; speeds=" + juce::String (worstOutgoingSpeed, 6) + "/" + juce::String (worstIncomingSpeed, 6)
+               + "; BPM=" + juce::String (worstOutgoingBpm, 4) + "/" + juce::String (worstIncomingBpm, 4));
     check (everyHandoffCompleted,
            "AutoMix async sequence: every asynchronous load is followed by a completed paired audio handoff");
     deckA.unload();
