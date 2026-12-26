@@ -94,8 +94,9 @@ public:
         crateBox.setEnabled (! running);
         upButton.setEnabled (! running);
         downButton.setEnabled (! running);
-        nextButton.setEnabled (running && ! held);
-        holdButton.setEnabled (running);
+        nextButton.setEnabled (text.startsWithIgnoreCase ("READY") && ! held);
+        holdButton.setEnabled (running && (held || text.startsWithIgnoreCase ("READY")
+                                           || text.startsWithIgnoreCase ("MIXING")));
         takeoverButton.setEnabled (running);
         stopButton.setEnabled (running);
     }
