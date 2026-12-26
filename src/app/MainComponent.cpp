@@ -224,10 +224,14 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
             const auto track = decks[d]->track();
             if (track != nullptr && decks[d]->engine.status.loaded.load (std::memory_order_acquire))
             {
-                autoMixActiveDeck = d;
-                autoMixTrackIndex = autoMixSequence.indexOf (track->path);
-                foundCurrent = true;
-                break;
+                const int queueIndex = autoMixSequence.indexOf (track->path);
+                if (queueIndex >= 0)
+                {
+                    autoMixActiveDeck = d;
+                    autoMixTrackIndex = queueIndex;
+                    foundCurrent = true;
+                    break;
+                }
             }
         }
     }
