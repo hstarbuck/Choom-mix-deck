@@ -133,7 +133,7 @@ void DeckEngine::applyCommand (const Command& c)
     {
         case Cmd::Play:       motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); braking = false; cuePreview = false; hotPreview = -1; status.ended.store (false); break;
         case Cmd::Pause:      motorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); cuePreview = false; hotPreview = -1; break;
-        case Cmd::TogglePlay: if (motorOn) { motorOn = false; autoMixPositionHeld = false; autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); } else { motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); status.ended.store (false); } cuePreview = false; hotPreview = -1; break;
+        case Cmd::TogglePlay: if (motorOn) { motorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); } else { motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); status.ended.store (false); } cuePreview = false; hotPreview = -1; break;
         case Cmd::CueDown:
         {
             const double cue = status.cue.load();
