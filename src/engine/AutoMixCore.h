@@ -188,6 +188,18 @@ inline bool autoMixStoppedDeckIsManualPause (bool loaded, bool playing, bool end
     return loaded && ! playing && ! ended && playbackObserved;
 }
 
+inline double autoMixSecondsToNextBar (double beatPosition, double bpm, int beatsPerBar = 4) noexcept
+{
+    if (! std::isfinite (beatPosition) || ! std::isfinite (bpm)
+        || bpm < 20.0 || bpm > 400.0 || beatsPerBar < 1 || beatPosition < 0.0)
+        return 0.0;
+    double withinBar = std::fmod (beatPosition, (double) beatsPerBar);
+    if (withinBar < 0.0) withinBar += beatsPerBar;
+    double beats = (double) beatsPerBar - withinBar;
+    if (beats >= beatsPerBar - 1.0e-8) beats = 0.0;
+    return beats * 60.0 / bpm;
+}
+
 struct AutoMixTempoMatch
 {
     int rangeIndex = 0;
