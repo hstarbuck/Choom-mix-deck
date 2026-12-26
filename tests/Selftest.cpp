@@ -1787,8 +1787,9 @@ void testAutoMixCore()
 
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
     const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
+    const auto halfTimeRejected = calculateAutoMixTempoMatch (120.0, 60.0);
     check (pitchMatch.valid && std::abs (pitchMatch.effectiveBpm - 120.0) < 1.0e-8
-           && std::abs (pitchMatch.pitch) <= 1.0 && ! pitchRejected.valid,
+           && std::abs (pitchMatch.pitch) <= 1.0 && ! pitchRejected.valid && ! halfTimeRejected.valid,
            "AutoMix tempo: matches within +/-16% and rejects extreme pitch correction");
 
     const bool invalidGrid = ! calculateAutoMixTiming (definition, 0.0, 128.0).valid
