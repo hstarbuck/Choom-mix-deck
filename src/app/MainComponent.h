@@ -49,6 +49,7 @@ private:
     void autoMixNext();
     void autoMixStop();
     void autoMixPrimeNext();
+    void autoMixStartIncoming();
     void autoMixBeginTransition();
     void autoMixReleaseToManual (int activeDeck, bool preserveTransition, const juce::String& changedParam = {});
     void loadState();
@@ -89,6 +90,10 @@ private:
     int autoMixTrackIndex = -1, autoMixTargetIndex = -1;
     int autoMixActiveDeck = 0, autoMixOutgoingDeck = 0, autoMixIncomingDeck = 1;
     bool autoMixInitialLoad = false, autoMixHeld = false, autoMixTransitionStarted = false;
+    bool autoMixIncomingStarted = false;
+    int autoMixAlignmentStableTicks = 0;
+    float autoMixOriginalPitch[kNumDecks] = { 0.0f, 0.0f };
+    float autoMixOriginalRange[kNumDecks] = { 0.0f, 0.0f };
     // A queued Play command is asynchronous. Only treat a stopped deck as a
     // manual pause after playback has actually been observed for that load.
     bool autoMixPlaybackObserved[kNumDecks] = { false, false };
