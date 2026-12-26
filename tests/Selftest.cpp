@@ -1948,7 +1948,8 @@ void testAutoMixDeckHandoffSequence()
         if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / 120.0;
         const auto desiredStartSamples = (std::uint64_t) std::llround (barDelay * SR);
         const auto leadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
-        const auto delaySamples = desiredStartSamples - leadSamples;
+        const auto delaySamples = desiredStartSamples > leadSamples
+            ? desiredStartSamples - leadSamples : 0;
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
         const int blocksToStart = (int) (desiredStartSamples / 512);
         const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 2;
@@ -2120,7 +2121,8 @@ void testAutoMixAsyncDeckLoadingSequence()
         if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / masterBpm;
         const auto desiredStartSamples = (std::uint64_t) std::llround (barDelay * SR);
         const auto leadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
-        const auto delaySamples = desiredStartSamples - leadSamples;
+        const auto delaySamples = desiredStartSamples > leadSamples
+            ? desiredStartSamples - leadSamples : 0;
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
         const int blocksToStart = (int) (desiredStartSamples / 512);
         const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 2;
