@@ -550,7 +550,7 @@ void MainComponent::autoMixStartIncoming()
     const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
     if (firstBeat > 0.0 && firstBeat < trackFrames)
         incoming.engine.post (Cmd::Seek, 0, firstBeat);
-    incoming.engine.post (Cmd::SyncBeat);
+    incoming.engine.post (Cmd::SyncPhrase);
     autoMixPlaybackObserved[autoMixIncomingDeck] = false;
     incoming.engine.post (Cmd::Play);
     autoMixIncomingStarted = true;
