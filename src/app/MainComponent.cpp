@@ -546,7 +546,15 @@ void MainComponent::tickAutoMix()
             const double actualSpeed = incoming.engine.status.speed.load (std::memory_order_acquire);
             const double firstBeat = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
             const double currentPosition = incoming.engine.status.pos.load (std::memory_order_acquire);
-            const bool aligned = incoming.engine.status.playing.load (std::memory_order_acquire)
+            const bool heldAtIN = incoming.engine.status.autoMixPositionHeld.load (std::memory_order_acquire);
+            if (autoMixAlignmentStableTicks > 0
+                && (! heldAtIN || std::abs (currentPosition - firstBeat) > 1.0))
+            {
+                autoMixTakeover();
+                return;
+            }
+            const bool aligned = heldAtIN
+                && incoming.engine.status.playing.load (std::memory_order_acquire)
                 && std::abs (actualSpeed - targetSpeed) <= 0.001
                 && std::abs (currentPosition - firstBeat) <= 1.0;
             if (aligned)
