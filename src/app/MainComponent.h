@@ -45,12 +45,12 @@ private:
     void startAutoMix (const juce::String& crate, const juce::StringArray& sequence, int outBars, int inBars);
     void tickAutoMix();
     void autoMixHoldOrResume();
-    void autoMixTakeover();
+    void autoMixTakeover (const juce::String& changedParam = {});
     void autoMixNext();
     void autoMixStop();
     void autoMixPrimeNext();
     void autoMixBeginTransition();
-    void autoMixReleaseToManual (int activeDeck, bool preserveTransition);
+    void autoMixReleaseToManual (int activeDeck, bool preserveTransition, const juce::String& changedParam = {});
     void loadState();
     void persist() { stateRevision.fetch_add (1, std::memory_order_release); }
     struct SilentClock : public juce::HighResolutionTimer
