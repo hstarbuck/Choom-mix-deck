@@ -509,10 +509,8 @@ void MainComponent::tickAutoMix()
             autoMixAlignmentStableTicks = aligned ? autoMixAlignmentStableTicks + 1 : 0;
             if (autoMixAlignmentStableTicks >= 2)
             {
-                double delaySeconds = 0.0;
-                const double phase = outgoing.beatPhase();
-                if (phase >= 0.0 && phase < 1.0)
-                    delaySeconds = (1.0 - phase) * 60.0 / bpm;
+                const double delaySeconds = autoMixSecondsToNextBar (
+                    outgoing.beatPosition(), bpm, autoMixDefinition.beatsPerBar);
                 if (remaining <= timing.outgoingSeconds + delaySeconds)
                     autoMixBeginTransition();
             }
@@ -592,10 +590,10 @@ void MainComponent::autoMixBeginTransition()
     const double remaining = frames > position && sr > 0.0 ? (frames - position) / (sr * speed) : timing.outgoingSeconds;
 
     const bool outgoingEnded = outgoing.engine.status.ended.load (std::memory_order_acquire);
-    double phase = outgoing.engine.beatPhase();
     double delaySeconds = 0.0;
-    if (! outgoingEnded && phase >= 0.0 && phase < 1.0)
-        delaySeconds = (1.0 - phase) * 60.0 / outBpm;
+    if (! outgoingEnded)
+        delaySeconds = autoMixSecondsToNextBar (outgoing.engine.beatPosition(), outBpm,
+                                                autoMixDefinition.beatsPerBar);
     double outgoingSeconds = outgoingEnded ? 0.05 : timing.outgoingSeconds;
     if (! outgoingEnded && remaining <= outgoingSeconds + delaySeconds)
     {
