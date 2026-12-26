@@ -484,7 +484,11 @@ void MainComponent::tickAutoMix()
         // is hard-muted. This prevents the IN fade from being consumed during
         // motor acceleration or before SyncBeat has actually been applied.
         const double startTime = std::max (0.05, (double) incoming.engine.settings.startTime.load());
-        const double prerollLead = std::max (1.0, startTime * 2.0 + 0.25);
+        // Allow the full worst-case wait to the next bar plus platter spin-up.
+        // Otherwise the UI tick can discover readiness after the OUT window
+        // has already begun and silently shorten the requested OUT duration.
+        const double prerollLead = 60.0 * autoMixDefinition.beatsPerBar / bpm
+                                 + startTime * 2.0 + 0.25;
         if (! autoMixIncomingStarted && remaining <= timing.outgoingSeconds + prerollLead)
         {
             autoMixStartIncoming();
