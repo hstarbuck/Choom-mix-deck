@@ -104,6 +104,7 @@ void DeckEngine::drainCommands()
         const auto serial = request->serial;
         track = p;
         syncRequested.store (false, std::memory_order_release);
+        phraseSyncRequested.store (false, std::memory_order_release);
         pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
         status.trackFrames.store ((double) p->numFrames); status.trackSR.store (p->sampleRate);
@@ -197,6 +198,7 @@ void DeckEngine::applyCommand (const Command& c)
             break;
         case Cmd::LoopClear:  loopOn = false; loopIn = loopOut = -1; break;
         case Cmd::SyncBeat:   syncRequested.store (true); break;
+        case Cmd::SyncPhrase: phraseSyncRequested.store (true); break;
     }
     status.loopIn.store (loopIn); status.loopOut.store (loopOut); status.loopActive.store (loopOn);
 }
