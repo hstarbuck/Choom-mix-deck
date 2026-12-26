@@ -1949,7 +1949,7 @@ void testAutoMixDeckHandoffSequence()
         everyIncomingDeckStarted = everyIncomingDeckStarted
             && incoming.status.playing.load() && incoming.status.loaded.load();
         everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted;
-        const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
+        const double phaseErrorMs = std::abs (phaseError * 60.0 / masterBpm) * 1000.0;
         worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
         everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
             && phaseErrorMs < 12.0
@@ -1995,13 +1995,15 @@ void testAutoMixAsyncDeckLoadingSequence()
     juce::WavAudioFormat wav;
     std::array<juce::File, 50> files;
     std::array<double, 50> offsets {};
+    std::array<double, 50> bpms {};
 
     bool fixturesWritten = true;
     for (int i = 0; i < (int) files.size(); ++i)
     {
         offsets[(size_t) i] = 0.035 + (double) (i % 5) * 0.004;
+        bpms[(size_t) i] = 118.0 + (double) (i % 5) * 1.5; // small real tempo changes across the crate
         // Keep the active programme comfortably longer than the simulated handoff window.
-        auto track = clickTrack (120.0, offsets[(size_t) i], 5.0);
+        auto track = clickTrack (bpms[(size_t) i], offsets[(size_t) i], 5.0);
         files[(size_t) i] = dir.getChildFile ("sequence_" + juce::String (i + 1) + ".wav");
         std::unique_ptr<juce::FileOutputStream> stream (files[(size_t) i].createOutputStream());
         std::unique_ptr<juce::AudioFormatWriter> writer (stream ? wav.createWriterFor (stream.get(), 44100.0, 2, 16, {}, 0) : nullptr);
@@ -2019,7 +2021,7 @@ void testAutoMixAsyncDeckLoadingSequence()
     {
         auto& info = library.addOrUpdate (files[(size_t) i], formats);
         info.analysed = true;
-        info.bpm = 120.0;
+        info.bpm = bpms[(size_t) i];
         info.gridOffset = offsets[(size_t) i];
     }
 
@@ -2117,10 +2119,13 @@ void testAutoMixAsyncDeckLoadingSequence()
             worstOutgoingBpm = outgoing.effectiveBpm();
             worstIncomingBpm = incoming.effectiveBpm();
         }
+        const double expectedIncomingSpeed = 1.0 + incoming.pitch.load (std::memory_order_acquire);
         everyIncomingPhaseAligned = everyIncomingPhaseAligned && tempoMatched
             && outgoingBeat >= 0.0 && incomingBeat >= 0.0
             && phaseErrorMs < 12.0
-            && std::abs (incoming.status.speed.load() - 1.0) < 0.001;
+            && std::abs (incoming.status.speed.load() - expectedIncomingSpeed) < 0.001
+            && std::abs (incoming.pitch.load (std::memory_order_acquire)) <= 0.160001
+            && std::abs (incoming.effectiveBpm() - masterBpm) < 0.02;
         everyHandoffCompleted = everyHandoffCompleted && scheduled
             && engine.autoMixFadeFinished (activeDeck) && engine.autoMixFadeFinished (incomingDeck)
             && std::abs (engine.autoMixCurrentGain (activeDeck)) < 1.0e-9
