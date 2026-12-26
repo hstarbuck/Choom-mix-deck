@@ -309,7 +309,7 @@ void MainComponent::tickAutoMix()
         {
             if (std::abs (engine.params.at (i).get() - autoMixControlSnapshot[(size_t) i]) > 1.0e-4f)
             {
-                autoMixTakeover();
+                autoMixTakeover (engine.params.at (i).id);
                 return;
             }
         }
@@ -322,6 +322,25 @@ void MainComponent::tickAutoMix()
     }
 
     if (state == AutoMixState::Held) return;
+
+    if (state == AutoMixState::Priming && ! autoMixInitialLoad
+        && decks[autoMixActiveDeck]->engine.status.loaded.load (std::memory_order_acquire)
+        && ! decks[autoMixActiveDeck]->engine.status.playing.load (std::memory_order_acquire)
+        && ! decks[autoMixActiveDeck]->engine.status.ended.load (std::memory_order_acquire))
+    {
+        autoMixTakeover();
+        return;
+    }
+    if (state == AutoMixState::Mixing && autoMixTransitionStarted)
+    {
+        for (int d : { autoMixOutgoingDeck, autoMixIncomingDeck })
+            if (! decks[d]->engine.status.playing.load (std::memory_order_acquire)
+                && ! decks[d]->engine.status.ended.load (std::memory_order_acquire))
+            {
+                autoMixTakeover();
+                return;
+            }
+    }
 
     if (state == AutoMixState::Priming)
     {
@@ -492,28 +511,38 @@ void MainComponent::autoMixHoldOrResume()
                              true, autoMixHeld);
 }
 
-void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransition)
+void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransition, const juce::String& changedParam)
 {
     autoMixControlSnapshotValid = false;
     double position = activeDeck == 0 ? 0.0 : 1.0;
     if (preserveTransition && engine.autoMixAutomationEnabled())
         position = engine.autoMixCrossfadePosition (autoMixOutgoingDeck, autoMixIncomingDeck);
-    engine.params["xf.curve"].setActual (0.0f);
-    engine.params["xf.reverse"].setActual (0.0f);
-    engine.params["deck1.xassign"].setActual (0.0f);
-    engine.params["deck2.xassign"].setActual (2.0f);
-    engine.params["deck1.fader"].setActual (1.0f);
-    engine.params["deck2.fader"].setActual (1.0f);
-    engine.params["xf.pos"].setActual ((float) position);
+
+    const bool preserveXfPosition = changedParam == "xf.pos";
+    const bool preserveXfShape = changedParam == "xf.curve" || changedParam == "xf.reverse";
+    const bool preserveAssignments = changedParam == "deck1.xassign" || changedParam == "deck2.xassign";
+    if (! preserveXfShape)
+    {
+        engine.params["xf.curve"].setActual (0.0f);
+        engine.params["xf.reverse"].setActual (0.0f);
+    }
+    if (! preserveAssignments)
+    {
+        engine.params["deck1.xassign"].setActual (0.0f);
+        engine.params["deck2.xassign"].setActual (2.0f);
+    }
+    if (changedParam != "deck1.fader") engine.params["deck1.fader"].setActual (1.0f);
+    if (changedParam != "deck2.fader") engine.params["deck2.fader"].setActual (1.0f);
+    if (! preserveXfPosition) engine.params["xf.pos"].setActual ((float) position);
     engine.clearAutoMixAutomation();
 }
 
-void MainComponent::autoMixTakeover()
+void MainComponent::autoMixTakeover (const juce::String& changedParam)
 {
     if (autoMixState.state() == AutoMixState::Off || autoMixState.state() == AutoMixState::Stopped
         || autoMixState.state() == AutoMixState::Fault || autoMixState.state() == AutoMixState::ManualTakeover)
         return;
-    autoMixReleaseToManual (autoMixActiveDeck, autoMixTransitionStarted);
+    autoMixReleaseToManual (autoMixActiveDeck, autoMixTransitionStarted, changedParam);
     autoMixState.apply (AutoMixEvent::TakeOver);
     autoMixTransitionStarted = false;
     autoMixHeld = false;
