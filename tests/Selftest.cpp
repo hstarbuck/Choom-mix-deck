@@ -1949,7 +1949,7 @@ void testAutoMixDeckHandoffSequence()
         everyIncomingDeckStarted = everyIncomingDeckStarted
             && incoming.status.playing.load() && incoming.status.loaded.load();
         everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted;
-        const double phaseErrorMs = std::abs (phaseError * 60.0 / masterBpm) * 1000.0;
+        const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
         worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
         everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
             && phaseErrorMs < 12.0
@@ -2107,7 +2107,7 @@ void testAutoMixAsyncDeckLoadingSequence()
         const double incomingBeat = incoming.beatPosition();
         double phaseError = outgoingBeat - incomingBeat;
         phaseError -= std::round (phaseError / 4.0) * 4.0;
-        const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
+        const double phaseErrorMs = std::abs (phaseError * 60.0 / masterBpm) * 1000.0;
         if (phaseErrorMs > worstAsyncPhaseErrorMs)
         {
             worstAsyncPhaseErrorMs = phaseErrorMs;
