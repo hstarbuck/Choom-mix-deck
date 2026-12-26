@@ -424,8 +424,8 @@ void MainComponent::tickAutoMix()
             {
                 const double gridOffset = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
                 const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
-                if (! std::isfinite (gridOffset) || trackFrames <= 0.0
-                    || gridOffset < 0.0 || gridOffset >= trackFrames)
+                if (! std::isfinite (gridOffset) || trackFrames <= 1.0
+                    || gridOffset < 0.0 || gridOffset >= trackFrames - 1.0)
                 {
                     autoMixReleaseToManual (autoMixActiveDeck, false);
                     autoMixState.apply (AutoMixEvent::Fail);
