@@ -73,6 +73,12 @@ MainComponent::MainComponent()
     makeHost (7, "EFFECTS", *fxPanel);
     makeHost (8, "LIBRARY / WALL", *libraryPanel);
 
+    livingField = std::make_unique<LivingFieldView> (decks[0]->engine, decks[1]->engine,
+        [this] { return decks[0]->track(); }, [this] { return decks[1]->track(); },
+        [this] { return engine.params["xf.pos"].get(); });
+    addAndMakeVisible (*livingField);
+    livingField->setVisible (false);
+
     for (auto* l : { &statusLabel, &recTime, &midiLabel, &toast }) addAndMakeVisible (*l);
     if (library.loadWarning().isNotEmpty()) { toast.setText (library.loadWarning(), juce::dontSendNotification); toastTicks = 900; }
     statusLabel.setColour (juce::Label::textColourId, Col::dim); statusLabel.setJustificationType (juce::Justification::centredRight); statusLabel.setFont (choom::mkFont (choom::FO (12.0f)));
@@ -86,7 +92,9 @@ MainComponent::MainComponent()
         chooser = std::make_unique<juce::FileChooser> ("Recording folder", recDir);
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& fc) { if (fc.getResult().isDirectory()) { recDir = fc.getResult(); persist(); } });
     };
-    for (auto* b : { &recBtn, &settingsBtn, &keysBtn, &folderBtn }) addAndMakeVisible (*b);
+    fieldBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
+    fieldBtn.onClick = [this] { setFieldMode (! fieldMode); };
+    for (auto* b : { &fieldBtn, &recBtn, &settingsBtn, &keysBtn, &folderBtn }) addAndMakeVisible (*b);
 
     loadState();
     {   // audio: restore the saved device, fall back to the default, else run a silent clock so the UI and engine stay alive
@@ -201,7 +209,21 @@ void MainComponent::timerCallback()
     }
 }
 
-bool MainComponent::keyPressed (const juce::KeyPress& k) { return shortcuts.keyPressed (k); }
+bool MainComponent::keyPressed (const juce::KeyPress& k)
+{
+    if (fieldMode && k == juce::KeyPress::escapeKey) { setFieldMode (false); return true; }
+    return shortcuts.keyPressed (k);
+}
+
+void MainComponent::setFieldMode (bool enabled)
+{
+    fieldMode = enabled;
+    for (auto& host : panelHosts) if (host != nullptr) host->setVisible (! fieldMode);
+    if (livingField != nullptr) { livingField->setVisible (fieldMode); if (fieldMode) livingField->toFront (false); }
+    fieldBtn.setButtonText (fieldMode ? "RETURN" : "FIELD");
+    resized();
+    repaint();
+}
 bool MainComponent::keyStateChanged (bool) { shortcuts.keyStateChanged(); return false; }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -218,9 +240,11 @@ void MainComponent::resized()
     auto r = getLocalBounds();
     auto head = r.removeFromTop (38).reduced (6, 5);
     settingsBtn.setBounds (head.removeFromRight (92).reduced (2)); keysBtn.setBounds (head.removeFromRight (60).reduced (2));
+    fieldBtn.setBounds (head.removeFromRight (76).reduced (2));
     folderBtn.setBounds (head.removeFromRight (30).reduced (2)); recBtn.setBounds (head.removeFromRight (58).reduced (2)); recTime.setBounds (head.removeFromRight (70));
     head.removeFromLeft (190); midiLabel.setBounds (head.removeFromLeft (200)); statusLabel.setBounds (head.removeFromRight (460)); toast.setBounds (head);
     r.reduce (6, 6);
+    if (livingField != nullptr) livingField->setBounds (r);
     const int gap = 6;
     auto top = r.removeFromTop (juce::jmax (260, (int) (r.getHeight() * 0.43f)));
     auto bottom = r.removeFromBottom (juce::jmax (170, (int) (r.getHeight() * 0.28f)));
