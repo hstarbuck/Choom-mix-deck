@@ -494,17 +494,19 @@ void MainComponent::tickAutoMix()
         {
             const double targetSpeed = 1.0 + incoming.engine.pitch.load (std::memory_order_acquire);
             const double actualSpeed = incoming.engine.status.speed.load (std::memory_order_acquire);
-            const double outPhase = outgoing.beatPhase();
-            const double inPhase = incoming.engine.beatPhase();
+            const double outBeat = outgoing.beatPosition();
+            const double inBeat = incoming.engine.beatPosition();
             bool aligned = incoming.engine.status.playing.load (std::memory_order_acquire)
                 && std::abs (actualSpeed - targetSpeed) <= 0.001
-                && outPhase >= 0.0 && inPhase >= 0.0;
+                && outBeat >= 0.0 && inBeat >= 0.0;
             if (aligned)
             {
-                double phaseError = outPhase - inPhase;
-                phaseError -= std::round (phaseError);
-                const double phaseErrorMs = std::abs (phaseError * 60.0 / bpm) * 1000.0;
-                aligned = phaseErrorMs <= 12.0;
+                // The modulo-4 error includes both fractional beat phase and
+                // the downbeat position within a 4/4 bar.
+                double phraseError = outBeat - inBeat;
+                phraseError -= std::round (phraseError / 4.0) * 4.0;
+                const double phraseErrorMs = std::abs (phraseError * 60.0 / bpm) * 1000.0;
+                aligned = phraseErrorMs <= 12.0;
             }
             autoMixAlignmentStableTicks = aligned ? autoMixAlignmentStableTicks + 1 : 0;
             if (autoMixAlignmentStableTicks >= 2)
