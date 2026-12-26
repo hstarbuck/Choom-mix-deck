@@ -202,6 +202,7 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     autoMixHeld = false;
     autoMixTransitionStarted = false;
     autoMixIncomingStarted = false;
+    autoMixNextRequested = false;
     autoMixAlignmentStableTicks = 0;
     autoMixControlSnapshotValid = false;
     for (int d = 0; d < kNumDecks; ++d)
@@ -296,6 +297,7 @@ void MainComponent::autoMixPrimeNext()
     autoMixTargetIndex = handoff.nextIndex;
     autoMixTransitionStarted = false;
     autoMixIncomingStarted = false;
+    autoMixNextRequested = false;
     autoMixAlignmentStableTicks = 0;
     if (! handoff.hasNext)
     {
@@ -508,7 +510,7 @@ void MainComponent::tickAutoMix()
             {
                 const double delaySeconds = autoMixSecondsToNextBar (
                     outgoing.beatPosition(), bpm, autoMixDefinition.beatsPerBar);
-                if (remaining <= timing.outgoingSeconds + delaySeconds)
+                if (autoMixNextRequested || remaining <= timing.outgoingSeconds + delaySeconds)
                     autoMixBeginTransition();
             }
         }
@@ -612,6 +614,7 @@ void MainComponent::autoMixBeginTransition()
         autoMixPanel->setStatus ("FAULT  /  transition schedule rejected", false, false);
         return;
     }
+    autoMixNextRequested = false;
     autoMixTransitionStarted = true;
     autoMixState.apply (AutoMixEvent::BeginMix);
     autoMixPanel->setStatus ("MIXING  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
@@ -700,7 +703,10 @@ void MainComponent::autoMixTakeover (const juce::String& changedParam)
 void MainComponent::autoMixNext()
 {
     if (autoMixState.state() == AutoMixState::Ready)
+    {
+        autoMixNextRequested = true;
         autoMixStartIncoming();
+    }
 }
 
 void MainComponent::autoMixStop()
