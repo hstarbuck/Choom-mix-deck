@@ -210,7 +210,8 @@ struct AutoMixTempoMatch
 };
 
 /** AutoMix deliberately caps automatic tempo correction at +/-16%.
-    Half/double-time grids are folded, but extreme pitch shifts are rejected. */
+    It does not fold half/double-time grids: a misidentified grid must be corrected
+    rather than hidden by a misleading pitch match. */
 inline AutoMixTempoMatch calculateAutoMixTempoMatch (double masterBpm, double trackBpm) noexcept
 {
     AutoMixTempoMatch result;
@@ -220,23 +221,8 @@ inline AutoMixTempoMatch calculateAutoMixTempoMatch (double masterBpm, double tr
         return result;
 
     const double ratio = masterBpm / trackBpm;
-    const int octave = (int) std::floor (std::log2 (ratio));
-    double best = 0.0;
-    double distance = std::numeric_limits<double>::max();
-    for (int k = octave - 2; k <= octave + 2; ++k)
-    {
-        const double candidate = std::ldexp (ratio, -k);
-        if (candidate < 0.84 || candidate > 1.16) continue;
-        const double candidateDistance = std::abs (candidate - 1.0);
-        if (candidateDistance < distance)
-        {
-            best = candidate;
-            distance = candidateDistance;
-        }
-    }
-    if (distance == std::numeric_limits<double>::max()) return result;
-
-    const double correction = best - 1.0;
+    if (ratio < 0.84 || ratio > 1.16) return result;
+    const double correction = ratio - 1.0;
     static constexpr double ranges[] = { 0.06, 0.10, 0.16 };
     int rangeIndex = 2;
     for (int i = 0; i < 2; ++i)
