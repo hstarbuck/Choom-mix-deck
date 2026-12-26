@@ -1555,6 +1555,18 @@ void testLibraryPanelLoadButtons()
     const bool deckALoaded = callbackDeck == 0 && callbackPath == files[1].getFullPathName();
     loadB->onClick();
     const bool deckBLoaded = callbackDeck == 1 && callbackPath == files[1].getFullPathName();
+
+    // Force the visible order to differ from the original import order. A delayed
+    // context-menu action must still resolve the original track by path, not row.
+    if (auto* first = lib.find (files[0].getFullPathName())) first->title = "ZZZ path identity";
+    if (auto* last = lib.find (files[2].getFullPathName())) last->title = "AAA path identity";
+    panel.sortOrderChanged (1, true);
+    const bool pathActionSurvivesReorder = panel.loadPath (files[0].getFullPathName(), 1)
+        && callbackDeck == 1 && callbackPath == files[0].getFullPathName();
+    panel.sortOrderChanged (6, true);
+    const bool pathActionSurvivesPathSort = panel.loadPath (files[2].getFullPathName(), 0)
+        && callbackDeck == 0 && callbackPath == files[2].getFullPathName();
+
     table->deselectAllRows();
     const bool disabledAfterDeselect = ! loadA->isEnabled() && ! loadB->isEnabled();
     check (initiallyDisabled && enabledAfterSelection && deckALoaded && deckBLoaded && disabledAfterDeselect,
@@ -1564,6 +1576,10 @@ void testLibraryPanelLoadButtons()
                + " deckA=" + juce::String (deckALoaded ? "yes" : "no")
                + " deckB=" + juce::String (deckBLoaded ? "yes" : "no")
                + " deselectedDisabled=" + juce::String (disabledAfterDeselect ? "yes" : "no"));
+    check (pathActionSurvivesReorder && pathActionSurvivesPathSort,
+           "Library actions: stable filepath identity survives title reorder and FILEPATH sort",
+           "titleReorder=" + juce::String (pathActionSurvivesReorder ? "pass" : "fail")
+               + " filepathSort=" + juce::String (pathActionSurvivesPathSort ? "pass" : "fail"));
     auto writeImportFixture = [&] (const juce::String& name, double frequency)
     {
         auto audio = makeTrack ([frequency] (double t, float& l, float& r)
