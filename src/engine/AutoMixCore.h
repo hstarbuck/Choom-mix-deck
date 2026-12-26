@@ -167,8 +167,10 @@ inline AutoMixHandoffPlan makeAutoMixHandoffPlan (int activeDeck, int currentInd
                                                   int sequenceSize) noexcept
 {
     AutoMixHandoffPlan p;
+    // currentIndex == -1 represents a playing intro track that is not
+    // part of the selected crate. In that case the first crate item is next.
     if (activeDeck < 0 || activeDeck > 1 || sequenceSize < 1
-        || currentIndex < 0 || currentIndex >= sequenceSize)
+        || currentIndex < -1 || currentIndex >= sequenceSize)
         return p;
     p.outgoingDeck = activeDeck;
     p.incomingDeck = 1 - activeDeck;
