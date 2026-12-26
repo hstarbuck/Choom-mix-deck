@@ -10,6 +10,7 @@
 #include "../ui/FxPanel.h"
 #include "../ui/LibraryPanel.h"
 #include "../ui/WaveformView.h"
+#include "../ui/LivingFieldView.h"
 #include "../ui/SettingsPanel.h"
 #include "../ui/PanelHost.h"
 #include "../util/AppPaths.h"
@@ -38,6 +39,7 @@ private:
     void toggleRecord();
     void openSettings();
     void showShortcuts();
+    void setFieldMode (bool enabled);
     void loadState();
     void persist() { stateRevision.fetch_add (1, std::memory_order_release); }
     struct SilentClock : public juce::HighResolutionTimer
@@ -62,13 +64,15 @@ private:
     std::unique_ptr<ui::DeckPanel> deckPanels[kNumDecks];
     std::unique_ptr<ui::WaveformView> waves[kNumDecks];
     std::unique_ptr<ui::OverviewView> overviews[kNumDecks];
+    std::unique_ptr<ui::LivingFieldView> livingField;
+    bool fieldMode = false;
     std::unique_ptr<ui::MixerPanel> mixer;
     std::unique_ptr<ui::FxPanel> fxPanel;
     std::unique_ptr<ui::LibraryPanel> libraryPanel;
     // Hosts own presentation only; the audio/UI content objects above remain MainComponent-owned.
     std::unique_ptr<ui::PanelHost> panelHosts[9];
     juce::Label statusLabel, recTime, midiLabel, toast;
-    juce::TextButton recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
+    juce::TextButton fieldBtn { "FIELD" }, recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
     juce::StringArray midiDevices;
     juce::File recDir { juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("CHOOM Recordings") };
     std::atomic<juce::uint64> stateRevision { 0 };
