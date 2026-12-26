@@ -1927,21 +1927,21 @@ void testAutoMixDeckHandoffSequence()
             && incoming.status.loaded.load() && incoming.getTrack() == track;
         everyTrackWasCorrect = everyTrackWasCorrect && incoming.getTrack() == track;
 
-        // Match the production order: tempo sync during priming, then at the
-        // transition seek to the first grid beat, request beat alignment, play,
-        // and schedule the paired OUT/IN envelopes.
+        // Match production: arm a zero-gain envelope, seek to IN, then spin the
+        // platter without advancing the playhead. Release is scheduled at OUT's
+        // next bar boundary, on the exact same sample as the paired fades.
         engine.armAutoMixMuted (incomingDeck);
         incoming.post (Cmd::Seek, 0, gridOffset);
         incoming.post (Cmd::AutoMixPrime);
-        incoming.post (Cmd::Play);
-        // Production preroll: the incoming platter spins up and phrase-locks
-        // while its envelope remains at zero. Only then may the IN fade start.
         for (int settleBlock = 0; settleBlock < 48; ++settleBlock)
             engine.renderOffline (output);
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
-        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
-        engine.renderOffline (output);
-        engine.renderOffline (output); // one extra block reaches the exact envelope endpoint
+        const bool prerollAtINPoint = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
+        const auto delaySamples = (std::uint64_t) std::llround (
+            autoMixSecondsToNextBar (outgoing.beatPosition(), 120.0, 4) * SR);
+        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
+        const int blocksToComplete = (int) ((delaySamples + 511) / 512) + 2;
+        for (int block = 0; block < blocksToComplete; ++block) engine.renderOffline (output);
 
         const double outgoingBeat = outgoing.beatPosition();
         const double incomingBeat = incoming.beatPosition();
@@ -1950,7 +1950,7 @@ void testAutoMixDeckHandoffSequence()
 
         everyIncomingDeckStarted = everyIncomingDeckStarted
             && incoming.status.playing.load() && incoming.status.loaded.load();
-        everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted;
+        everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint;
         const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
         worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
         everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
@@ -2093,17 +2093,20 @@ void testAutoMixAsyncDeckLoadingSequence()
         engine.renderOffline (output);
         engine.armAutoMixMuted (incomingDeck);
         incoming.post (Cmd::Seek, 0, offsets[(size_t) index] * 44100.0);
-        incoming.post (Cmd::SyncPhrase);
-        incoming.post (Cmd::Play);
-        // Let the platter spin up and phrase-lock before scheduling either fade.
+        incoming.post (Cmd::AutoMixPrime);
+        // The platter reaches target speed while the playhead stays on IN.
         for (int block = 0; block < 48; ++block) engine.renderOffline (output);
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
-        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
-        engine.renderOffline (output);
-        engine.renderOffline (output); // one extra block reaches the exact envelope endpoint
+        const bool prerollAtINPoint = std::abs (incoming.status.pos.load()
+            - offsets[(size_t) index] * 44100.0) <= 1.0;
+        const auto delaySamples = (std::uint64_t) std::llround (
+            autoMixSecondsToNextBar (outgoing.beatPosition(), masterBpm, 4) * SR);
+        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
+        const int blocksToComplete = (int) ((delaySamples + 511) / 512) + 2;
+        for (int block = 0; block < blocksToComplete; ++block) engine.renderOffline (output);
 
         everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
-            && incoming.status.loaded.load() && prerollMuted;
+            && incoming.status.loaded.load() && prerollMuted && prerollAtINPoint;
         const double outgoingPhase = outgoing.beatPhase();
         const double incomingPhase = incoming.beatPhase();
         const double outgoingBeat = outgoing.beatPosition();
