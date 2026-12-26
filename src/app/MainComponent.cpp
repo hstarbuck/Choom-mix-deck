@@ -575,10 +575,15 @@ void MainComponent::autoMixBeginTransition()
     if (inBpm < 20.0)
     {
         const double base = incoming.engine.gridBpm.load (std::memory_order_acquire);
-        const int rangeIndex = juce::jlimit (0, 3, (int) std::lround (engine.params["deck" + juce::String (autoMixIncomingDeck + 1) + ".range"].get()));
-        const double ranges[4] = { 0.06, 0.10, 0.16, 0.50 };
-        const double pitch = engine.params["deck" + juce::String (autoMixIncomingDeck + 1) + ".pitch"].get();
-        inBpm = base * (1.0 + pitch * ranges[rangeIndex]);
+        const auto match = calculateAutoMixTempoMatch (outBpm, base);
+        if (! match.valid)
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range", false, false);
+            return;
+        }
+        inBpm = match.effectiveBpm;
     }
     const auto timing = calculateAutoMixTiming (autoMixDefinition, outBpm, inBpm);
     if (! timing.valid || engine.getSampleRate() <= 0.0)
