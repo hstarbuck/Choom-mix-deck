@@ -747,6 +747,7 @@ void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransit
     if (stoppingUnreleasedIncoming)
         decks[unreleasedIncomingDeck]->engine.post (Cmd::Pause);
     autoMixIncomingStarted = false;
+    autoMixPrerollStartMs = 0;
     autoMixAlignmentStableTicks = 0;
     for (int d = 0; d < kNumDecks; ++d)
     {
