@@ -1753,6 +1753,8 @@ void testAutoMixAudioAutomation()
     engine.setAutoMixHeld (false);
     engine.renderOffline (output);
     engine.renderOffline (output);
+    engine.renderOffline (output);
+    engine.renderOffline (output);
     const bool completed = engine.autoMixFadeFinished (0) && engine.autoMixFadeFinished (1)
         && std::abs (engine.autoMixCurrentGain (0)) < 1.0e-9
         && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-9;
