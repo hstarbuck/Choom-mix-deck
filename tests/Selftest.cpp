@@ -1780,6 +1780,12 @@ void testAutoMixCore()
     check (separateWindows, "AutoMix: OUT and IN use their own BPM and bar definitions",
            "OUT=" + juce::String (timing.outgoingSeconds, 2) + "s IN=" + juce::String (timing.incomingSeconds, 2) + "s");
 
+    const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
+    const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
+    check (pitchMatch.valid && std::abs (pitchMatch.effectiveBpm - 120.0) < 1.0e-8
+           && std::abs (pitchMatch.pitch) <= 1.0 && ! pitchRejected.valid,
+           "AutoMix tempo: matches within +/-16% and rejects extreme pitch correction");
+
     const bool invalidGrid = ! calculateAutoMixTiming (definition, 0.0, 128.0).valid
                           && ! calculateAutoMixTiming (definition, 120.0, std::numeric_limits<double>::quiet_NaN()).valid;
     check (invalidGrid, "AutoMix: invalid or unavailable BPM refuses automatic transition timing");
@@ -1802,6 +1808,8 @@ void testAutoMixAudioAutomation()
     engine.prepare (SR, 512);
     juce::AudioBuffer<float> output (2, 512);
 
+    engine.armAutoMixMuted (1);
+    const bool mutedBeforeStart = engine.autoMixCurrentGain (1) == 0.0;
     const bool accepted = engine.scheduleAutoMixTransition (0, 1, 0, 1024, 2048);
     engine.renderOffline (output);
     const double outHalf = engine.autoMixCurrentGain (0);
@@ -1809,7 +1817,7 @@ void testAutoMixAudioAutomation()
     const bool independentProgress = accepted
         && std::abs (outHalf - std::cos (0.5 * juce::MathConstants<double>::halfPi)) < 0.002
         && std::abs (inQuarter - std::sin (0.25 * juce::MathConstants<double>::halfPi)) < 0.002;
-    check (independentProgress, "AutoMix audio: paired envelopes advance per sample with independent durations",
+    check (mutedBeforeStart && independentProgress, "AutoMix audio: incoming deck stays muted during preroll and paired envelopes use independent durations",
            "OUT=" + juce::String (outHalf, 3) + " IN=" + juce::String (inQuarter, 3));
 
     engine.setAutoMixHeld (true);
