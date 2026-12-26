@@ -96,6 +96,60 @@ private:
     AutoMixState heldFrom = AutoMixState::Ready;
 };
 
+/** Startup reconciliation: preserve a correctly preloaded adjacent crate item on the other deck. */
+struct AutoMixStartupPlan
+{
+    int activeDeck = 0;
+    int activeIndex = -1;
+    int incomingDeck = 1;
+    int incomingIndex = -1;
+    bool valid = false;
+    bool incomingAlreadyLoaded = false;
+};
+
+inline AutoMixStartupPlan chooseAutoMixStartupPlan (const int deckIndex[2],
+                                                     const bool deckLoaded[2],
+                                                     const bool deckPlaying[2],
+                                                     int sequenceSize) noexcept
+{
+    AutoMixStartupPlan p;
+    if (sequenceSize < 1) return p;
+
+    int selected = -1;
+    // If both decks are playing crate tracks, programme order wins: the earlier
+    // crate item is outgoing, regardless of which deck is physically A or B.
+    if (deckPlaying[0] && deckLoaded[0] && deckIndex[0] >= 0
+        && deckPlaying[1] && deckLoaded[1] && deckIndex[1] >= 0)
+        selected = deckIndex[0] <= deckIndex[1] ? 0 : 1;
+    else
+    {
+        for (int d = 0; d < 2; ++d)
+            if (deckPlaying[d] && deckLoaded[d] && deckIndex[d] >= 0)
+            { selected = d; break; }
+    }
+
+    if (selected < 0)
+        for (int d = 0; d < 2; ++d)
+            if (deckLoaded[d] && deckIndex[d] >= 0
+                && (selected < 0 || deckIndex[d] < deckIndex[selected]))
+                selected = d;
+
+    if (selected < 0)
+    {
+        p.valid = true; // No crate track loaded: caller loads sequence[0].
+        return p;
+    }
+
+    p.activeDeck = selected;
+    p.activeIndex = deckIndex[selected];
+    p.incomingDeck = 1 - selected;
+    p.incomingIndex = p.activeIndex + 1;
+    p.valid = p.activeIndex < sequenceSize;
+    p.incomingAlreadyLoaded = p.incomingIndex < sequenceSize
+        && deckLoaded[p.incomingDeck] && deckIndex[p.incomingDeck] == p.incomingIndex;
+    return p;
+}
+
 struct AutoMixTransitionDefinition
 {
     int outgoingBars = 16;
