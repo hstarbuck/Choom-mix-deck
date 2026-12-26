@@ -31,6 +31,7 @@ MainComponent::MainComponent()
     libraryPanel = std::make_unique<LibraryPanel> (library, formats, pool);
     libraryPanel->onLoad = [this] (int d, const juce::File& f) { loadToDeck (d, f); };
     autoMixPanel = std::make_unique<AutoMixPanel> (library);
+    libraryPanel->onCratesChanged = [this] { if (autoMixPanel != nullptr) autoMixPanel->refreshCrates(); };
     autoMixPanel->onStart = [this] (const juce::String& crate, const juce::StringArray& sequence, int outBars, int inBars)
         { startAutoMix (crate, sequence, outBars, inBars); };
     autoMixPanel->onHold = [this] { autoMixHoldOrResume(); };
