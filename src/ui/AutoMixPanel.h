@@ -74,7 +74,13 @@ public:
             crateBox.addItem (crate.name, id++);
         if (crateBox.getNumItems() > 0)
         {
-            const int oldId = crateBox.indexOfItemText (previous) + 1;
+            int oldId = 0;
+            for (int i = 0; i < crateBox.getNumItems(); ++i)
+                if (crateBox.getItemText (i) == previous)
+                {
+                    oldId = i + 1;
+                    break;
+                }
             crateBox.setSelectedId (oldId > 0 ? oldId : 1, juce::dontSendNotification);
             loadCrate();
         }
