@@ -203,6 +203,7 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     autoMixTransitionStarted = false;
     autoMixIncomingStarted = false;
     autoMixNextRequested = false;
+    autoMixPrerollStartMs = 0;
     autoMixAlignmentStableTicks = 0;
     autoMixControlSnapshotValid = false;
     for (int d = 0; d < kNumDecks; ++d)
@@ -306,6 +307,7 @@ void MainComponent::autoMixPrimeNext()
     autoMixTransitionStarted = false;
     autoMixIncomingStarted = false;
     autoMixNextRequested = false;
+    autoMixPrerollStartMs = 0;
     autoMixAlignmentStableTicks = 0;
     if (! handoff.hasNext)
     {
@@ -547,7 +549,24 @@ void MainComponent::tickAutoMix()
             const bool aligned = incoming.engine.status.playing.load (std::memory_order_acquire)
                 && std::abs (actualSpeed - targetSpeed) <= 0.001
                 && std::abs (currentPosition - firstBeat) <= 1.0;
-            autoMixAlignmentStableTicks = aligned ? autoMixAlignmentStableTicks + 1 : 0;
+            if (aligned)
+            {
+                ++autoMixAlignmentStableTicks;
+                autoMixPrerollStartMs = 0;
+            }
+            else
+            {
+                autoMixAlignmentStableTicks = 0;
+                const auto nowMs = juce::Time::getMillisecondCounter();
+                if (autoMixPrerollStartMs != 0
+                    && (std::uint32_t) (nowMs - autoMixPrerollStartMs) > 8000u)
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  incoming platter did not reach stable IN speed", false, false);
+                    return;
+                }
+            }
             if (autoMixAlignmentStableTicks >= 2)
             {
                 double delaySeconds = autoMixSecondsToNextBar (
@@ -608,6 +627,8 @@ void MainComponent::autoMixStartIncoming()
     }
     autoMixPlaybackObserved[autoMixIncomingDeck] = false;
     autoMixIncomingStarted = true;
+    autoMixPrerollStartMs = juce::Time::getMillisecondCounter();
+    if (autoMixPrerollStartMs == 0) autoMixPrerollStartMs = 1;
     autoMixAlignmentStableTicks = 0;
     autoMixPanel->setStatus ("SPIN-UP  /  incoming deck held at IN point", true, false);
 }
