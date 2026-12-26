@@ -221,6 +221,29 @@ void MainComponent::resized()
     folderBtn.setBounds (head.removeFromRight (30).reduced (2)); recBtn.setBounds (head.removeFromRight (58).reduced (2)); recTime.setBounds (head.removeFromRight (70));
     head.removeFromLeft (190); midiLabel.setBounds (head.removeFromLeft (200)); statusLabel.setBounds (head.removeFromRight (460)); toast.setBounds (head);
     r.reduce (6, 6);
+
+    if (workspaceLaidOut && ! workspaceArea.isEmpty())
+    {
+        const float scaleX = (float) r.getWidth() / (float) workspaceArea.getWidth();
+        const float scaleY = (float) r.getHeight() / (float) workspaceArea.getHeight();
+        for (auto& host : panelHosts)
+        {
+            if (host == nullptr) continue;
+            auto bounds = host->getBounds();
+            bounds.setX (r.getX() + juce::roundToInt ((bounds.getX() - workspaceArea.getX()) * scaleX));
+            bounds.setY (r.getY() + juce::roundToInt ((bounds.getY() - workspaceArea.getY()) * scaleY));
+            bounds.setWidth (juce::jmax (180, juce::roundToInt (bounds.getWidth() * scaleX)));
+            bounds.setHeight (juce::jmax (100, juce::roundToInt (bounds.getHeight() * scaleY)));
+            bounds.setX (juce::jlimit (r.getX() - bounds.getWidth() + 48, r.getRight() - 48, bounds.getX()));
+            bounds.setY (juce::jlimit (r.getY(), r.getBottom() - 25, bounds.getY()));
+            host->resizeWorkspace (bounds, scaleY);
+        }
+        workspaceArea = r;
+        return;
+    }
+
+    // Establish the familiar CHOOM starting arrangement exactly once. Subsequent
+    // parent resizes transform the user's workspace instead of rebuilding this grid.
     const int gap = 6;
     auto top = r.removeFromTop (juce::jmax (260, (int) (r.getHeight() * 0.43f)));
     auto bottom = r.removeFromBottom (juce::jmax (170, (int) (r.getHeight() * 0.28f)));
@@ -238,6 +261,8 @@ void MainComponent::resized()
     panelHosts[3]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
     panelHosts[5]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
     panelHosts[8]->setBounds (bottom);
+    workspaceArea = getLocalBounds().withTrimmedTop (38).reduced (6, 6);
+    workspaceLaidOut = true;
 }
 
 void MainComponent::openSettings()
