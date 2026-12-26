@@ -80,7 +80,6 @@ private:
     void addToCrate (const juce::String& crate, const juce::String& path);
     void analysePath (const juce::String& path);
     void newCrate (const juce::StringArray& paths = {});
-    void analyseRow (int row);
     void updateLoadButtons();
     void updateArtwork();
     void requestVisibleArtwork();
