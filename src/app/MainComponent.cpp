@@ -289,6 +289,7 @@ void MainComponent::autoMixPrimeNext()
     const juce::File next (autoMixSequence[autoMixTargetIndex]);
     if (! next.existsAsFile())
     {
+        autoMixReleaseToManual (autoMixActiveDeck, false);
         autoMixState.apply (AutoMixEvent::Fail);
         autoMixPanel->setStatus ("FAULT  /  playlist file missing", false, false);
         return;
@@ -364,6 +365,7 @@ void MainComponent::tickAutoMix()
                 }
                 else if (initial.statusText == "ERROR")
                 {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
                     autoMixState.apply (AutoMixEvent::Fail);
                     autoMixPanel->setStatus ("FAULT  /  first track could not load", false, false);
                 }
@@ -386,6 +388,7 @@ void MainComponent::tickAutoMix()
             }
             else if (incoming.statusText == "ERROR")
             {
+                autoMixReleaseToManual (autoMixActiveDeck, false);
                 autoMixState.apply (AutoMixEvent::Fail);
                 autoMixPanel->setStatus ("FAULT  /  next track failed; current track retained", false, false);
             }
@@ -460,6 +463,7 @@ void MainComponent::autoMixBeginTransition()
     const auto timing = calculateAutoMixTiming (autoMixDefinition, outBpm, inBpm);
     if (! timing.valid || engine.getSampleRate() <= 0.0)
     {
+        autoMixReleaseToManual (autoMixActiveDeck, false);
         autoMixState.apply (AutoMixEvent::Fail);
         autoMixPanel->setStatus ("FAULT  /  BPM grid unavailable", false, false);
         return;
@@ -488,6 +492,7 @@ void MainComponent::autoMixBeginTransition()
     if (! engine.scheduleAutoMixTransition (autoMixOutgoingDeck, autoMixIncomingDeck,
                                              delaySamples, outSamples, inSamples))
     {
+        autoMixReleaseToManual (autoMixActiveDeck, false);
         autoMixState.apply (AutoMixEvent::Fail);
         autoMixPanel->setStatus ("FAULT  /  transition schedule rejected", false, false);
         return;
