@@ -43,15 +43,6 @@ public:
     void render (float* outL, float* outR, int n, std::uint64_t blockStartSample = 0);
     void scheduleAutoMixRelease (std::uint64_t sample) noexcept
         { autoMixReleaseSample.store (sample, std::memory_order_release); }
-    bool takePhraseSyncRequest()
-    {
-        if (! phraseSyncRequested.load (std::memory_order_acquire)) return false;
-        const double direction = reverseHeld ? -1.0 : 1.0;
-        const double targetSpeed = direction * (1.0 + (double) pitch.load (std::memory_order_relaxed))
-                                   + (double) bendCur;
-        if (! motorOn || touched || std::abs (speed - targetSpeed) > 0.001) return false;
-        return phraseSyncRequested.exchange (false, std::memory_order_acq_rel);
-    }
     bool takeSyncRequest()
     { 
         if (! syncRequested.load (std::memory_order_acquire)) return false;
