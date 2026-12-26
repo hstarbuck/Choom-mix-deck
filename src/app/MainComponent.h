@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "../engine/AudioEngine.h"
 #include "DeckController.h"
