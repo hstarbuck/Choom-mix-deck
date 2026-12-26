@@ -30,6 +30,14 @@ MainComponent::MainComponent()
     fxPanel = std::make_unique<FxPanel> (engine);
     libraryPanel = std::make_unique<LibraryPanel> (library, formats, pool);
     libraryPanel->onLoad = [this] (int d, const juce::File& f) { loadToDeck (d, f); };
+    autoMixPanel = std::make_unique<AutoMixPanel> (library);
+    libraryPanel->onCratesChanged = [this] { if (autoMixPanel != nullptr) autoMixPanel->refreshCrates(); };
+    autoMixPanel->onStart = [this] (const juce::String& crate, const juce::StringArray& sequence, int outBars, int inBars)
+        { startAutoMix (crate, sequence, outBars, inBars); };
+    autoMixPanel->onHold = [this] { autoMixHoldOrResume(); };
+    autoMixPanel->onTakeover = [this] { autoMixTakeover(); };
+    autoMixPanel->onNext = [this] { autoMixNext(); };
+    autoMixPanel->onStop = [this] { autoMixStop(); };
 
     // Hosts borrow the content; MainComponent remains its sole owner.
     auto makeHost = [this] (int slot, const juce::String& name, juce::Component& content)
@@ -72,6 +80,7 @@ MainComponent::MainComponent()
     makeHost (6, "MIXER", *mixer);
     makeHost (7, "EFFECTS", *fxPanel);
     makeHost (8, "LIBRARY / WALL", *libraryPanel);
+    makeHost (9, "AUTOMIX", *autoMixPanel);
 
     livingField = std::make_unique<LivingFieldView> (decks[0]->engine, decks[1]->engine,
         [this] { return decks[0]->track(); }, [this] { return decks[1]->track(); },
@@ -132,6 +141,7 @@ MainComponent::~MainComponent()
     for (auto& d : decks) if (d) d->cancelBackgroundJobs();
     pool.removeAllJobs (true, -1); // drain decode/analysis/import workers while owners and dependencies remain alive
     libraryPanel.reset();
+    autoMixPanel.reset();
     for (auto& d : decks) d.reset();
     DeckController::drainBackgroundJobs(); // waveform workers also hold the shared format manager
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr); setLookAndFeel (nullptr);
@@ -153,6 +163,670 @@ void MainComponent::loadToDeck (int deck, const juce::File& f)
     decks[deck]->loadFile (f);
 }
 
+
+void MainComponent::startAutoMix (const juce::String& crateName, const juce::StringArray& sequence,
+                                  int outBars, int inBars)
+{
+    if (sequence.size() < 2)
+    {
+        toast.setText ("AutoMix needs at least two tracks in the selected crate.", juce::dontSendNotification);
+        toastTicks = 180;
+        return;
+    }
+    for (const auto& path : sequence)
+        if (! juce::File (path).existsAsFile())
+        {
+            toast.setText ("AutoMix stopped: missing playlist file " + juce::File (path).getFileName(), juce::dontSendNotification);
+            toastTicks = 240;
+            return;
+        }
+
+    const auto current = autoMixState.state();
+    if (current != AutoMixState::Off && current != AutoMixState::Stopped
+        && current != AutoMixState::Fault && current != AutoMixState::ManualTakeover)
+    {
+        toast.setText ("AutoMix is already active. Use TAKE OVER or STOP first.", juce::dontSendNotification);
+        toastTicks = 180;
+        return;
+    }
+    if (current != AutoMixState::Off)
+        autoMixState.apply (AutoMixEvent::Reset);
+
+    autoMixSequence = sequence;
+    autoMixDefinition.outgoingBars = juce::jlimit (1, 64, outBars);
+    autoMixDefinition.incomingBars = juce::jlimit (1, 64, inBars);
+    autoMixDefinition.beatsPerBar = 4;
+    autoMixTrackIndex = -1;
+    autoMixTargetIndex = -1;
+    autoMixInitialLoad = false;
+    autoMixHeld = false;
+    autoMixTransitionStarted = false;
+    autoMixIncomingStarted = false;
+    autoMixNextRequested = false;
+    autoMixPrerollStartMs = 0;
+    autoMixAlignmentStableTicks = 0;
+    autoMixControlSnapshotValid = false;
+    for (int d = 0; d < kNumDecks; ++d)
+    {
+        const auto prefix = "deck" + juce::String (d + 1) + ".";
+        autoMixOriginalPitch[d] = engine.params[prefix + "pitch"].get();
+        autoMixOriginalRange[d] = engine.params[prefix + "range"].get();
+    }
+    engine.clearAutoMixAutomation();
+
+    int deckIndices[kNumDecks] = { -1, -1 };
+    bool deckLoaded[kNumDecks] = { false, false };
+    bool deckPlaying[kNumDecks] = { false, false };
+    for (int d = 0; d < kNumDecks; ++d)
+    {
+        const auto track = decks[d]->track();
+        deckLoaded[d] = track != nullptr
+            && decks[d]->engine.status.loaded.load (std::memory_order_acquire);
+        deckPlaying[d] = decks[d]->engine.status.playing.load (std::memory_order_acquire);
+        autoMixPlaybackObserved[d] = deckPlaying[d];
+        if (deckLoaded[d]) deckIndices[d] = autoMixSequence.indexOf (track->path);
+    }
+
+    const auto startup = chooseAutoMixStartupPlan (deckIndices, deckLoaded, deckPlaying, autoMixSequence.size());
+    autoMixActiveDeck = startup.activeDeck;
+    autoMixTrackIndex = startup.activeIndex;
+    bool foundCurrent = startup.activeIndex >= 0;
+
+    // Preserve a playing non-crate track as an intro; the crate begins on the
+    // opposite deck at item zero. It must not be mistaken for a crate position.
+    if (! foundCurrent)
+        for (int d = 0; d < kNumDecks; ++d)
+            if (deckLoaded[d] && deckPlaying[d] && deckIndices[d] < 0)
+            {
+                autoMixActiveDeck = d;
+                autoMixTrackIndex = -1;
+                foundCurrent = true;
+                break;
+            }
+
+    if (foundCurrent
+        && decks[autoMixActiveDeck]->engine.status.reverse.load (std::memory_order_acquire))
+    {
+        toast.setText ("AutoMix needs the programme deck in forward transport.", juce::dontSendNotification);
+        toastTicks = 180;
+        return;
+    }
+
+    // AutoMix owns the crossfader while running. Put the selected starting deck
+    // on programme and leave the other deck ready for the first primed track.
+    for (int d = 0; d < kNumDecks; ++d)
+    {
+        engine.params["deck" + juce::String (d + 1) + ".fader"].setActual (1.0f);
+        engine.params["deck" + juce::String (d + 1) + ".xassign"].setActual (d == 0 ? 0.0f : 2.0f);
+    }
+    engine.params["xf.curve"].setActual (0.0f);
+    engine.params["xf.reverse"].setActual (0.0f);
+    engine.params["xf.pos"].setActual (autoMixActiveDeck == 0 ? 0.0f : 1.0f);
+    autoMixControlSnapshot.resize ((size_t) engine.params.size());
+    for (int i = 0; i < engine.params.size(); ++i)
+        autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
+    autoMixControlSnapshotValid = true;
+
+    autoMixState.apply (AutoMixEvent::Arm);
+    autoMixState.apply (AutoMixEvent::BeginPriming);
+
+    if (! foundCurrent)
+    {
+        autoMixActiveDeck = 0;
+        autoMixTrackIndex = -1;
+        autoMixInitialLoad = true;
+        autoMixPlaybackObserved[0] = false;
+        decks[0]->loadFile (juce::File (autoMixSequence[0]));
+    }
+    else
+    {
+        if (! decks[autoMixActiveDeck]->engine.status.playing.load())
+            decks[autoMixActiveDeck]->engine.post (Cmd::Play);
+        autoMixPrimeNext();
+    }
+
+    autoMixPanel->setStatus ("PRIMING  /  " + crateName, true, false);
+}
+
+void MainComponent::autoMixPrimeNext()
+{
+    if (autoMixState.state() == AutoMixState::Handoff)
+        autoMixState.apply (AutoMixEvent::BeginPriming);
+    const auto handoff = makeAutoMixHandoffPlan (autoMixActiveDeck, autoMixTrackIndex,
+                                                   autoMixSequence.size());
+    if (! handoff.valid)
+    {
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        autoMixState.apply (AutoMixEvent::Fail);
+        autoMixPanel->setStatus ("FAULT  /  invalid crate sequence position", false, false);
+        return;
+    }
+    autoMixOutgoingDeck = handoff.outgoingDeck;
+    autoMixIncomingDeck = handoff.incomingDeck;
+    autoMixTargetIndex = handoff.nextIndex;
+    autoMixTransitionStarted = false;
+    autoMixIncomingStarted = false;
+    autoMixNextRequested = false;
+    autoMixPrerollStartMs = 0;
+    autoMixAlignmentStableTicks = 0;
+    if (! handoff.hasNext)
+    {
+        autoMixState.apply (AutoMixEvent::Stop);
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        autoMixPanel->setStatus ("END OF CRATE  /  programme continues", false, false);
+        return;
+    }
+    const juce::File next (autoMixSequence[autoMixTargetIndex]);
+    if (! next.existsAsFile())
+    {
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        autoMixState.apply (AutoMixEvent::Fail);
+        autoMixPanel->setStatus ("FAULT  /  playlist file missing", false, false);
+        return;
+    }
+
+    // The user may have loaded the next crate item onto the spare deck before
+    // pressing START. Adopt it; never reload/replace a correct preloaded track.
+    const auto incomingTrack = decks[autoMixIncomingDeck]->track();
+    const bool alreadyLoaded = incomingTrack != nullptr
+        && incomingTrack->path == next.getFullPathName()
+        && decks[autoMixIncomingDeck]->engine.status.loaded.load (std::memory_order_acquire);
+    autoMixPlaybackObserved[autoMixIncomingDeck] = alreadyLoaded
+        && decks[autoMixIncomingDeck]->engine.status.playing.load (std::memory_order_acquire);
+    if (! alreadyLoaded)
+        decks[autoMixIncomingDeck]->loadFile (next);
+    autoMixPanel->setStatus ("PRIMING  /  " + next.getFileNameWithoutExtension(), true, false);
+}
+
+void MainComponent::tickAutoMix()
+{
+    if (autoMixPanel == nullptr) return;
+    const auto state = autoMixState.state();
+    if (state == AutoMixState::Off || state == AutoMixState::Stopped
+        || state == AutoMixState::ManualTakeover || state == AutoMixState::Fault)
+        return;
+
+    // Play is posted to the audio thread. A stopped status immediately after
+    // posting is not a user pause; acknowledge actual playback before watching
+    // for a later stop/pause.
+    for (int d = 0; d < kNumDecks; ++d)
+        if (decks[d]->engine.status.playing.load (std::memory_order_acquire))
+            autoMixPlaybackObserved[d] = true;
+
+    // Any direct mixer/deck/effect parameter movement is a manual performance
+    // action. Release automation before it can fight the user's control.
+    if (autoMixControlSnapshotValid)
+    {
+        for (int i = 0; i < engine.params.size(); ++i)
+        {
+            if (std::abs (engine.params.at (i).get() - autoMixControlSnapshot[(size_t) i]) > 1.0e-4f)
+            {
+                autoMixTakeover (engine.params.at (i).id);
+                return;
+            }
+        }
+    }
+    if (decks[0]->engine.status.touched.load (std::memory_order_acquire)
+        || decks[1]->engine.status.touched.load (std::memory_order_acquire))
+    {
+        autoMixTakeover();
+        return;
+    }
+
+    if (state == AutoMixState::Held) return;
+
+    if (state == AutoMixState::Priming && ! autoMixInitialLoad
+        && autoMixStoppedDeckIsManualPause (
+            decks[autoMixActiveDeck]->engine.status.loaded.load (std::memory_order_acquire),
+            decks[autoMixActiveDeck]->engine.status.playing.load (std::memory_order_acquire),
+            decks[autoMixActiveDeck]->engine.status.ended.load (std::memory_order_acquire),
+            autoMixPlaybackObserved[autoMixActiveDeck]))
+    {
+        autoMixTakeover();
+        return;
+    }
+    if (state == AutoMixState::Mixing && autoMixTransitionStarted)
+    {
+        for (int d : { autoMixOutgoingDeck, autoMixIncomingDeck })
+            if (autoMixStoppedDeckIsManualPause (
+                    decks[d]->engine.status.loaded.load (std::memory_order_acquire),
+                    decks[d]->engine.status.playing.load (std::memory_order_acquire),
+                    decks[d]->engine.status.ended.load (std::memory_order_acquire),
+                    autoMixPlaybackObserved[d]))
+            {
+                autoMixTakeover();
+                return;
+            }
+    }
+
+    if (state == AutoMixState::Priming)
+    {
+        if (autoMixInitialLoad)
+        {
+            auto& initial = *decks[autoMixActiveDeck];
+            if (initial.loadStatus() == 0 && initial.engine.loadSettled())
+            {
+                const auto track = initial.track();
+                if (track != nullptr && initial.engine.status.loaded.load (std::memory_order_acquire)
+                    && track->path == autoMixSequence[0])
+                {
+                    initial.engine.post (Cmd::Play);
+                    autoMixInitialLoad = false;
+                    autoMixTrackIndex = 0;
+                    autoMixPrimeNext();
+                }
+                else if (initial.statusText == "ERROR")
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  first track could not load", false, false);
+                }
+            }
+            return;
+        }
+
+        auto& incoming = *decks[autoMixIncomingDeck];
+        if (incoming.loadStatus() == 0 && incoming.engine.loadSettled())
+        {
+            const auto track = incoming.track();
+            if (track != nullptr && incoming.engine.status.loaded.load (std::memory_order_acquire)
+                && autoMixTargetIndex >= 0 && track->path == autoMixSequence[autoMixTargetIndex])
+            {
+                const double gridOffset = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
+                const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
+                if (incoming.engine.status.reverse.load (std::memory_order_acquire))
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  incoming deck is in reverse; restore forward transport", false, false);
+                    return;
+                }
+                if (! std::isfinite (gridOffset) || trackFrames <= 1.0
+                    || gridOffset < 0.0 || gridOffset >= trackFrames - 1.0)
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  incoming IN grid is outside the track", false, false);
+                    return;
+                }
+                auto& outgoingEngine = decks[autoMixOutgoingDeck]->engine;
+                double masterBpm = outgoingEngine.effectiveBpm();
+                if (masterBpm < 20.0)
+                    masterBpm = outgoingEngine.gridBpm.load (std::memory_order_acquire)
+                              * (1.0 + outgoingEngine.pitch.load (std::memory_order_acquire));
+                if (! incoming.syncTempoForAutoMix (masterBpm))
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range", false, false);
+                    return;
+                }
+                for (int i = 0; i < engine.params.size(); ++i)
+                    autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
+                autoMixState.apply (AutoMixEvent::IncomingReady);
+                autoMixPanel->setStatus ("READY  /  " + track->title, true, false);
+            }
+            else if (incoming.statusText == "ERROR")
+            {
+                autoMixReleaseToManual (autoMixActiveDeck, false);
+                autoMixState.apply (AutoMixEvent::Fail);
+                autoMixPanel->setStatus ("FAULT  /  next track failed; current track retained", false, false);
+            }
+        }
+        return;
+    }
+
+    if (state == AutoMixState::Ready)
+    {
+        auto& outgoing = decks[autoMixOutgoingDeck]->engine;
+        const bool ended = outgoing.status.ended.load (std::memory_order_acquire);
+        if (outgoing.status.reverse.load (std::memory_order_acquire))
+        {
+            autoMixTakeover();
+            return;
+        }
+        if (autoMixStoppedDeckIsManualPause (
+                outgoing.status.loaded.load (std::memory_order_acquire),
+                outgoing.status.playing.load (std::memory_order_acquire),
+                ended, autoMixPlaybackObserved[autoMixOutgoingDeck]))
+        {
+            autoMixTakeover();
+            return;
+        }
+        if (outgoing.status.loopActive.load (std::memory_order_acquire)) return;
+        const double frames = outgoing.status.trackFrames.load (std::memory_order_relaxed);
+        const double position = outgoing.status.pos.load (std::memory_order_relaxed);
+        const double sr = outgoing.status.trackSR.load (std::memory_order_relaxed);
+        const double speed = std::max (0.05, std::abs (outgoing.status.speed.load (std::memory_order_relaxed)));
+        double bpm = outgoing.effectiveBpm();
+        if (bpm < 20.0)
+            bpm = outgoing.gridBpm.load (std::memory_order_acquire)
+                * (1.0 + outgoing.pitch.load (std::memory_order_acquire));
+        if (frames <= 0.0 || sr <= 0.0 || bpm < 20.0) return;
+        const auto timing = calculateAutoMixTiming (autoMixDefinition, bpm, bpm);
+        if (! timing.valid) return;
+        const double remaining = std::max (0.0, (frames - position) / (sr * speed));
+        auto& incoming = *decks[autoMixIncomingDeck];
+        if (incoming.engine.status.sourceFailure.load (std::memory_order_acquire))
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixPanel->setStatus ("FAULT  /  incoming audio source failed; programme retained", false, false);
+            return;
+        }
+        if (autoMixIncomingStarted
+            && autoMixStoppedDeckIsManualPause (
+                incoming.engine.status.loaded.load (std::memory_order_acquire),
+                incoming.engine.status.playing.load (std::memory_order_acquire),
+                incoming.engine.status.ended.load (std::memory_order_acquire),
+                autoMixPlaybackObserved[autoMixIncomingDeck]))
+        {
+            autoMixTakeover();
+            return;
+        }
+
+        // Spin the incoming platter to target speed while holding its playhead
+        // exactly at the configured IN point. The audio callback releases that
+        // hold on the same sample that starts both transition envelopes.
+        const double startTime = std::max (0.05, (double) incoming.engine.settings.startTime.load());
+        // Allow the full worst-case wait to the next bar plus platter spin-up.
+        // Otherwise the UI tick can discover readiness after the OUT window
+        // has already begun and silently shorten the requested OUT duration.
+        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
+        const double prerollLead = 60.0 * autoMixDefinition.beatsPerBar / bpm
+                                 + scheduleLead + startTime * 2.0 + 0.25;
+        if (! autoMixIncomingStarted && remaining <= timing.outgoingSeconds + prerollLead)
+        {
+            autoMixStartIncoming();
+            return;
+        }
+        if (autoMixIncomingStarted)
+        {
+            const double targetSpeed = 1.0 + incoming.engine.pitch.load (std::memory_order_acquire);
+            const double actualSpeed = incoming.engine.status.speed.load (std::memory_order_acquire);
+            const double firstBeat = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
+            const double currentPosition = incoming.engine.status.pos.load (std::memory_order_acquire);
+            const bool heldAtIN = incoming.engine.status.autoMixPositionHeld.load (std::memory_order_acquire);
+            if (autoMixAlignmentStableTicks > 0
+                && (! heldAtIN || std::abs (currentPosition - firstBeat) > 1.0))
+            {
+                autoMixTakeover();
+                return;
+            }
+            const bool aligned = heldAtIN
+                && incoming.engine.status.playing.load (std::memory_order_acquire)
+                && std::abs (actualSpeed - targetSpeed) <= 0.001
+                && std::abs (currentPosition - firstBeat) <= 1.0;
+            if (aligned)
+            {
+                ++autoMixAlignmentStableTicks;
+                autoMixPrerollStartMs = 0;
+            }
+            else
+            {
+                autoMixAlignmentStableTicks = 0;
+                const auto nowMs = juce::Time::getMillisecondCounter();
+                if (autoMixPrerollStartMs != 0
+                    && (std::uint32_t) (nowMs - autoMixPrerollStartMs) > 8000u)
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  incoming platter did not reach stable IN speed", false, false);
+                    return;
+                }
+            }
+            if (autoMixAlignmentStableTicks >= 2)
+            {
+                double delaySeconds = autoMixSecondsToNextBar (
+                    outgoing.beatPosition(), bpm, autoMixDefinition.beatsPerBar);
+                const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
+                if (delaySeconds < scheduleLead)
+                    delaySeconds += 60.0 * autoMixDefinition.beatsPerBar / bpm;
+                if (autoMixNextRequested || remaining <= timing.outgoingSeconds + delaySeconds)
+                    autoMixBeginTransition();
+            }
+        }
+        return;
+    }
+
+    if (state == AutoMixState::Mixing && autoMixTransitionStarted)
+    {
+        if (! engine.autoMixAutomationEnabled())
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixTransitionStarted = false;
+            autoMixPanel->setStatus ("FAULT  /  audio device changed; manual control restored", false, false);
+            return;
+        }
+        if (engine.autoMixFadeFinished (autoMixOutgoingDeck)
+            && engine.autoMixFadeFinished (autoMixIncomingDeck))
+        {
+            decks[autoMixOutgoingDeck]->engine.post (Cmd::Pause);
+            autoMixActiveDeck = autoMixIncomingDeck;
+            autoMixTrackIndex = autoMixTargetIndex;
+            autoMixState.apply (AutoMixEvent::CompleteHandoff);
+            autoMixTransitionStarted = false;
+            autoMixPrimeNext();
+        }
+    }
+}
+
+void MainComponent::autoMixStartIncoming()
+{
+    if (autoMixState.state() != AutoMixState::Ready || autoMixIncomingStarted) return;
+    auto& incoming = *decks[autoMixIncomingDeck];
+    engine.armAutoMixMuted (autoMixIncomingDeck);
+    const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
+    const double firstBeat = juce::jlimit (0.0, std::max (0.0, trackFrames - 1.0),
+        incoming.engine.gridOffsetFrames.load (std::memory_order_acquire));
+    const bool seekQueued = incoming.engine.post (Cmd::Seek, 0, firstBeat);
+    const bool primeQueued = seekQueued && incoming.engine.post (Cmd::AutoMixPrime);
+    if (! primeQueued)
+    {
+        autoMixIncomingStarted = true;
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        const auto prefix = "deck" + juce::String (autoMixIncomingDeck + 1) + ".";
+        engine.params[prefix + "pitch"].setActual (autoMixOriginalPitch[autoMixIncomingDeck]);
+        engine.params[prefix + "range"].setActual (autoMixOriginalRange[autoMixIncomingDeck]);
+        autoMixState.apply (AutoMixEvent::Fail);
+        autoMixPanel->setStatus ("FAULT  /  incoming deck command queue rejected preroll", false, false);
+        return;
+    }
+    autoMixPlaybackObserved[autoMixIncomingDeck] = false;
+    autoMixIncomingStarted = true;
+    autoMixPrerollStartMs = juce::Time::getMillisecondCounter();
+    if (autoMixPrerollStartMs == 0) autoMixPrerollStartMs = 1;
+    autoMixAlignmentStableTicks = 0;
+    autoMixPanel->setStatus ("SPIN-UP  /  incoming deck held at IN point", true, false);
+}
+
+void MainComponent::autoMixBeginTransition()
+{
+    if (autoMixState.state() != AutoMixState::Ready || autoMixTransitionStarted || ! autoMixIncomingStarted) return;
+    auto& outgoing = *decks[autoMixOutgoingDeck];
+    auto& incoming = *decks[autoMixIncomingDeck];
+    double outBpm = outgoing.engine.effectiveBpm();
+    if (outBpm < 20.0)
+        outBpm = outgoing.engine.gridBpm.load (std::memory_order_acquire)
+               * (1.0 + outgoing.engine.pitch.load (std::memory_order_acquire));
+    double inBpm = incoming.engine.effectiveBpm();
+    if (inBpm < 20.0)
+    {
+        const double base = incoming.engine.gridBpm.load (std::memory_order_acquire);
+        const auto match = calculateAutoMixTempoMatch (outBpm, base);
+        if (! match.valid)
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range", false, false);
+            return;
+        }
+        inBpm = match.effectiveBpm;
+    }
+    const auto timing = calculateAutoMixTiming (autoMixDefinition, outBpm, inBpm);
+    if (! timing.valid || engine.getSampleRate() <= 0.0)
+    {
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        autoMixState.apply (AutoMixEvent::Fail);
+        autoMixPanel->setStatus ("FAULT  /  BPM grid unavailable", false, false);
+        return;
+    }
+
+    const double frames = outgoing.engine.status.trackFrames.load (std::memory_order_relaxed);
+    const double position = outgoing.engine.status.pos.load (std::memory_order_relaxed);
+    const double sr = outgoing.engine.status.trackSR.load (std::memory_order_relaxed);
+    const double speed = std::max (0.05, std::abs (outgoing.engine.status.speed.load (std::memory_order_relaxed)));
+    const double remaining = frames > position && sr > 0.0 ? (frames - position) / (sr * speed) : timing.outgoingSeconds;
+
+    const bool outgoingEnded = outgoing.engine.status.ended.load (std::memory_order_acquire);
+    double delaySeconds = 0.0;
+    if (! outgoingEnded)
+    {
+        delaySeconds = autoMixSecondsToNextBar (outgoing.engine.beatPosition(), outBpm,
+                                                autoMixDefinition.beatsPerBar);
+        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
+        if (delaySeconds < scheduleLead)
+            delaySeconds += 60.0 * autoMixDefinition.beatsPerBar / outBpm;
+    }
+    double outgoingSeconds = outgoingEnded ? 0.05 : timing.outgoingSeconds;
+    if (! outgoingEnded)
+    {
+        const double availableOutWindow = remaining - delaySeconds;
+        // Only tolerate the small message-timer scheduling error. Never move
+        // the start off the next bar just to squeeze in a late/shortened fade.
+        if (availableOutWindow < 0.05 || availableOutWindow < timing.outgoingSeconds - 0.05)
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixPanel->setStatus ("FAULT  /  OUT window missed the next bar boundary; programme retained", false, false);
+            return;
+        }
+        outgoingSeconds = std::min (timing.outgoingSeconds, availableOutWindow);
+    }
+    const auto desiredStartSamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
+    const auto scheduleLeadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
+    const auto delaySamples = desiredStartSamples > scheduleLeadSamples
+        ? desiredStartSamples - scheduleLeadSamples : 0;
+    const auto outSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (outgoingSeconds * engine.getSampleRate()));
+    const auto inSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (timing.incomingSeconds * engine.getSampleRate()));
+    if (! engine.scheduleAutoMixTransition (autoMixOutgoingDeck, autoMixIncomingDeck,
+                                             delaySamples, outSamples, inSamples))
+    {
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        autoMixState.apply (AutoMixEvent::Fail);
+        autoMixPanel->setStatus ("FAULT  /  transition schedule rejected", false, false);
+        return;
+    }
+    autoMixNextRequested = false;
+    autoMixTransitionStarted = true;
+    autoMixState.apply (AutoMixEvent::BeginMix);
+    autoMixPanel->setStatus ("MIXING  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
+                             + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars", true, false);
+}
+
+void MainComponent::autoMixHoldOrResume()
+{
+    if (autoMixState.state() == AutoMixState::Held)
+    {
+        engine.setAutoMixHeld (false);
+        autoMixHeld = false;
+        autoMixState.apply (AutoMixEvent::Resume);
+    }
+    else
+    {
+        if (! autoMixState.apply (AutoMixEvent::Hold)) return;
+        engine.setAutoMixHeld (true);
+        autoMixHeld = true;
+    }
+    const auto s = autoMixState.state();
+    autoMixPanel->setStatus (s == AutoMixState::Held ? "HELD  /  playback continues" :
+                             s == AutoMixState::Ready ? "READY  /  next transition armed" : "MIXING  /  automation resumed",
+                             true, autoMixHeld);
+}
+
+void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransition, const juce::String& changedParam)
+{
+    autoMixControlSnapshotValid = false;
+    const bool stoppingUnreleasedIncoming = autoMixIncomingStarted
+        && (! autoMixTransitionStarted
+            || decks[autoMixIncomingDeck]->engine.status.autoMixPositionHeld.load (std::memory_order_acquire));
+    const int unreleasedIncomingDeck = autoMixIncomingDeck;
+    if (stoppingUnreleasedIncoming)
+        decks[unreleasedIncomingDeck]->engine.post (Cmd::Pause);
+    autoMixIncomingStarted = false;
+    autoMixPrerollStartMs = 0;
+    autoMixAlignmentStableTicks = 0;
+    for (int d = 0; d < kNumDecks; ++d)
+    {
+        const auto prefix = "deck" + juce::String (d + 1) + ".";
+        const bool userChangedThisPitch = changedParam == prefix + "pitch" || changedParam == prefix + "range";
+        // Never snap the live programme deck back to its old tempo: that
+        // would create an audible speed discontinuity at STOP/TAKE OVER/end.
+        // Restore only an inactive deck, unless the user explicitly changed it.
+        const bool deckWillBeInactive = ! decks[d]->engine.status.playing.load (std::memory_order_acquire)
+            || (stoppingUnreleasedIncoming && d == unreleasedIncomingDeck);
+        if (! userChangedThisPitch && deckWillBeInactive)
+        {
+            engine.params[prefix + "pitch"].setActual (autoMixOriginalPitch[d]);
+            engine.params[prefix + "range"].setActual (autoMixOriginalRange[d]);
+        }
+    }
+    double position = activeDeck == 0 ? 0.0 : 1.0;
+    if (preserveTransition && engine.autoMixAutomationEnabled())
+        position = engine.autoMixCrossfadePosition (autoMixOutgoingDeck, autoMixIncomingDeck);
+
+    const bool preserveXfPosition = changedParam == "xf.pos";
+    const bool preserveXfShape = changedParam == "xf.curve" || changedParam == "xf.reverse";
+    const bool preserveAssignments = changedParam == "deck1.xassign" || changedParam == "deck2.xassign";
+    if (! preserveXfShape)
+    {
+        engine.params["xf.curve"].setActual (0.0f);
+        engine.params["xf.reverse"].setActual (0.0f);
+    }
+    if (! preserveAssignments)
+    {
+        engine.params["deck1.xassign"].setActual (0.0f);
+        engine.params["deck2.xassign"].setActual (2.0f);
+    }
+    if (changedParam != "deck1.fader") engine.params["deck1.fader"].setActual (1.0f);
+    if (changedParam != "deck2.fader") engine.params["deck2.fader"].setActual (1.0f);
+    if (! preserveXfPosition) engine.params["xf.pos"].setActual ((float) position);
+    engine.clearAutoMixAutomation();
+}
+
+void MainComponent::autoMixTakeover (const juce::String& changedParam)
+{
+    if (autoMixState.state() == AutoMixState::Off || autoMixState.state() == AutoMixState::Stopped
+        || autoMixState.state() == AutoMixState::Fault || autoMixState.state() == AutoMixState::ManualTakeover)
+        return;
+    autoMixReleaseToManual (autoMixActiveDeck, autoMixTransitionStarted, changedParam);
+    autoMixState.apply (AutoMixEvent::TakeOver);
+    autoMixTransitionStarted = false;
+    autoMixHeld = false;
+    autoMixPanel->setStatus ("MANUAL TAKEOVER  /  automation released", false, false);
+}
+
+void MainComponent::autoMixNext()
+{
+    if (autoMixState.state() == AutoMixState::Ready)
+    {
+        autoMixNextRequested = true;
+        autoMixStartIncoming();
+    }
+}
+
+void MainComponent::autoMixStop()
+{
+    if (autoMixState.state() == AutoMixState::Off || autoMixState.state() == AutoMixState::Stopped)
+        return;
+    autoMixReleaseToManual (autoMixActiveDeck, autoMixTransitionStarted);
+    autoMixState.apply (AutoMixEvent::Stop);
+    autoMixTransitionStarted = false;
+    autoMixHeld = false;
+    autoMixPanel->setStatus ("STOPPED  /  decks continue under manual control", false, false);
+}
+
 void MainComponent::toggleRecord()
 {
     if (engine.isRecording()) { engine.stopRecording(); toast.setText ("Saved " + engine.recordingFile.getFullPathName(), juce::dontSendNotification); toastTicks = 240; return; }
@@ -164,6 +838,7 @@ void MainComponent::toggleRecord()
 void MainComponent::timerCallback()
 {
     for (auto& d : decks) d->tick();
+    tickAutoMix();
     surface->tick();
     recBtn.setToggleState (engine.isRecording(), juce::dontSendNotification);
     const double rs = engine.recordedSeconds();
@@ -261,7 +936,10 @@ void MainComponent::resized()
     panelHosts[7]->setBounds (waveA);
     panelHosts[3]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
     panelHosts[5]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
-    panelHosts[8]->setBounds (bottom);
+    const int autoMixWidth = juce::jlimit (330, 460, bottom.getWidth() / 3);
+    panelHosts[8]->setBounds (bottom.removeFromLeft (bottom.getWidth() - autoMixWidth - gap));
+    bottom.removeFromLeft (gap);
+    panelHosts[9]->setBounds (bottom);
 }
 
 void MainComponent::openSettings()

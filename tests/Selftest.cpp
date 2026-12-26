@@ -3,6 +3,7 @@
 // output is known independently of the implementation. Nothing here opens an audio device.
 #include "Selftest.h"
 #include "engine/AudioEngine.h"
+#include "engine/AutoMixCore.h"
 #include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
 #include "engine/JogController.h"
@@ -1678,6 +1679,522 @@ void testDecode()
     dir.deleteRecursively();
 }
 
+
+void testAutoMixStartupReconciliation()
+{
+    const int adjacentIndices[2] = { 0, 1 };
+    const bool bothLoaded[2] = { true, true };
+    const bool onlyAPlaying[2] = { true, false };
+    const auto adjacent = chooseAutoMixStartupPlan (adjacentIndices, bothLoaded, onlyAPlaying, 4);
+    check (adjacent.valid && adjacent.activeDeck == 0 && adjacent.activeIndex == 0
+               && adjacent.incomingDeck == 1 && adjacent.incomingIndex == 1
+               && adjacent.incomingAlreadyLoaded,
+           "AutoMix sequence: adopts the already-loaded next crate item instead of overwriting it");
+
+    const bool onlyBPlaying[2] = { false, true };
+    const auto next = chooseAutoMixStartupPlan (adjacentIndices, bothLoaded, onlyBPlaying, 4);
+    check (next.valid && next.activeDeck == 1 && next.activeIndex == 1
+               && next.incomingDeck == 0 && next.incomingIndex == 2
+               && ! next.incomingAlreadyLoaded,
+           "AutoMix sequence: alternates decks while advancing one shared crate index");
+
+    // Exercise the exact handoff planner called by autoMixPrimeNext for a
+    // full crate. Each completed transition changes the programme deck and
+    // advances exactly one entry; the terminal plan must not wrap.
+    int activeDeck = 0;
+    int currentIndex = 0;
+    bool allHandoffsCorrect = true;
+    for (int handoffNumber = 0; handoffNumber < 49; ++handoffNumber)
+    {
+        const auto plan = makeAutoMixHandoffPlan (activeDeck, currentIndex, 50);
+        allHandoffsCorrect = allHandoffsCorrect && plan.valid && plan.hasNext
+            && plan.outgoingDeck == activeDeck && plan.incomingDeck == 1 - activeDeck
+            && plan.nextIndex == handoffNumber + 1;
+        activeDeck = plan.incomingDeck;
+        currentIndex = plan.nextIndex;
+    }
+    const auto endPlan = makeAutoMixHandoffPlan (activeDeck, currentIndex, 50);
+    check (allHandoffsCorrect && endPlan.valid && ! endPlan.hasNext
+               && endPlan.nextIndex == 50 && endPlan.outgoingDeck == activeDeck
+               && endPlan.incomingDeck == 1 - activeDeck,
+           "AutoMix sequence: 50-entry crate advances through 49 alternating-deck handoffs and stops without wrapping");
+
+    // A common real startup is a currently playing intro track that is
+    // not in the selected crate. The first crate item must be primed on
+    // the opposite deck rather than faulting on currentIndex == -1.
+    const auto intro = makeAutoMixHandoffPlan (1, -1, 4);
+    check (intro.valid && intro.hasNext && intro.outgoingDeck == 1
+               && intro.incomingDeck == 0 && intro.nextIndex == 0,
+           "AutoMix sequence: a playing non-crate intro automatically primes crate item one");
+
+    const auto invalidBeforeStart = makeAutoMixHandoffPlan (1, -2, 4);
+    check (! invalidBeforeStart.valid,
+           "AutoMix sequence: indices before the intro sentinel are rejected");
+
+    // The same policy protects Priming, Ready, and Mixing from treating a
+    // not-yet-consumed Play command as a manual pause.
+    const bool queuedPlayWaits = ! autoMixStoppedDeckIsManualPause (true, false, false, false)
+        && autoMixStoppedDeckIsManualPause (true, false, false, true)
+        && ! autoMixStoppedDeckIsManualPause (true, false, true, true)
+        && ! autoMixStoppedDeckIsManualPause (false, false, false, true);
+    check (queuedPlayWaits,
+           "AutoMix startup: queued Play is not mistaken for an immediate manual pause");
+
+    const int reversedIndices[2] = { 2, 1 };
+    const bool bothPlaying[2] = { true, true };
+    const auto ordered = chooseAutoMixStartupPlan (reversedIndices, bothLoaded, bothPlaying, 4);
+    check (ordered.valid && ordered.activeDeck == 1 && ordered.activeIndex == 1,
+           "AutoMix sequence: simultaneous decks resolve to the earlier crate item");
+}
+
+void testAutoMixCore()
+{
+    AutoMixStateMachine state;
+    const bool startsOff = state.state() == AutoMixState::Off;
+    const bool cannotPrimeEarly = ! state.apply (AutoMixEvent::BeginPriming);
+    const bool armed = state.apply (AutoMixEvent::Arm) && state.state() == AutoMixState::Armed;
+    const bool priming = state.apply (AutoMixEvent::BeginPriming) && state.state() == AutoMixState::Priming;
+    const bool ready = state.apply (AutoMixEvent::IncomingReady) && state.state() == AutoMixState::Ready;
+    const bool mixing = state.apply (AutoMixEvent::BeginMix) && state.state() == AutoMixState::Mixing;
+    check (startsOff && cannotPrimeEarly && armed && priming && ready && mixing,
+           "AutoMix: explicit arm and load-ready state progression is enforced");
+
+    const bool held = state.apply (AutoMixEvent::Hold) && state.state() == AutoMixState::Held;
+    const bool heldCannotAdvance = ! state.apply (AutoMixEvent::CompleteHandoff);
+    const bool resumed = state.apply (AutoMixEvent::Resume) && state.state() == AutoMixState::Mixing;
+    const bool takeover = state.apply (AutoMixEvent::TakeOver) && state.state() == AutoMixState::ManualTakeover;
+    const bool takeoverTerminal = ! state.apply (AutoMixEvent::BeginPriming)
+                               && ! state.apply (AutoMixEvent::Fail);
+    const bool reset = state.apply (AutoMixEvent::Reset) && state.state() == AutoMixState::Off;
+    check (held && heldCannotAdvance && resumed && takeover && takeoverTerminal && reset,
+           "AutoMix: hold freezes state, manual takeover is terminal until explicit reset");
+
+    AutoMixTransitionDefinition definition;
+    definition.outgoingBars = 32;
+    definition.incomingBars = 8;
+    const auto timing = calculateAutoMixTiming (definition, 120.0, 128.0);
+    const bool separateWindows = timing.valid
+        && std::abs (timing.outgoingSeconds - 64.0) < 1.0e-9
+        && std::abs (timing.incomingSeconds - 15.0) < 1.0e-9
+        && std::abs (timing.overlapSeconds - 15.0) < 1.0e-9;
+    check (separateWindows, "AutoMix: OUT and IN use their own BPM and bar definitions",
+           "OUT=" + juce::String (timing.outgoingSeconds, 2) + "s IN=" + juce::String (timing.incomingSeconds, 2) + "s");
+
+    const double nextBar = autoMixSecondsToNextBar (6.5, 120.0, 4);
+    const double onBar = autoMixSecondsToNextBar (8.0, 120.0, 4);
+    const double beforeGrid = autoMixSecondsToNextBar (-0.5, 120.0, 4);
+    check (std::abs (nextBar - 0.75) < 1.0e-9 && onBar == 0.0
+           && std::abs (beforeGrid - 0.25) < 1.0e-9,
+           "AutoMix phrase timing: transition start resolves to the next 4/4 bar downbeat");
+
+    const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
+    const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
+    const auto halfTimeRejected = calculateAutoMixTempoMatch (120.0, 60.0);
+    check (pitchMatch.valid && std::abs (pitchMatch.effectiveBpm - 120.0) < 1.0e-8
+           && std::abs (pitchMatch.pitch) <= 1.0 && ! pitchRejected.valid && ! halfTimeRejected.valid,
+           "AutoMix tempo: matches within +/-16% and rejects extreme pitch correction");
+
+    const bool invalidGrid = ! calculateAutoMixTiming (definition, 0.0, 128.0).valid
+                          && ! calculateAutoMixTiming (definition, 120.0, std::numeric_limits<double>::quiet_NaN()).valid;
+    check (invalidGrid, "AutoMix: invalid or unavailable BPM refuses automatic transition timing");
+
+    const double out0 = autoMixOutgoingGain (0.0), outHalf = autoMixOutgoingGain (0.5), out1 = autoMixOutgoingGain (1.0);
+    const double in0 = autoMixIncomingGain (0.0), inHalf = autoMixIncomingGain (0.5), in1 = autoMixIncomingGain (1.0);
+    const bool envelopes = std::abs (out0 - 1.0) < 1.0e-9 && std::abs (out1) < 1.0e-9
+        && std::abs (in0) < 1.0e-9 && std::abs (in1 - 1.0) < 1.0e-9
+        && outHalf > 0.0 && inHalf > 0.0
+        && std::abs (outHalf * outHalf + inHalf * inHalf - 1.0) < 1.0e-9
+        && autoMixEnvelopeProgress (-1.0, 10.0) == 0.0
+        && autoMixEnvelopeProgress (11.0, 10.0) == 1.0;
+    check (envelopes, "AutoMix: independent equal-power envelopes are bounded and reach exact endpoints");
+}
+
+
+void testAutoMixAudioAutomation()
+{
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    juce::AudioBuffer<float> output (2, 512);
+
+    engine.armAutoMixMuted (1);
+    const bool mutedBeforeStart = engine.autoMixCurrentGain (1) == 0.0;
+    const bool accepted = engine.scheduleAutoMixTransition (0, 1, 0, 1024, 2048);
+    const int blocksToHalfProgress = (engine.autoMixScheduleLeadSamples() + 512 + 511) / 512;
+    for (int block = 0; block < blocksToHalfProgress; ++block)
+        engine.renderOffline (output);
+    const double outHalf = engine.autoMixCurrentGain (0);
+    const double inQuarter = engine.autoMixCurrentGain (1);
+    const bool independentProgress = accepted
+        && std::abs (outHalf - std::cos (0.5 * juce::MathConstants<double>::halfPi)) < 0.002
+        && std::abs (inQuarter - std::sin (0.25 * juce::MathConstants<double>::halfPi)) < 0.002;
+    check (mutedBeforeStart && independentProgress, "AutoMix audio: incoming deck stays muted during preroll and paired envelopes use independent durations",
+           "OUT=" + juce::String (outHalf, 3) + " IN=" + juce::String (inQuarter, 3));
+
+    engine.setAutoMixHeld (true);
+    engine.renderOffline (output);
+    const double heldOut = engine.autoMixCurrentGain (0);
+    const double heldIn = engine.autoMixCurrentGain (1);
+    const bool held = std::abs (heldOut - outHalf) < 1.0e-9 && std::abs (heldIn - inQuarter) < 1.0e-9;
+    engine.setAutoMixHeld (false);
+    engine.renderOffline (output);
+    engine.renderOffline (output);
+    engine.renderOffline (output);
+    engine.renderOffline (output);
+    const bool completed = engine.autoMixFadeFinished (0) && engine.autoMixFadeFinished (1)
+        && std::abs (engine.autoMixCurrentGain (0)) < 1.0e-9
+        && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-9;
+    check (held && completed, "AutoMix audio: HOLD freezes automation while playback clock resumes to exact endpoints");
+
+    // Re-arm the real AudioEngine envelope scheduler for every one of the
+    // 49 handoffs in a 50-track crate. This catches stale completed-envelope
+    // state or a deck-role swap that only works for the first transition.
+    int sequenceDeck = 0;
+    int sequenceIndex = 0;
+    bool allAudioHandoffsCompleted = true;
+    for (int handoff = 0; handoff < 49; ++handoff)
+    {
+        const auto plan = makeAutoMixHandoffPlan (sequenceDeck, sequenceIndex, 50);
+        const bool scheduled = plan.valid && plan.hasNext
+            && engine.scheduleAutoMixTransition (plan.outgoingDeck, plan.incomingDeck, 0, 256, 256);
+        engine.renderOffline (output);
+        engine.renderOffline (output); // one block reaches the safe start; the next runs the complete envelope
+        allAudioHandoffsCompleted = allAudioHandoffsCompleted && scheduled
+            && engine.autoMixFadeFinished (plan.outgoingDeck)
+            && engine.autoMixFadeFinished (plan.incomingDeck)
+            && std::abs (engine.autoMixCurrentGain (plan.outgoingDeck)) < 1.0e-9
+            && std::abs (engine.autoMixCurrentGain (plan.incomingDeck) - 1.0) < 1.0e-9;
+        sequenceDeck = plan.incomingDeck;
+        sequenceIndex = plan.nextIndex;
+    }
+    const auto finalPlan = makeAutoMixHandoffPlan (sequenceDeck, sequenceIndex, 50);
+    check (allAudioHandoffsCompleted && finalPlan.valid && ! finalPlan.hasNext,
+           "AutoMix audio: real envelope scheduler completes 49 consecutive alternating handoffs without stale state");
+
+    engine.clearAutoMixAutomation();
+    const bool released = ! engine.autoMixAutomationEnabled()
+        && std::abs (engine.autoMixCurrentGain (0) - 1.0) < 1.0e-9
+        && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-9;
+    check (released && ! engine.scheduleAutoMixTransition (0, 0, 0, 100, 100)
+                   && ! engine.scheduleAutoMixTransition (0, 1, 0, 0, 100),
+           "AutoMix audio: automation releases cleanly and rejects invalid deck/duration requests");
+}
+
+void testAutoMixDeckHandoffSequence()
+{
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    juce::AudioBuffer<float> output (2, 512);
+
+    // This drives the same two DeckEngine instances, load mailbox, command
+    // queues, beat alignment and AudioEngine envelope scheduler used by CHOOM.
+    // It deliberately avoids pretending to cover DeckController's asynchronous
+    // file decoder or MainComponent's message-thread state machine.
+    std::array<std::shared_ptr<TrackData>, 50> tracks;
+    for (int i = 0; i < (int) tracks.size(); ++i)
+    {
+        const double offset = 0.04 + (double) (i % 5) * 0.005;
+        tracks[(size_t) i] = clickTrack (120.0, offset, 1.5);
+        tracks[(size_t) i]->title = "automix_sequence_" + juce::String (i + 1);
+    }
+
+    int activeDeck = 0;
+    auto& first = engine.deck (activeDeck);
+    first.loadTrack (tracks[0]);
+    first.gridBpm.store (120.0);
+    first.gridOffsetFrames.store (0.04 * tracks[0]->sampleRate);
+    engine.renderOffline (output); // activate the first real deck load
+    first.post (Cmd::Play);
+    engine.renderOffline (output);
+
+    bool everyDeckLoadActivated = first.status.loaded.load() && first.status.playing.load();
+    bool everyIncomingDeckStarted = everyDeckLoadActivated;
+    bool everyTrackWasCorrect = true;
+    bool everyBeatWasAligned = true;
+    double worstPhaseErrorMs = 0.0;
+    bool everyEnvelopeCompleted = true;
+    int observedHandoffs = 0;
+
+    for (int index = 1; index < (int) tracks.size(); ++index)
+    {
+        const int incomingDeck = 1 - activeDeck;
+        auto& outgoing = engine.deck (activeDeck);
+        auto& incoming = engine.deck (incomingDeck);
+        const auto& track = tracks[(size_t) index];
+        const double gridOffset = (0.04 + (double) (index % 5) * 0.005) * track->sampleRate;
+
+        incoming.loadTrack (track);
+        incoming.gridBpm.store (120.0);
+        incoming.gridOffsetFrames.store (gridOffset);
+        engine.renderOffline (output); // the load mailbox is consumed by the audio thread
+        incoming.collectGarbage();
+
+        everyDeckLoadActivated = everyDeckLoadActivated && incoming.loadSettled()
+            && incoming.status.loaded.load() && incoming.getTrack() == track;
+        everyTrackWasCorrect = everyTrackWasCorrect && incoming.getTrack() == track;
+
+        // Match production: arm a zero-gain envelope, seek to IN, then spin the
+        // platter without advancing the playhead. Release is scheduled at OUT's
+        // next bar boundary, on the exact same sample as the paired fades.
+        engine.armAutoMixMuted (incomingDeck);
+        incoming.post (Cmd::Seek, 0, gridOffset);
+        incoming.post (Cmd::AutoMixPrime);
+        for (int settleBlock = 0; settleBlock < 48; ++settleBlock)
+            engine.renderOffline (output);
+        const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
+        const bool prerollAtINPoint = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0
+            && incoming.status.autoMixPositionHeld.load();
+        double barDelay = autoMixSecondsToNextBar (outgoing.beatPosition(), 120.0, 4);
+        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / SR;
+        if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / 120.0;
+        const auto desiredStartSamples = (std::uint64_t) std::llround (barDelay * SR);
+        const auto leadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
+        const auto delaySamples = desiredStartSamples - leadSamples;
+        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
+        const int blocksToStart = (int) (desiredStartSamples / 512);
+        const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 2;
+        for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
+        const bool heldThroughDelay = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
+        for (int block = blocksToStart; block < blocksToComplete; ++block) engine.renderOffline (output);
+
+        const double outgoingBeat = outgoing.beatPosition();
+        const double incomingBeat = incoming.beatPosition();
+        double phaseError = outgoingBeat - incomingBeat;
+        phaseError -= std::round (phaseError / 4.0) * 4.0;
+
+        const bool releasedAtTransition = ! incoming.status.autoMixPositionHeld.load();
+        everyIncomingDeckStarted = everyIncomingDeckStarted
+            && incoming.status.playing.load() && incoming.status.loaded.load();
+        everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint
+            && heldThroughDelay && releasedAtTransition;
+        const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
+        worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
+        everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
+            && phaseErrorMs < 12.0
+            && std::abs (incoming.status.speed.load() - 1.0) < 0.001;
+        everyEnvelopeCompleted = everyEnvelopeCompleted && scheduled
+            && engine.autoMixFadeFinished (activeDeck) && engine.autoMixFadeFinished (incomingDeck)
+            && std::abs (engine.autoMixCurrentGain (activeDeck)) < 1.0e-9
+            && std::abs (engine.autoMixCurrentGain (incomingDeck) - 1.0) < 1.0e-9;
+
+        outgoing.post (Cmd::Pause);
+        engine.renderOffline (output);
+        activeDeck = incomingDeck;
+        ++observedHandoffs;
+    }
+
+    const auto& finalTrack = tracks.back();
+    engine.deck (activeDeck).collectGarbage();
+    everyTrackWasCorrect = everyTrackWasCorrect
+        && engine.deck (activeDeck).getTrack() == finalTrack
+        && engine.deck (activeDeck).status.playing.load();
+
+    check (observedHandoffs == 49 && everyDeckLoadActivated && everyTrackWasCorrect,
+           "AutoMix deck integration: 50 distinct tracks activate through 49 real alternating deck loads",
+           "handoffs=" + juce::String (observedHandoffs));
+    check (everyIncomingDeckStarted,
+           "AutoMix deck integration: every incoming deck receives the production Seek/AutoMixPrime/scheduled-release command sequence");
+    check (everyBeatWasAligned,
+           "AutoMix deck integration: each incoming track is phase-aligned to the outgoing programme",
+           "phase tolerance=12 ms; worst=" + juce::String (worstPhaseErrorMs, 3) + " ms");
+    check (everyEnvelopeCompleted,
+           "AutoMix deck integration: each deck handoff completes both real AudioEngine envelopes at the correct endpoints");
+    engine.clearAutoMixAutomation();
+}
+
+void testAutoMixAsyncDeckLoadingSequence()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_automix_async_sequence");
+    dir.deleteRecursively();
+    dir.createDirectory();
+
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    juce::WavAudioFormat wav;
+    std::array<juce::File, 50> files;
+    std::array<double, 50> offsets {};
+    std::array<double, 50> bpms {};
+
+    bool fixturesWritten = true;
+    for (int i = 0; i < (int) files.size(); ++i)
+    {
+        offsets[(size_t) i] = 0.035 + (double) (i % 5) * 0.004;
+        bpms[(size_t) i] = 118.0 + (double) (i % 5) * 1.5; // small real tempo changes across the crate
+        // Keep the active programme comfortably longer than the simulated handoff window.
+        auto track = clickTrack (bpms[(size_t) i], offsets[(size_t) i], 5.0);
+        files[(size_t) i] = dir.getChildFile ("sequence_" + juce::String (i + 1) + ".wav");
+        std::unique_ptr<juce::FileOutputStream> stream (files[(size_t) i].createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> writer (stream ? wav.createWriterFor (stream.get(), 44100.0, 2, 16, {}, 0) : nullptr);
+        if (writer == nullptr) { fixturesWritten = false; break; }
+        stream.release();
+        if (! writer->writeFromAudioSampleBuffer (track->audio, 0, (int) track->numFrames))
+        { fixturesWritten = false; break; }
+    }
+
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    juce::ThreadPool pool (2);
+    Library library (dir);
+    for (int i = 0; i < (int) files.size() && fixturesWritten; ++i)
+    {
+        auto& info = library.addOrUpdate (files[(size_t) i], formats);
+        info.analysed = true;
+        info.bpm = bpms[(size_t) i];
+        info.gridOffset = offsets[(size_t) i];
+    }
+
+    DeckController deckA (0, engine, library, formats, pool);
+    DeckController deckB (1, engine, library, formats, pool);
+    DeckController* controllers[2] = { &deckA, &deckB };
+    juce::AudioBuffer<float> output (2, 512);
+    auto waitForLoadedFile = [&] (DeckController& controller, int deck, const juce::File& file)
+    {
+        for (int attempt = 0; attempt < 5000; ++attempt)
+        {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+            engine.renderOffline (output);
+            controller.tick();
+            const auto track = controller.track();
+            if (track != nullptr && track->path == file.getFullPathName()
+                && engine.deck (deck).loadSettled() && engine.deck (deck).status.loaded.load())
+                return true;
+            juce::Thread::sleep (1);
+        }
+        return false;
+    };
+
+    bool allFilesLoaded = fixturesWritten;
+    bool everyIncomingTrackPlayed = fixturesWritten;
+    bool everyIncomingPhaseAligned = fixturesWritten;
+    double worstAsyncPhaseErrorMs = 0.0;
+    int worstAsyncHandoff = -1;
+    double worstOutgoingPhase = -1.0, worstIncomingPhase = -1.0;
+    double worstOutgoingSpeed = 0.0, worstIncomingSpeed = 0.0;
+    double worstOutgoingBpm = 0.0, worstIncomingBpm = 0.0;
+    bool everyHandoffCompleted = fixturesWritten;
+    bool sequenceOrderPreserved = fixturesWritten;
+    int observedHandoffs = 0;
+    int activeDeck = 0;
+
+    if (fixturesWritten)
+    {
+        controllers[0]->loadFile (files[0]);
+        allFilesLoaded = waitForLoadedFile (*controllers[0], 0, files[0]);
+        sequenceOrderPreserved = allFilesLoaded && controllers[0]->track()->path == files[0].getFullPathName();
+        if (allFilesLoaded)
+        {
+            engine.deck (0).post (Cmd::Play);
+            engine.renderOffline (output);
+        }
+    }
+
+    for (int index = 1; index < (int) files.size() && allFilesLoaded; ++index)
+    {
+        const int incomingDeck = 1 - activeDeck;
+        auto& incomingController = *controllers[incomingDeck];
+        auto& incoming = engine.deck (incomingDeck);
+        auto& outgoing = engine.deck (activeDeck);
+
+        incomingController.loadFile (files[(size_t) index]);
+        const bool loaded = waitForLoadedFile (incomingController, incomingDeck, files[(size_t) index]);
+        allFilesLoaded = allFilesLoaded && loaded;
+        sequenceOrderPreserved = sequenceOrderPreserved && loaded
+            && incomingController.track() != nullptr
+            && incomingController.track()->path == files[(size_t) index].getFullPathName();
+
+        if (! loaded) break;
+
+        const double masterBpm = outgoing.effectiveBpm();
+        const bool tempoMatched = incomingController.syncTempoForAutoMix (masterBpm);
+        engine.renderOffline (output);
+        engine.armAutoMixMuted (incomingDeck);
+        incoming.post (Cmd::Seek, 0, offsets[(size_t) index] * 44100.0);
+        incoming.post (Cmd::AutoMixPrime);
+        // The platter reaches target speed while the playhead stays on IN.
+        for (int block = 0; block < 48; ++block) engine.renderOffline (output);
+        const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
+        const bool prerollAtINPoint = std::abs (incoming.status.pos.load()
+            - offsets[(size_t) index] * 44100.0) <= 1.0
+            && incoming.status.autoMixPositionHeld.load();
+        double barDelay = autoMixSecondsToNextBar (outgoing.beatPosition(), masterBpm, 4);
+        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / SR;
+        if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / masterBpm;
+        const auto desiredStartSamples = (std::uint64_t) std::llround (barDelay * SR);
+        const auto leadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
+        const auto delaySamples = desiredStartSamples - leadSamples;
+        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
+        const int blocksToStart = (int) (desiredStartSamples / 512);
+        const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 2;
+        for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
+        const bool heldThroughDelay = std::abs (incoming.status.pos.load()
+            - offsets[(size_t) index] * 44100.0) <= 1.0;
+        for (int block = blocksToStart; block < blocksToComplete; ++block) engine.renderOffline (output);
+
+        const bool releasedAtTransition = ! incoming.status.autoMixPositionHeld.load();
+        everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
+            && incoming.status.loaded.load() && prerollMuted && prerollAtINPoint
+            && heldThroughDelay && releasedAtTransition;
+        const double outgoingPhase = outgoing.beatPhase();
+        const double incomingPhase = incoming.beatPhase();
+        const double outgoingBeat = outgoing.beatPosition();
+        const double incomingBeat = incoming.beatPosition();
+        double phaseError = outgoingBeat - incomingBeat;
+        phaseError -= std::round (phaseError / 4.0) * 4.0;
+        const double phaseErrorMs = std::abs (phaseError * 60.0 / masterBpm) * 1000.0;
+        if (phaseErrorMs > worstAsyncPhaseErrorMs)
+        {
+            worstAsyncPhaseErrorMs = phaseErrorMs;
+            worstAsyncHandoff = index;
+            worstOutgoingPhase = outgoingPhase;
+            worstIncomingPhase = incomingPhase;
+            worstOutgoingSpeed = outgoing.status.speed.load();
+            worstIncomingSpeed = incoming.status.speed.load();
+            worstOutgoingBpm = outgoing.effectiveBpm();
+            worstIncomingBpm = incoming.effectiveBpm();
+        }
+        const double expectedIncomingSpeed = 1.0 + incoming.pitch.load (std::memory_order_acquire);
+        everyIncomingPhaseAligned = everyIncomingPhaseAligned && tempoMatched
+            && outgoingBeat >= 0.0 && incomingBeat >= 0.0
+            && phaseErrorMs < 12.0
+            && std::abs (incoming.status.speed.load() - expectedIncomingSpeed) < 0.001
+            && std::abs (incoming.pitch.load (std::memory_order_acquire)) <= 0.160001
+            && std::abs (incoming.effectiveBpm() - masterBpm) < 0.02;
+        everyHandoffCompleted = everyHandoffCompleted && scheduled
+            && engine.autoMixFadeFinished (activeDeck) && engine.autoMixFadeFinished (incomingDeck)
+            && std::abs (engine.autoMixCurrentGain (activeDeck)) < 1.0e-9
+            && std::abs (engine.autoMixCurrentGain (incomingDeck) - 1.0) < 1.0e-9;
+
+        outgoing.post (Cmd::Pause);
+        engine.renderOffline (output);
+        activeDeck = incomingDeck;
+        ++observedHandoffs;
+    }
+
+    const auto finalTrack = controllers[activeDeck]->track();
+    const bool finalTrackIsFifty = finalTrack != nullptr && finalTrack->path == files.back().getFullPathName()
+        && engine.deck (activeDeck).status.playing.load();
+
+    check (fixturesWritten && allFilesLoaded && sequenceOrderPreserved && observedHandoffs == 49,
+           "AutoMix async sequence: 50 real WAV files decode and activate in crate order across alternating DeckControllers",
+           "loaded=" + juce::String (allFilesLoaded ? "true" : "false") + " handoffs=" + juce::String (observedHandoffs));
+    check (everyIncomingTrackPlayed && finalTrackIsFifty,
+           "AutoMix async sequence: each incoming file starts on its assigned deck and track 50 remains the programme",
+           "final=" + (finalTrack != nullptr ? finalTrack->path : juce::String ("none")));
+    check (everyIncomingPhaseAligned,
+           "AutoMix async sequence: safe tempo match and phrase sync survive platter spin-up across all 49 handoffs",
+           "phase tolerance=12 ms; worst=" + juce::String (worstAsyncPhaseErrorMs, 3)
+               + " ms at handoff " + juce::String (worstAsyncHandoff + 1)
+               + "; phases=" + juce::String (worstOutgoingPhase, 6) + "/" + juce::String (worstIncomingPhase, 6)
+               + "; speeds=" + juce::String (worstOutgoingSpeed, 6) + "/" + juce::String (worstIncomingSpeed, 6)
+               + "; BPM=" + juce::String (worstOutgoingBpm, 4) + "/" + juce::String (worstIncomingBpm, 4));
+    check (everyHandoffCompleted,
+           "AutoMix async sequence: every asynchronous load is followed by a completed paired audio handoff");
+    deckA.unload();
+    deckB.unload();
+    DeckController::drainBackgroundJobs();
+    pool.removeAllJobs (true, -1);
+    dir.deleteRecursively();
+}
+
 void testSync()
 {
     {
@@ -1744,7 +2261,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {

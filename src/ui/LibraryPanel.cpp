@@ -314,7 +314,7 @@ void LibraryPanel::rowMenu (int row)
     m.showMenuAsync (juce::PopupMenu::Options(), [this, row, path] (int r)
     {
         if (r == 1) loadRow (row, 0); else if (r == 2) loadRow (row, 1);
-        else if (r == 3 && crateSel >= 2) { lib.crates[(size_t) crateSel - 2].paths.removeString (path); lib.markDirty(); lib.save(); refresh(); }
+        else if (r == 3 && crateSel >= 2) { lib.crates[(size_t) crateSel - 2].paths.removeString (path); lib.markDirty(); lib.save(); refresh(); if (onCratesChanged) onCratesChanged(); }
         else if (r == 4) analyseRow (row);
         else if (r == 5) { lib.remove (path); lib.save(); refresh(); }
         else if (r == 99) newCrate ({ path });
@@ -324,7 +324,7 @@ void LibraryPanel::rowMenu (int row)
 
 void LibraryPanel::addToCrate (const juce::String& name, int row)
 {
-    if (auto* c = lib.findCrate (name)) if (row >= 0 && row < (int) view.size()) { c->paths.addIfNotAlreadyThere (view[(size_t) row]->path); lib.markDirty(); lib.save(); refresh(); }
+    if (auto* c = lib.findCrate (name)) if (row >= 0 && row < (int) view.size()) { c->paths.addIfNotAlreadyThere (view[(size_t) row]->path); lib.markDirty(); lib.save(); refresh(); if (onCratesChanged) onCratesChanged(); }
 }
 
 void LibraryPanel::newCrate (const juce::StringArray& paths)
@@ -336,7 +336,7 @@ void LibraryPanel::newCrate (const juce::StringArray& paths)
     {
         if (r != 1 || sp == nullptr) return;
         const auto n = w->getTextEditorContents ("name").trim(); if (n.isEmpty() || sp->lib.findCrate (n)) return;
-        Crate c; c.name = n; c.paths = paths; sp->lib.crates.push_back (c); sp->lib.markDirty(); sp->lib.save(); sp->refresh();
+        Crate c; c.name = n; c.paths = paths; sp->lib.crates.push_back (c); sp->lib.markDirty(); sp->lib.save(); sp->refresh(); if (sp->onCratesChanged) sp->onCratesChanged();
     }), true);
 }
 
@@ -534,7 +534,7 @@ void LibraryPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
 void LibraryPanel::crateMenu (int row)
 {
     juce::PopupMenu m; m.addItem (1, "Delete crate");
-    m.showMenuAsync (juce::PopupMenu::Options(), [this, row] (int r) { if (r == 1 && row - 2 < (int) lib.crates.size()) { lib.crates.erase (lib.crates.begin() + (row - 2)); crateSel = 0; lib.markDirty(); lib.save(); refresh(); } });
+    m.showMenuAsync (juce::PopupMenu::Options(), [this, row] (int r) { if (r == 1 && row - 2 < (int) lib.crates.size()) { lib.crates.erase (lib.crates.begin() + (row - 2)); crateSel = 0; lib.markDirty(); lib.save(); refresh(); if (onCratesChanged) onCratesChanged(); } });
 }
 
 void LibraryPanel::paint (juce::Graphics& g)

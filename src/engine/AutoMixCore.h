@@ -1,0 +1,297 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+
+namespace choom
+{
+/** Pure, deterministic AutoMix timing and ownership primitives.
+    No JUCE objects, audio I/O, allocation, or thread ownership. */
+enum class AutoMixState
+{
+    Off, Armed, Priming, Ready, Mixing, Handoff, Held, ManualTakeover, Stopped, Fault
+};
+
+enum class AutoMixEvent
+{
+    Arm, BeginPriming, IncomingReady, BeginMix, CompleteHandoff,
+    Hold, Resume, TakeOver, Stop, Fail, Reset
+};
+
+class AutoMixStateMachine
+{
+public:
+    AutoMixState state() const noexcept { return current; }
+
+    bool apply (AutoMixEvent event) noexcept
+    {
+        if (event == AutoMixEvent::TakeOver)
+        {
+            if (current == AutoMixState::Off || current == AutoMixState::Stopped || current == AutoMixState::Fault)
+                return false;
+            current = AutoMixState::ManualTakeover;
+            return true;
+        }
+        if (event == AutoMixEvent::Stop)
+        {
+            if (current == AutoMixState::Off || current == AutoMixState::Stopped) return false;
+            current = AutoMixState::Stopped;
+            return true;
+        }
+        if (event == AutoMixEvent::Fail)
+        {
+            if (current == AutoMixState::Off || current == AutoMixState::Stopped || current == AutoMixState::ManualTakeover)
+                return false;
+            current = AutoMixState::Fault;
+            return true;
+        }
+        if (event == AutoMixEvent::Reset)
+        {
+            if (current != AutoMixState::Stopped && current != AutoMixState::Fault && current != AutoMixState::ManualTakeover)
+                return false;
+            current = AutoMixState::Off;
+            return true;
+        }
+        if (event == AutoMixEvent::Hold)
+        {
+            if (current != AutoMixState::Mixing && current != AutoMixState::Ready) return false;
+            heldFrom = current;
+            current = AutoMixState::Held;
+            return true;
+        }
+        if (event == AutoMixEvent::Resume)
+        {
+            if (current != AutoMixState::Held) return false;
+            current = heldFrom;
+            return true;
+        }
+
+        switch (current)
+        {
+            case AutoMixState::Off:
+                if (event == AutoMixEvent::Arm) { current = AutoMixState::Armed; return true; }
+                break;
+            case AutoMixState::Armed:
+                if (event == AutoMixEvent::BeginPriming) { current = AutoMixState::Priming; return true; }
+                break;
+            case AutoMixState::Priming:
+                if (event == AutoMixEvent::IncomingReady) { current = AutoMixState::Ready; return true; }
+                break;
+            case AutoMixState::Ready:
+                if (event == AutoMixEvent::BeginMix) { current = AutoMixState::Mixing; return true; }
+                break;
+            case AutoMixState::Mixing:
+                if (event == AutoMixEvent::CompleteHandoff) { current = AutoMixState::Handoff; return true; }
+                break;
+            case AutoMixState::Handoff:
+                if (event == AutoMixEvent::BeginPriming) { current = AutoMixState::Priming; return true; }
+                break;
+            default: break;
+        }
+        return false;
+    }
+
+private:
+    AutoMixState current = AutoMixState::Off;
+    AutoMixState heldFrom = AutoMixState::Ready;
+};
+
+/** Startup reconciliation: preserve a correctly preloaded adjacent crate item on the other deck. */
+struct AutoMixStartupPlan
+{
+    int activeDeck = 0;
+    int activeIndex = -1;
+    int incomingDeck = 1;
+    int incomingIndex = -1;
+    bool valid = false;
+    bool incomingAlreadyLoaded = false;
+};
+
+inline AutoMixStartupPlan chooseAutoMixStartupPlan (const int deckIndex[2],
+                                                     const bool deckLoaded[2],
+                                                     const bool deckPlaying[2],
+                                                     int sequenceSize) noexcept
+{
+    AutoMixStartupPlan p;
+    if (sequenceSize < 1) return p;
+
+    int selected = -1;
+    // If both decks are playing crate tracks, programme order wins: the earlier
+    // crate item is outgoing, regardless of which deck is physically A or B.
+    if (deckPlaying[0] && deckLoaded[0] && deckIndex[0] >= 0
+        && deckPlaying[1] && deckLoaded[1] && deckIndex[1] >= 0)
+        selected = deckIndex[0] <= deckIndex[1] ? 0 : 1;
+    else
+    {
+        for (int d = 0; d < 2; ++d)
+            if (deckPlaying[d] && deckLoaded[d] && deckIndex[d] >= 0)
+            { selected = d; break; }
+    }
+
+    if (selected < 0)
+        for (int d = 0; d < 2; ++d)
+            if (deckLoaded[d] && deckIndex[d] >= 0
+                && (selected < 0 || deckIndex[d] < deckIndex[selected]))
+                selected = d;
+
+    if (selected < 0)
+    {
+        p.valid = true; // No crate track loaded: caller loads sequence[0].
+        return p;
+    }
+
+    p.activeDeck = selected;
+    p.activeIndex = deckIndex[selected];
+    p.incomingDeck = 1 - selected;
+    p.incomingIndex = p.activeIndex + 1;
+    p.valid = p.activeIndex < sequenceSize;
+    p.incomingAlreadyLoaded = p.incomingIndex < sequenceSize
+        && deckLoaded[p.incomingDeck] && deckIndex[p.incomingDeck] == p.incomingIndex;
+    return p;
+}
+
+
+/** The single sequence-advance rule used after every completed handoff.
+    A valid plan always preserves the current programme deck; at the crate end
+    it reports no next item rather than wrapping or incrementing past the end. */
+struct AutoMixHandoffPlan
+{
+    int outgoingDeck = 0;
+    int incomingDeck = 1;
+    int nextIndex = -1;
+    bool valid = false;
+    bool hasNext = false;
+};
+
+inline AutoMixHandoffPlan makeAutoMixHandoffPlan (int activeDeck, int currentIndex,
+                                                  int sequenceSize) noexcept
+{
+    AutoMixHandoffPlan p;
+    // currentIndex == -1 represents a playing intro track that is not
+    // part of the selected crate. In that case the first crate item is next.
+    if (activeDeck < 0 || activeDeck > 1 || sequenceSize < 1
+        || currentIndex < -1 || currentIndex >= sequenceSize)
+        return p;
+    p.outgoingDeck = activeDeck;
+    p.incomingDeck = 1 - activeDeck;
+    p.nextIndex = currentIndex + 1;
+    p.valid = true;
+    p.hasNext = p.nextIndex < sequenceSize;
+    return p;
+}
+
+/** A queued Play is asynchronous; a stop is manual only after playback
+    has been observed for the current deck load. */
+inline bool autoMixStoppedDeckIsManualPause (bool loaded, bool playing, bool ended,
+                                              bool playbackObserved) noexcept
+{
+    return loaded && ! playing && ! ended && playbackObserved;
+}
+
+inline double autoMixSecondsToNextBar (double beatPosition, double bpm, int beatsPerBar = 4) noexcept
+{
+    if (! std::isfinite (beatPosition) || ! std::isfinite (bpm)
+        || bpm < 20.0 || bpm > 400.0 || beatsPerBar < 1)
+        return 0.0;
+    double withinBar = std::fmod (beatPosition, (double) beatsPerBar);
+    if (withinBar < 0.0) withinBar += beatsPerBar;
+    double beats = (double) beatsPerBar - withinBar;
+    if (beats >= beatsPerBar - 1.0e-8) beats = 0.0;
+    return beats * 60.0 / bpm;
+}
+
+struct AutoMixTempoMatch
+{
+    int rangeIndex = 0;
+    double pitch = 0.0;       // normalized control value for the selected pitch range
+    double effectiveBpm = 0.0;
+    bool valid = false;
+};
+
+/** AutoMix deliberately caps automatic tempo correction at +/-16%.
+    It does not fold half/double-time grids: a misidentified grid must be corrected
+    rather than hidden by a misleading pitch match. */
+inline AutoMixTempoMatch calculateAutoMixTempoMatch (double masterBpm, double trackBpm) noexcept
+{
+    AutoMixTempoMatch result;
+    if (! std::isfinite (masterBpm) || ! std::isfinite (trackBpm)
+        || masterBpm < 20.0 || masterBpm > 400.0
+        || trackBpm < 20.0 || trackBpm > 400.0)
+        return result;
+
+    const double ratio = masterBpm / trackBpm;
+    if (ratio < 0.84 || ratio > 1.16) return result;
+    const double correction = ratio - 1.0;
+    static constexpr double ranges[] = { 0.06, 0.10, 0.16 };
+    int rangeIndex = 2;
+    for (int i = 0; i < 2; ++i)
+        if (std::abs (correction) <= ranges[i] + 1.0e-9)
+        {
+            rangeIndex = i;
+            break;
+        }
+    result.rangeIndex = rangeIndex;
+    result.pitch = correction / ranges[rangeIndex];
+    result.effectiveBpm = trackBpm * (1.0 + correction);
+    result.valid = std::isfinite (result.pitch) && std::abs (result.pitch) <= 1.0 + 1.0e-9;
+    return result;
+}
+
+struct AutoMixTransitionDefinition
+{
+    int outgoingBars = 16;
+    int incomingBars = 16;
+    int beatsPerBar = 4;
+};
+
+struct AutoMixTransitionTiming
+{
+    double outgoingSeconds = 0.0;
+    double incomingSeconds = 0.0;
+    double overlapSeconds = 0.0;
+    bool valid = false;
+};
+
+/** OUT and IN are deliberately independent. The overlap is the shorter of their
+    two fade windows; the later envelope determines when the handoff is complete. */
+inline AutoMixTransitionTiming calculateAutoMixTiming (const AutoMixTransitionDefinition& d,
+                                                        double outgoingBpm, double incomingBpm) noexcept
+{
+    AutoMixTransitionTiming t;
+    if (d.outgoingBars < 1 || d.incomingBars < 1 || d.beatsPerBar < 1
+        || ! std::isfinite (outgoingBpm) || ! std::isfinite (incomingBpm)
+        || outgoingBpm < 20.0 || outgoingBpm > 400.0
+        || incomingBpm < 20.0 || incomingBpm > 400.0)
+        return t;
+
+    t.outgoingSeconds = (double) d.outgoingBars * d.beatsPerBar * 60.0 / outgoingBpm;
+    t.incomingSeconds = (double) d.incomingBars * d.beatsPerBar * 60.0 / incomingBpm;
+    if (! std::isfinite (t.outgoingSeconds) || ! std::isfinite (t.incomingSeconds)
+        || t.outgoingSeconds <= 0.0 || t.incomingSeconds <= 0.0)
+        return AutoMixTransitionTiming {};
+
+    t.overlapSeconds = std::min (t.outgoingSeconds, t.incomingSeconds);
+    t.valid = true;
+    return t;
+}
+
+inline double autoMixOutgoingGain (double progress) noexcept
+{
+    const double p = std::max (0.0, std::min (1.0, progress));
+    return std::cos (p * 1.57079632679489661923);
+}
+
+inline double autoMixIncomingGain (double progress) noexcept
+{
+    const double p = std::max (0.0, std::min (1.0, progress));
+    return std::sin (p * 1.57079632679489661923);
+}
+
+inline double autoMixEnvelopeProgress (double elapsedSeconds, double durationSeconds) noexcept
+{
+    if (! std::isfinite (elapsedSeconds) || ! std::isfinite (durationSeconds) || durationSeconds <= 0.0)
+        return 0.0;
+    return std::max (0.0, std::min (1.0, elapsedSeconds / durationSeconds));
+}
+}

@@ -1,4 +1,5 @@
 #include "DeckEngine.h"
+#include <limits>
 
 namespace choom
 {
@@ -68,10 +69,16 @@ double DeckEngine::nearestBeat (double frame) const
 
 double DeckEngine::beatPhase() const
 {
-    if (gridBpm.load() <= 1.0) return -1.0;
+    const double p = beatPosition();
+    return std::isfinite (p) ? p - std::floor (p) : -1.0;
+}
+
+double DeckEngine::beatPosition() const
+{
+    if (gridBpm.load() <= 1.0) return std::numeric_limits<double>::quiet_NaN();
     const double b = framesPerBeat(), g = gridOffsetFrames.load();
-    const double p = (pos - g) / b;     // audio-thread only: uses the live position
-    return p - std::floor (p);
+    const double p = status.pos.load (std::memory_order_acquire);
+    return (p - g) / b; // atomic position snapshot; safe for UI diagnostics and audio-thread sync
 }
 
 void DeckEngine::jumpTo (double newPos, bool declick)
@@ -98,6 +105,10 @@ void DeckEngine::drainCommands()
         auto* p = request->track.get();
         const auto serial = request->serial;
         track = p;
+        syncRequested.store (false, std::memory_order_release);
+        autoMixPositionHeld = false;
+        status.autoMixPositionHeld.store (false, std::memory_order_release);
+        autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
         pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
         status.trackFrames.store ((double) p->numFrames); status.trackSR.store (p->sampleRate);
@@ -120,9 +131,9 @@ void DeckEngine::applyCommand (const Command& c)
     auto q = [&] (double f) { return quant ? nearestBeat (f) : f; };
     switch (c.type)
     {
-        case Cmd::Play:       motorOn = true; braking = false; cuePreview = false; hotPreview = -1; status.ended.store (false); break;
-        case Cmd::Pause:      motorOn = false; cuePreview = false; hotPreview = -1; break;
-        case Cmd::TogglePlay: if (motorOn) { motorOn = false; } else { motorOn = true; status.ended.store (false); } cuePreview = false; hotPreview = -1; break;
+        case Cmd::Play:       motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); braking = false; cuePreview = false; hotPreview = -1; status.ended.store (false); break;
+        case Cmd::Pause:      motorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); cuePreview = false; hotPreview = -1; break;
+        case Cmd::TogglePlay: if (motorOn) { motorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); } else { motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); status.ended.store (false); } cuePreview = false; hotPreview = -1; break;
         case Cmd::CueDown:
         {
             const double cue = status.cue.load();
@@ -191,6 +202,21 @@ void DeckEngine::applyCommand (const Command& c)
             break;
         case Cmd::LoopClear:  loopOn = false; loopIn = loopOut = -1; break;
         case Cmd::SyncBeat:   syncRequested.store (true); break;
+        case Cmd::AutoMixPrime:
+            motorOn = true;
+            braking = false;
+            bendCur = bendTarget = 0.0f;
+            lastBendSerial = bendSerial.load (std::memory_order_acquire);
+            cuePreview = false;
+            hotPreview = -1;
+            loopOn = false;
+            loopIn = loopOut = -1;
+            status.loopActive.store (false, std::memory_order_release);
+            autoMixPositionHeld = true;
+            status.autoMixPositionHeld.store (true, std::memory_order_release);
+            autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
+            status.ended.store (false);
+            break;
     }
     status.loopIn.store (loopIn); status.loopOut.store (loopOut); status.loopActive.store (loopOn);
 }
@@ -224,7 +250,7 @@ bool DeckEngine::readFrame (double p, double frameVelocity, bool primaryDemand, 
     return true;
 }
 
-void DeckEngine::render (float* outL, float* outR, int n)
+void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockStartSample)
 {
     if (track == nullptr || track->numFrames == 0)
     {
@@ -269,6 +295,13 @@ void DeckEngine::render (float* outL, float* outR, int n)
 
     for (int i = 0; i < n; ++i)
     {
+        if (autoMixPositionHeld
+            && blockStartSample + (std::uint64_t) i >= autoMixReleaseSample.load (std::memory_order_acquire))
+        {
+            autoMixPositionHeld = false;
+            status.autoMixPositionHeld.store (false, std::memory_order_release);
+            autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
+        }
         const double frameStartPos = pos;
         const double frameStartSpeed = speed, frameStartSv = sv;
         const bool frameStartMotorOn = motorOn, frameStartEnded = status.ended.load (std::memory_order_relaxed);
@@ -293,7 +326,7 @@ void DeckEngine::render (float* outL, float* outR, int n)
             if (std::abs (ts - speed) < 1.0e-7) dv = ts - speed;
             speed += dv;
             sv = speed * srRatio;
-            pos += sv;
+            if (! autoMixPositionHeld) pos += sv;
             if (loopOn && loopOut > loopIn)
             {
                 if (sv > 0 && pos >= loopOut)      { ghostPos = pos; ghostSpeed = sv; ghostLeft = ghostTotal = 64; pos -= (loopOut - loopIn); }

@@ -1,5 +1,6 @@
 #pragma once
 #include "Common.h"
+#include <limits>
 #include "TrackData.h"
 
 namespace choom
@@ -39,9 +40,25 @@ public:
 
     // ---- audio thread
     void drainCommands();
-    void render (float* outL, float* outR, int n);
-    bool takeSyncRequest()                         { return syncRequested.exchange (false); }
+    void render (float* outL, float* outR, int n, std::uint64_t blockStartSample = 0);
+    void scheduleAutoMixRelease (std::uint64_t sample) noexcept
+        { autoMixReleaseSample.store (sample, std::memory_order_release); }
+    bool takeSyncRequest()
+    { 
+        if (! syncRequested.load (std::memory_order_acquire)) return false;
+        // A beat sync requested while the platter is stopped must not be consumed
+        // at zero speed. Wait until motor spin-up (and any bend) reaches its target,
+        // otherwise the one-shot phase correction is immediately invalidated by
+        // the remaining acceleration ramp.
+        const double direction = reverseHeld ? -1.0 : 1.0;
+        const double targetSpeed = direction * (1.0 + (double) pitch.load (std::memory_order_relaxed))
+                                   + (double) bendCur;
+        if (! motorOn || touched || std::abs (speed - targetSpeed) > 0.001)
+            return false;
+        return syncRequested.exchange (false, std::memory_order_acq_rel);
+    }
     double beatPhase() const;                      // 0..1 within the current beat (source-time), <0 if no grid
+    double beatPosition() const;                   // fractional beat count from the track grid origin, NaN if no grid
     void jumpBy (double frames)                    { jumpTo (pos + frames); }
     double framesPerBeat() const;
     double effectiveBpm() const                    { return status.effBpm.load(); }
@@ -51,7 +68,7 @@ public:
     {
         std::atomic<double> pos { 0 }, speed { 0 }, loopIn { -1 }, loopOut { -1 }, cue { 0 }, effBpm { 0 };
         std::atomic<double> trackFrames { 0 }, trackSR { 44100 };
-        std::atomic<bool> playing { false }, loopActive { false }, touched { false }, loaded { false }, cuePreview { false }, reverse { false }, ended { false };
+        std::atomic<bool> playing { false }, loopActive { false }, touched { false }, loaded { false }, cuePreview { false }, reverse { false }, ended { false }, autoMixPositionHeld { false };
         std::atomic<float> peakL { 0 }, peakR { 0 };
         std::atomic<double> hot[kNumHotCues];
         std::atomic<int>  loadSerial { 0 };
@@ -103,6 +120,8 @@ private:
     double loopIn = -1, loopOut = -1; bool loopOn = false;
     bool cuePreview = false; int hotPreview = -1;
     std::atomic<bool> syncRequested { false };
+    std::atomic<std::uint64_t> autoMixReleaseSample { std::numeric_limits<std::uint64_t>::max() };
+    bool autoMixPositionHeld = false;
     // click-free jumps
     double ghostPos = 0.0, ghostSpeed = 0.0; int ghostLeft = 0, ghostTotal = 192;
 };
