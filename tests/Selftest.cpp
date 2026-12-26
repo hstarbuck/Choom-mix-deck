@@ -2010,6 +2010,8 @@ void testAutoMixAsyncDeckLoadingSequence()
 
     bool allFilesLoaded = fixturesWritten;
     bool everyIncomingTrackPlayed = fixturesWritten;
+    bool everyIncomingPhaseAligned = fixturesWritten;
+    double worstAsyncPhaseErrorMs = 0.0;
     bool everyHandoffCompleted = fixturesWritten;
     bool sequenceOrderPreserved = fixturesWritten;
     int observedHandoffs = 0;
@@ -2049,10 +2051,19 @@ void testAutoMixAsyncDeckLoadingSequence()
         incoming.post (Cmd::SyncBeat);
         incoming.post (Cmd::Play);
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
-        for (int block = 0; block < 4; ++block) engine.renderOffline (output);
+        // Allow the real platter start ramp to finish before judging beat phase.
+        for (int block = 0; block < 48; ++block) engine.renderOffline (output);
 
         everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
             && incoming.status.loaded.load();
+        double phaseError = outgoing.beatPhase() - incoming.beatPhase();
+        phaseError -= std::round (phaseError);
+        const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
+        worstAsyncPhaseErrorMs = std::max (worstAsyncPhaseErrorMs, phaseErrorMs);
+        everyIncomingPhaseAligned = everyIncomingPhaseAligned
+            && outgoing.beatPhase() >= 0.0 && incoming.beatPhase() >= 0.0
+            && phaseErrorMs < 12.0
+            && std::abs (incoming.status.speed.load() - 1.0) < 0.001;
         everyHandoffCompleted = everyHandoffCompleted && scheduled
             && engine.autoMixFadeFinished (activeDeck) && engine.autoMixFadeFinished (incomingDeck)
             && std::abs (engine.autoMixCurrentGain (activeDeck)) < 1.0e-9
@@ -2074,6 +2085,9 @@ void testAutoMixAsyncDeckLoadingSequence()
     check (everyIncomingTrackPlayed && finalTrackIsFifty,
            "AutoMix async sequence: each incoming file starts on its assigned deck and track 50 remains the programme",
            "final=" + (finalTrack != nullptr ? finalTrack->path : juce::String ("none")));
+    check (everyIncomingPhaseAligned,
+           "AutoMix async sequence: DeckController tempo sync survives platter spin-up across all 49 handoffs",
+           "phase tolerance=12 ms; worst=" + juce::String (worstAsyncPhaseErrorMs, 3) + " ms");
     check (everyHandoffCompleted,
            "AutoMix async sequence: every asynchronous load is followed by a completed paired audio handoff");
     deckA.unload();
