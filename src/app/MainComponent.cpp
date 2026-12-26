@@ -480,9 +480,9 @@ void MainComponent::tickAutoMix()
             return;
         }
 
-        // Spin up and phase-lock the incoming platter while its audio envelope
-        // is hard-muted. This prevents the IN fade from being consumed during
-        // motor acceleration or before SyncBeat has actually been applied.
+        // Spin the incoming platter to target speed while holding its playhead
+        // exactly at the configured IN point. The audio callback releases that
+        // hold on the same sample that starts both transition envelopes.
         const double startTime = std::max (0.05, (double) incoming.engine.settings.startTime.load());
         // Allow the full worst-case wait to the next bar plus platter spin-up.
         // Otherwise the UI tick can discover readiness after the OUT window
@@ -543,15 +543,15 @@ void MainComponent::autoMixStartIncoming()
     if (autoMixState.state() != AutoMixState::Ready || autoMixIncomingStarted) return;
     auto& incoming = *decks[autoMixIncomingDeck];
     engine.armAutoMixMuted (autoMixIncomingDeck);
-    const double firstBeat = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
     const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
-    if (firstBeat > 0.0 && firstBeat < trackFrames)
-        incoming.engine.post (Cmd::Seek, 0, firstBeat);
+    const double firstBeat = juce::jlimit (0.0, std::max (0.0, trackFrames - 1.0),
+        incoming.engine.gridOffsetFrames.load (std::memory_order_acquire));
+    incoming.engine.post (Cmd::Seek, 0, firstBeat);
     autoMixPlaybackObserved[autoMixIncomingDeck] = false;
     incoming.engine.post (Cmd::AutoMixPrime);
     autoMixIncomingStarted = true;
     autoMixAlignmentStableTicks = 0;
-    autoMixPanel->setStatus ("ALIGNING  /  incoming deck muted until beat lock", true, false);
+    autoMixPanel->setStatus ("SPIN-UP  /  incoming deck held at IN point", true, false);
 }
 
 void MainComponent::autoMixBeginTransition()
