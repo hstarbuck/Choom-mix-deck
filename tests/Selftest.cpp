@@ -6,6 +6,7 @@
 #include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
 #include "ui/LibraryPanel.h"
+#include "ui/PanelHost.h"
 #include "engine/JogController.h"
 #include "engine/Eq3.h"
 #include "app/DeckController.h"
@@ -1460,6 +1461,30 @@ void testLimiter()
            "peak " + juce::String (quietPeak, 6) + " for 0.5 input");
 }
 
+void testPanelHostResizePreservesCollapse()
+{
+    juce::Component content;
+    ui::PanelHost host ("TEST PANEL", content);
+    host.setBounds (40, 50, 420, 260);
+
+    const bool startsExpanded = ! host.isCollapsed() && content.isVisible() && host.getHeight() == 260;
+    host.setCollapsed (true);
+    const bool collapsesToHeader = host.isCollapsed() && ! content.isVisible() && host.getHeight() == 25;
+
+    // Simulate the parent workspace being resized to twice its previous height.
+    host.resizeWorkspace (juce::Rectangle<int> (80, 90, 840, 25), 2.0f);
+    const bool remainsCollapsed = host.isCollapsed() && ! content.isVisible() && host.getHeight() == 25;
+
+    host.setCollapsed (false);
+    const bool restoresScaledHeight = ! host.isCollapsed() && content.isVisible() && host.getHeight() == 520;
+    check (startsExpanded && collapsesToHeader && remainsCollapsed && restoresScaledHeight,
+           "Workspace: resizing a collapsed panel preserves collapse and scales its restore height",
+           "initial=" + juce::String (startsExpanded ? "pass" : "fail")
+               + " collapsed=" + juce::String (collapsesToHeader ? "pass" : "fail")
+               + " afterResize=" + juce::String (remainsCollapsed ? "pass" : "fail")
+               + " restoredHeight=" + juce::String (restoresScaledHeight ? "pass" : "fail"));
+}
+
 void testLibraryPanelLoadButtons()
 {
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_panel_load_test");
@@ -2060,7 +2085,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "librarypanel", testLibraryPanelLoadButtons }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "librarypanel", testLibraryPanelLoadButtons }, { "panelresize", testPanelHostResizePreservesCollapse }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
