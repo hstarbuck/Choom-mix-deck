@@ -654,7 +654,11 @@ void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransit
     {
         const auto prefix = "deck" + juce::String (d + 1) + ".";
         const bool userChangedThisPitch = changedParam == prefix + "pitch" || changedParam == prefix + "range";
-        if (! userChangedThisPitch)
+        // Never snap the live programme deck back to its old tempo: that
+        // would create an audible speed discontinuity at STOP/TAKE OVER/end.
+        // Restore only an inactive deck, unless the user explicitly changed it.
+        if (! userChangedThisPitch
+            && ! decks[d]->engine.status.playing.load (std::memory_order_acquire))
         {
             engine.params[prefix + "pitch"].setActual (autoMixOriginalPitch[d]);
             engine.params[prefix + "range"].setActual (autoMixOriginalRange[d]);
