@@ -1,0 +1,192 @@
+#pragma once
+#include "LookAndFeel.h"
+#include "../library/Library.h"
+
+namespace choom::ui
+{
+class AutoMixPanel final : public juce::Component, private juce::ListBoxModel
+{
+public:
+    explicit AutoMixPanel (Library& library) : lib (library), queueList ("AutoMix sequence", this)
+    {
+        addAndMakeVisible (crateBox);
+        addAndMakeVisible (outBars);
+        addAndMakeVisible (inBars);
+        addAndMakeVisible (queueList);
+        addAndMakeVisible (startButton);
+        addAndMakeVisible (holdButton);
+        addAndMakeVisible (takeoverButton);
+        addAndMakeVisible (nextButton);
+        addAndMakeVisible (stopButton);
+        addAndMakeVisible (upButton);
+        addAndMakeVisible (downButton);
+        addAndMakeVisible (status);
+
+        crateBox.setTextWhenNothingSelected ("Choose a crate");
+        outBars.addItem ("OUT 8 bars", 8);
+        outBars.addItem ("OUT 16 bars", 16);
+        outBars.addItem ("OUT 32 bars", 32);
+        inBars.addItem ("IN 8 bars", 8);
+        inBars.addItem ("IN 16 bars", 16);
+        inBars.addItem ("IN 32 bars", 32);
+        outBars.setSelectedId (16, juce::dontSendNotification);
+        inBars.setSelectedId (16, juce::dontSendNotification);
+
+        startButton.setButtonText ("START AUTOMIX");
+        holdButton.setButtonText ("HOLD");
+        takeoverButton.setButtonText ("TAKE OVER");
+        nextButton.setButtonText ("NEXT");
+        stopButton.setButtonText ("STOP");
+        upButton.setButtonText ("UP");
+        downButton.setButtonText ("DOWN");
+        startButton.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
+        takeoverButton.setColour (juce::TextButton::buttonOnColourId, Col::amber);
+
+        crateBox.onChange = [this] { loadCrate(); };
+        startButton.onClick = [this]
+        {
+            if (onStart && crateBox.getSelectedId() > 0)
+                onStart (crateBox.getText(), sequence, outBars.getSelectedId(), inBars.getSelectedId());
+        };
+        holdButton.onClick = [this] { if (onHold) onHold(); };
+        takeoverButton.onClick = [this] { if (onTakeover) onTakeover(); };
+        nextButton.onClick = [this] { if (onNext) onNext(); };
+        stopButton.onClick = [this] { if (onStop) onStop(); };
+        upButton.onClick = [this] { moveSelected (-1); };
+        downButton.onClick = [this] { moveSelected (1); };
+
+        refreshCrates();
+        status.setText ("OFF  /  choose a crate", juce::dontSendNotification);
+        status.setColour (juce::Label::textColourId, Col::dim);
+        status.setFont (choom::mkFont (choom::FO (11.0f, juce::Font::bold)));
+    }
+
+    std::function<void (const juce::String&, const juce::StringArray&, int, int)> onStart;
+    std::function<void()> onHold, onTakeover, onNext, onStop;
+    std::function<void (const juce::StringArray&)> onSequenceChanged;
+
+    void refreshCrates()
+    {
+        const auto previous = crateBox.getText();
+        crateBox.clear (juce::dontSendNotification);
+        int id = 1;
+        for (const auto& crate : lib.crates)
+            crateBox.addItem (crate.name, id++);
+        if (crateBox.getNumItems() > 0)
+        {
+            const int oldId = crateBox.indexOfItemText (previous) + 1;
+            crateBox.setSelectedId (oldId > 0 ? oldId : 1, juce::dontSendNotification);
+            loadCrate();
+        }
+        else
+        {
+            sequence.clear();
+            queueList.updateContent();
+            startButton.setEnabled (false);
+        }
+    }
+
+    void setStatus (const juce::String& text, bool running = false, bool held = false)
+    {
+        status.setText (text, juce::dontSendNotification);
+        holdButton.setButtonText (held ? "RESUME" : "HOLD");
+        startButton.setEnabled (! running && sequence.size() >= 2);
+        crateBox.setEnabled (! running);
+        upButton.setEnabled (! running);
+        downButton.setEnabled (! running);
+        nextButton.setEnabled (running && ! held);
+        holdButton.setEnabled (running);
+        takeoverButton.setEnabled (running);
+        stopButton.setEnabled (running);
+    }
+
+    const juce::StringArray& getSequence() const noexcept { return sequence; }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Col::panel);
+        g.setColour (Col::edge);
+        g.drawRect (getLocalBounds());
+        g.setColour (Col::deckA);
+        g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
+        g.drawText ("AUTOMIX  /  TWO-DECK PERFORMANCE", 8, 4, getWidth() - 16, 18,
+                    juce::Justification::centredLeft);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (8);
+        r.removeFromTop (20);
+        auto source = r.removeFromTop (25);
+        crateBox.setBounds (source.removeFromTop (25));
+        r.removeFromTop (4);
+        auto timing = r.removeFromTop (24);
+        outBars.setBounds (timing.removeFromLeft (timing.getWidth() / 2).reduced (1));
+        inBars.setBounds (timing.reduced (1));
+        r.removeFromTop (4);
+        auto actions = r.removeFromBottom (27);
+        const int w = actions.getWidth() / 5;
+        startButton.setBounds (actions.removeFromLeft (w).reduced (1));
+        holdButton.setBounds (actions.removeFromLeft (w).reduced (1));
+        takeoverButton.setBounds (actions.removeFromLeft (w).reduced (1));
+        nextButton.setBounds (actions.removeFromLeft (w).reduced (1));
+        stopButton.setBounds (actions.reduced (1));
+        r.removeFromBottom (4);
+        auto reorder = r.removeFromBottom (22);
+        upButton.setBounds (reorder.removeFromLeft (44).reduced (1));
+        downButton.setBounds (reorder.removeFromLeft (54).reduced (1));
+        status.setBounds (reorder.reduced (2, 0));
+        r.removeFromBottom (3);
+        queueList.setBounds (r);
+    }
+
+private:
+    int getNumRows() override { return sequence.size(); }
+
+    void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
+    {
+        if (! juce::isPositiveAndBelow (row, sequence.size())) return;
+        if (selected) g.fillAll (Col::deckA.withAlpha (0.18f));
+        else if ((row & 1) != 0) g.fillAll (Col::panelHi.withAlpha (0.35f));
+        const juce::File file (sequence[row]);
+        auto* info = lib.find (sequence[row]);
+        const auto title = info != nullptr ? info->title : file.getFileNameWithoutExtension();
+        const auto artist = info != nullptr ? info->artist : juce::String();
+        g.setColour (selected ? Col::text : Col::dim);
+        g.setFont (choom::mkFont (choom::FO (10.5f, selected ? juce::Font::bold : juce::Font::plain)));
+        g.drawFittedText (juce::String (row + 1).paddedLeft ('0', 2) + "   " + title
+                          + (artist.isNotEmpty() ? "  /  " + artist : ""),
+                          5, 0, width - 10, height, juce::Justification::centredLeft, 1);
+    }
+
+    void loadCrate()
+    {
+        sequence.clear();
+        if (auto* crate = lib.findCrate (crateBox.getText()))
+            sequence = crate->paths;
+        queueList.updateContent();
+        if (sequence.size() > 0) queueList.selectRow (0);
+        startButton.setEnabled (sequence.size() >= 2);
+        if (onSequenceChanged) onSequenceChanged (sequence);
+    }
+
+    void moveSelected (int direction)
+    {
+        const int selected = queueList.getSelectedRow();
+        const int target = selected + direction;
+        if (! juce::isPositiveAndBelow (selected, sequence.size())
+            || ! juce::isPositiveAndBelow (target, sequence.size())) return;
+        sequence.swap (selected, target);
+        queueList.updateContent();
+        queueList.selectRow (target);
+        if (onSequenceChanged) onSequenceChanged (sequence);
+    }
+
+    Library& lib;
+    juce::ComboBox crateBox, outBars, inBars;
+    juce::ListBox queueList;
+    juce::TextButton startButton, holdButton, takeoverButton, nextButton, stopButton, upButton, downButton;
+    juce::Label status;
+    juce::StringArray sequence;
+};
+}
