@@ -70,12 +70,12 @@ double DeckEngine::nearestBeat (double frame) const
 double DeckEngine::beatPhase() const
 {
     const double p = beatPosition();
-    return p < 0.0 ? -1.0 : p - std::floor (p);
+    return std::isfinite (p) ? p - std::floor (p) : -1.0;
 }
 
 double DeckEngine::beatPosition() const
 {
-    if (gridBpm.load() <= 1.0) return -1.0;
+    if (gridBpm.load() <= 1.0) return std::numeric_limits<double>::quiet_NaN();
     const double b = framesPerBeat(), g = gridOffsetFrames.load();
     const double p = status.pos.load (std::memory_order_acquire);
     return (p - g) / b; // atomic position snapshot; safe for UI diagnostics and audio-thread sync
