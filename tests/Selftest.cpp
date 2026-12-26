@@ -1698,6 +1698,27 @@ void testAutoMixStartupReconciliation()
                && ! next.incomingAlreadyLoaded,
            "AutoMix sequence: alternates decks while advancing one shared crate index");
 
+    // Exercise the exact handoff planner called by autoMixPrimeNext for a
+    // full crate. Each completed transition changes the programme deck and
+    // advances exactly one entry; the terminal plan must not wrap.
+    int activeDeck = 0;
+    int currentIndex = 0;
+    bool allHandoffsCorrect = true;
+    for (int handoffNumber = 0; handoffNumber < 49; ++handoffNumber)
+    {
+        const auto plan = makeAutoMixHandoffPlan (activeDeck, currentIndex, 50);
+        allHandoffsCorrect = allHandoffsCorrect && plan.valid && plan.hasNext
+            && plan.outgoingDeck == activeDeck && plan.incomingDeck == 1 - activeDeck
+            && plan.nextIndex == handoffNumber + 1;
+        activeDeck = plan.incomingDeck;
+        currentIndex = plan.nextIndex;
+    }
+    const auto endPlan = makeAutoMixHandoffPlan (activeDeck, currentIndex, 50);
+    check (allHandoffsCorrect && endPlan.valid && ! endPlan.hasNext
+               && endPlan.nextIndex == 50 && endPlan.outgoingDeck == activeDeck
+               && endPlan.incomingDeck == 1 - activeDeck,
+           "AutoMix sequence: 50-entry crate advances through 49 alternating-deck handoffs and stops without wrapping");
+
     const int reversedIndices[2] = { 2, 1 };
     const bool bothPlaying[2] = { true, true };
     const auto ordered = chooseAutoMixStartupPlan (reversedIndices, bothLoaded, bothPlaying, 4);
