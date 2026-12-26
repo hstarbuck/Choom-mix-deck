@@ -1870,6 +1870,7 @@ void testAutoMixDeckHandoffSequence()
     bool everyIncomingDeckStarted = everyDeckLoadActivated;
     bool everyTrackWasCorrect = true;
     bool everyBeatWasAligned = true;
+    double worstPhaseErrorMs = 0.0;
     bool everyEnvelopeCompleted = true;
     int observedHandoffs = 0;
 
@@ -1901,7 +1902,11 @@ void testAutoMixDeckHandoffSequence()
         incoming.post (Cmd::Play);
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
         engine.renderOffline (output);
-        engine.renderOffline (output);
+        // The incoming platter starts from rest. SyncBeat is deliberately held
+        // until its motor reaches commanded speed; render beyond the configured
+        // spin-up so the assertion measures settled musical phase, not startup ramp.
+        for (int settleBlock = 0; settleBlock < 48; ++settleBlock)
+            engine.renderOffline (output);
 
         const double outgoingPhase = outgoing.beatPhase();
         const double incomingPhase = incoming.beatPhase();
@@ -1910,8 +1915,11 @@ void testAutoMixDeckHandoffSequence()
 
         everyIncomingDeckStarted = everyIncomingDeckStarted
             && incoming.status.playing.load() && incoming.status.loaded.load();
+        const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
+        worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
         everyBeatWasAligned = everyBeatWasAligned && outgoingPhase >= 0.0 && incomingPhase >= 0.0
-            && std::abs (phaseError * 60.0 / 120.0) < 0.012;
+            && phaseErrorMs < 12.0
+            && std::abs (incoming.status.speed.load() - 1.0) < 0.001;
         everyEnvelopeCompleted = everyEnvelopeCompleted && scheduled
             && engine.autoMixFadeFinished (activeDeck) && engine.autoMixFadeFinished (incomingDeck)
             && std::abs (engine.autoMixCurrentGain (activeDeck)) < 1.0e-9
@@ -1936,7 +1944,7 @@ void testAutoMixDeckHandoffSequence()
            "AutoMix deck integration: every incoming deck receives the production Seek/SyncBeat/Play command sequence");
     check (everyBeatWasAligned,
            "AutoMix deck integration: each incoming track is phase-aligned to the outgoing programme",
-           "phase tolerance=12 ms");
+           "phase tolerance=12 ms; worst=" + juce::String (worstPhaseErrorMs, 3) + " ms");
     check (everyEnvelopeCompleted,
            "AutoMix deck integration: each deck handoff completes both real AudioEngine envelopes at the correct endpoints");
     engine.clearAutoMixAutomation();
