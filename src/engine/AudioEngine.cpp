@@ -281,6 +281,29 @@ bool AudioEngine::scheduleAutoMixFade (int deckIndex, bool fadeIn, std::uint64_t
     return true;
 }
 
+bool AudioEngine::scheduleAutoMixTransition (int outgoingDeck, int incomingDeck, std::uint64_t delaySamples,
+                                                  std::uint64_t outgoingDuration, std::uint64_t incomingDuration) noexcept
+{
+    if (outgoingDeck < 0 || outgoingDeck >= kNumDecks || incomingDeck < 0 || incomingDeck >= kNumDecks
+        || outgoingDeck == incomingDeck || outgoingDuration == 0 || incomingDuration == 0)
+        return false;
+    const auto start = autoMixSampleClock.load (std::memory_order_acquire) + delaySamples;
+    auto& outgoing = autoMixEnvelope[outgoingDeck];
+    auto& incoming = autoMixEnvelope[incomingDeck];
+    outgoing.phase.store (0, std::memory_order_release);
+    incoming.phase.store (0, std::memory_order_release);
+    outgoing.fadeIn.store (false, std::memory_order_relaxed);
+    incoming.fadeIn.store (true, std::memory_order_relaxed);
+    outgoing.startSample.store (start, std::memory_order_relaxed);
+    incoming.startSample.store (start, std::memory_order_relaxed);
+    outgoing.durationSamples.store (outgoingDuration, std::memory_order_relaxed);
+    incoming.durationSamples.store (incomingDuration, std::memory_order_relaxed);
+    outgoing.phase.store (1, std::memory_order_release);
+    incoming.phase.store (1, std::memory_order_release);
+    autoMixEnabled.store (true, std::memory_order_release);
+    return true;
+}
+
 void AudioEngine::clearAutoMixAutomation() noexcept
 {
     autoMixHeld.store (false, std::memory_order_release);
