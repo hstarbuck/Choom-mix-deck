@@ -46,6 +46,17 @@ public:
 
     double getSampleRate() const { return sampleRate; }
 
+    // AutoMix envelope scheduling is lock-free from the UI and evaluated per sample
+    // by the audio thread. Deck playback remains owned by DeckEngine.
+    bool scheduleAutoMixFade (int deckIndex, bool fadeIn, std::uint64_t delaySamples,
+                              std::uint64_t durationSamples) noexcept;
+    void setAutoMixHeld (bool held) noexcept { autoMixHeld.store (held, std::memory_order_release); }
+    void clearAutoMixAutomation() noexcept;
+    bool autoMixAutomationEnabled() const noexcept { return autoMixEnabled.load (std::memory_order_acquire); }
+    bool autoMixFadeFinished (int deckIndex) const noexcept;
+    double autoMixCurrentGain (int deckIndex) const noexcept;
+    double autoMixCrossfadePosition (int outgoingDeck, int incomingDeck) const noexcept;
+
 private:
     void processChunk (float* const* outs, int numOuts, int n);
     void alignBeat (int d);
@@ -67,6 +78,16 @@ private:
 
     juce::AudioBuffer<float> buf[kNumDecks], cueBus, masterBus, hpBus;
     double sampleRate = 44100.0;
+
+    struct AutoMixEnvelope
+    {
+        std::atomic<std::uint64_t> startSample { 0 }, durationSamples { 0 };
+        std::atomic<int> phase { 0 }; // 0 idle, 1 running, 2 completed (endpoint held)
+        std::atomic<bool> fadeIn { false };
+    } autoMixEnvelope[kNumDecks];
+    std::atomic<std::uint64_t> autoMixSampleClock { 0 };
+    std::atomic<bool> autoMixEnabled { false }, autoMixHeld { false };
+    float autoMixGainAtSample (int deckIndex, std::uint64_t sample) noexcept;
 
     juce::TimeSliceThread writerThread { "CHOOM recorder" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> threadedWriter;
