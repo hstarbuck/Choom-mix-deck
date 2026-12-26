@@ -499,8 +499,9 @@ void MainComponent::tickAutoMix()
         // Allow the full worst-case wait to the next bar plus platter spin-up.
         // Otherwise the UI tick can discover readiness after the OUT window
         // has already begun and silently shorten the requested OUT duration.
+        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
         const double prerollLead = 60.0 * autoMixDefinition.beatsPerBar / bpm
-                                 + startTime * 2.0 + 0.25;
+                                 + scheduleLead + startTime * 2.0 + 0.25;
         if (! autoMixIncomingStarted && remaining <= timing.outgoingSeconds + prerollLead)
         {
             autoMixStartIncoming();
@@ -518,8 +519,11 @@ void MainComponent::tickAutoMix()
             autoMixAlignmentStableTicks = aligned ? autoMixAlignmentStableTicks + 1 : 0;
             if (autoMixAlignmentStableTicks >= 2)
             {
-                const double delaySeconds = autoMixSecondsToNextBar (
+                double delaySeconds = autoMixSecondsToNextBar (
                     outgoing.beatPosition(), bpm, autoMixDefinition.beatsPerBar);
+                const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
+                if (delaySeconds < scheduleLead)
+                    delaySeconds += 60.0 * autoMixDefinition.beatsPerBar / bpm;
                 if (autoMixNextRequested || remaining <= timing.outgoingSeconds + delaySeconds)
                     autoMixBeginTransition();
             }
@@ -613,8 +617,13 @@ void MainComponent::autoMixBeginTransition()
     const bool outgoingEnded = outgoing.engine.status.ended.load (std::memory_order_acquire);
     double delaySeconds = 0.0;
     if (! outgoingEnded)
+    {
         delaySeconds = autoMixSecondsToNextBar (outgoing.engine.beatPosition(), outBpm,
                                                 autoMixDefinition.beatsPerBar);
+        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
+        if (delaySeconds < scheduleLead)
+            delaySeconds += 60.0 * autoMixDefinition.beatsPerBar / outBpm;
+    }
     double outgoingSeconds = outgoingEnded ? 0.05 : timing.outgoingSeconds;
     if (! outgoingEnded)
     {
@@ -630,7 +639,10 @@ void MainComponent::autoMixBeginTransition()
         }
         outgoingSeconds = std::min (timing.outgoingSeconds, availableOutWindow);
     }
-    const auto delaySamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
+    const auto desiredStartSamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
+    const auto scheduleLeadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
+    const auto delaySamples = desiredStartSamples > scheduleLeadSamples
+        ? desiredStartSamples - scheduleLeadSamples : 0;
     const auto outSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (outgoingSeconds * engine.getSampleRate()));
     const auto inSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (timing.incomingSeconds * engine.getSampleRate()));
     if (! engine.scheduleAutoMixTransition (autoMixOutgoingDeck, autoMixIncomingDeck,
