@@ -55,6 +55,7 @@ public:
         return syncRequested.exchange (false, std::memory_order_acq_rel);
     }
     double beatPhase() const;                      // 0..1 within the current beat (source-time), <0 if no grid
+    double beatPosition() const;                   // fractional beat count from the track grid origin, <0 if no grid
     void jumpBy (double frames)                    { jumpTo (pos + frames); }
     double framesPerBeat() const;
     double effectiveBpm() const                    { return status.effBpm.load(); }
