@@ -3,6 +3,7 @@
 // output is known independently of the implementation. Nothing here opens an audio device.
 #include "Selftest.h"
 #include "engine/AudioEngine.h"
+#include "engine/AutoMixCore.h"
 #include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
 #include "engine/JogController.h"
@@ -1676,6 +1677,55 @@ void testDecode()
         else logf ("[SKIP] Decode mp3: neither lame nor an FFmpeg libmp3lame encoder is available\n");
     }
     dir.deleteRecursively();
+}
+
+
+void testAutoMixCore()
+{
+    AutoMixStateMachine state;
+    const bool startsOff = state.state() == AutoMixState::Off;
+    const bool cannotPrimeEarly = ! state.apply (AutoMixEvent::BeginPriming);
+    const bool armed = state.apply (AutoMixEvent::Arm) && state.state() == AutoMixState::Armed;
+    const bool priming = state.apply (AutoMixEvent::BeginPriming) && state.state() == AutoMixState::Priming;
+    const bool ready = state.apply (AutoMixEvent::IncomingReady) && state.state() == AutoMixState::Ready;
+    const bool mixing = state.apply (AutoMixEvent::BeginMix) && state.state() == AutoMixState::Mixing;
+    check (startsOff && cannotPrimeEarly && armed && priming && ready && mixing,
+           "AutoMix: explicit arm and load-ready state progression is enforced");
+
+    const bool held = state.apply (AutoMixEvent::Hold) && state.state() == AutoMixState::Held;
+    const bool heldCannotAdvance = ! state.apply (AutoMixEvent::CompleteHandoff);
+    const bool resumed = state.apply (AutoMixEvent::Resume) && state.state() == AutoMixState::Mixing;
+    const bool takeover = state.apply (AutoMixEvent::TakeOver) && state.state() == AutoMixState::ManualTakeover;
+    const bool takeoverTerminal = ! state.apply (AutoMixEvent::BeginPriming)
+                               && ! state.apply (AutoMixEvent::Fail);
+    const bool reset = state.apply (AutoMixEvent::Reset) && state.state() == AutoMixState::Off;
+    check (held && heldCannotAdvance && resumed && takeover && takeoverTerminal && reset,
+           "AutoMix: hold freezes state, manual takeover is terminal until explicit reset");
+
+    AutoMixTransitionDefinition definition;
+    definition.outgoingBars = 32;
+    definition.incomingBars = 8;
+    const auto timing = calculateAutoMixTiming (definition, 120.0, 128.0);
+    const bool separateWindows = timing.valid
+        && std::abs (timing.outgoingSeconds - 64.0) < 1.0e-9
+        && std::abs (timing.incomingSeconds - 15.0) < 1.0e-9
+        && std::abs (timing.overlapSeconds - 15.0) < 1.0e-9;
+    check (separateWindows, "AutoMix: OUT and IN use their own BPM and bar definitions",
+           "OUT=" + juce::String (timing.outgoingSeconds, 2) + "s IN=" + juce::String (timing.incomingSeconds, 2) + "s");
+
+    const bool invalidGrid = ! calculateAutoMixTiming (definition, 0.0, 128.0).valid
+                          && ! calculateAutoMixTiming (definition, 120.0, std::numeric_limits<double>::quiet_NaN()).valid;
+    check (invalidGrid, "AutoMix: invalid or unavailable BPM refuses automatic transition timing");
+
+    const double out0 = autoMixOutgoingGain (0.0), outHalf = autoMixOutgoingGain (0.5), out1 = autoMixOutgoingGain (1.0);
+    const double in0 = autoMixIncomingGain (0.0), inHalf = autoMixIncomingGain (0.5), in1 = autoMixIncomingGain (1.0);
+    const bool envelopes = std::abs (out0 - 1.0) < 1.0e-9 && std::abs (out1) < 1.0e-9
+        && std::abs (in0) < 1.0e-9 && std::abs (in1 - 1.0) < 1.0e-9
+        && outHalf > 0.0 && inHalf > 0.0
+        && std::abs (outHalf * outHalf + inHalf * inHalf - 1.0) < 1.0e-9
+        && autoMixEnvelopeProgress (-1.0, 10.0) == 0.0
+        && autoMixEnvelopeProgress (11.0, 10.0) == 1.0;
+    check (envelopes, "AutoMix: independent equal-power envelopes are bounded and reach exact endpoints");
 }
 
 void testSync()
