@@ -63,7 +63,6 @@ public:
 private:
     void processChunk (float* const* outs, int numOuts, int n);
     void alignBeat (int d);
-    void alignPhrase (int d);
     FxSnapshot snapshot (int unit, int bitIndex, double bpm) const;
     static void crossGains (float p, int curve, float slope, bool reverse, float& gA, float& gB) noexcept;
 
