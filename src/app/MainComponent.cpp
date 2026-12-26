@@ -200,6 +200,7 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     autoMixInitialLoad = false;
     autoMixHeld = false;
     autoMixTransitionStarted = false;
+    autoMixControlSnapshotValid = false;
     engine.clearAutoMixAutomation();
 
     autoMixActiveDeck = 0;
@@ -241,6 +242,10 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     engine.params["xf.curve"].setActual (0.0f);
     engine.params["xf.reverse"].setActual (0.0f);
     engine.params["xf.pos"].setActual (autoMixActiveDeck == 0 ? 0.0f : 1.0f);
+    autoMixControlSnapshot.resize ((size_t) engine.params.size());
+    for (int i = 0; i < engine.params.size(); ++i)
+        autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
+    autoMixControlSnapshotValid = true;
 
     autoMixState.apply (AutoMixEvent::Arm);
     autoMixState.apply (AutoMixEvent::BeginPriming);
@@ -296,6 +301,26 @@ void MainComponent::tickAutoMix()
         || state == AutoMixState::ManualTakeover || state == AutoMixState::Fault)
         return;
 
+    // Any direct mixer/deck/effect parameter movement is a manual performance
+    // action. Release automation before it can fight the user's control.
+    if (autoMixControlSnapshotValid)
+    {
+        for (int i = 0; i < engine.params.size(); ++i)
+        {
+            if (std::abs (engine.params.at (i).get() - autoMixControlSnapshot[(size_t) i]) > 1.0e-4f)
+            {
+                autoMixTakeover();
+                return;
+            }
+        }
+    }
+    if (decks[0]->engine.status.touched.load (std::memory_order_acquire)
+        || decks[1]->engine.status.touched.load (std::memory_order_acquire))
+    {
+        autoMixTakeover();
+        return;
+    }
+
     if (state == AutoMixState::Held) return;
 
     if (state == AutoMixState::Priming)
@@ -331,6 +356,8 @@ void MainComponent::tickAutoMix()
                 && autoMixTargetIndex >= 0 && track->path == autoMixSequence[autoMixTargetIndex])
             {
                 incoming.syncTempo();
+                for (int i = 0; i < engine.params.size(); ++i)
+                    autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
                 autoMixState.apply (AutoMixEvent::IncomingReady);
                 autoMixPanel->setStatus ("READY  /  " + track->title, true, false);
             }
@@ -346,13 +373,19 @@ void MainComponent::tickAutoMix()
     if (state == AutoMixState::Ready)
     {
         auto& outgoing = decks[autoMixOutgoingDeck]->engine;
-        if (! outgoing.status.playing.load (std::memory_order_acquire)) return;
+        const bool ended = outgoing.status.ended.load (std::memory_order_acquire);
+        if (! outgoing.status.playing.load (std::memory_order_acquire) && ! ended)
+        {
+            autoMixTakeover();
+            return;
+        }
         if (outgoing.status.loopActive.load (std::memory_order_acquire)) return;
         const double frames = outgoing.status.trackFrames.load (std::memory_order_relaxed);
         const double position = outgoing.status.pos.load (std::memory_order_relaxed);
         const double sr = outgoing.status.trackSR.load (std::memory_order_relaxed);
         const double speed = std::max (0.05, std::abs (outgoing.status.speed.load (std::memory_order_relaxed)));
-        const double bpm = outgoing.effectiveBpm();
+        double bpm = outgoing.effectiveBpm();
+        if (bpm < 20.0) bpm = outgoing.gridBpm.load (std::memory_order_acquire);
         if (frames <= 0.0 || sr <= 0.0 || bpm < 20.0) return;
         const auto timing = calculateAutoMixTiming (autoMixDefinition, bpm, bpm);
         if (! timing.valid) return;
@@ -382,7 +415,8 @@ void MainComponent::autoMixBeginTransition()
     if (autoMixState.state() != AutoMixState::Ready || autoMixTransitionStarted) return;
     auto& outgoing = *decks[autoMixOutgoingDeck];
     auto& incoming = *decks[autoMixIncomingDeck];
-    const double outBpm = outgoing.engine.effectiveBpm();
+    double outBpm = outgoing.engine.effectiveBpm();
+    if (outBpm < 20.0) outBpm = outgoing.engine.gridBpm.load (std::memory_order_acquire);
     double inBpm = incoming.engine.effectiveBpm();
     if (inBpm < 20.0)
     {
@@ -406,15 +440,17 @@ void MainComponent::autoMixBeginTransition()
     const double speed = std::max (0.05, std::abs (outgoing.engine.status.speed.load (std::memory_order_relaxed)));
     const double remaining = frames > position && sr > 0.0 ? (frames - position) / (sr * speed) : timing.outgoingSeconds;
 
+    const bool outgoingEnded = outgoing.engine.status.ended.load (std::memory_order_acquire);
     double phase = outgoing.engine.beatPhase();
     double delaySeconds = 0.0;
-    if (phase >= 0.0 && phase < 1.0)
+    if (! outgoingEnded && phase >= 0.0 && phase < 1.0)
         delaySeconds = (1.0 - phase) * 60.0 / outBpm;
-    double outgoingSeconds = timing.outgoingSeconds;
-    if (remaining <= outgoingSeconds + delaySeconds)
+    double outgoingSeconds = outgoingEnded ? 0.05 : timing.outgoingSeconds;
+    if (! outgoingEnded && remaining <= outgoingSeconds + delaySeconds)
+    {
+        delaySeconds = std::min (delaySeconds, std::max (0.0, remaining - 0.05));
         outgoingSeconds = std::max (0.05, remaining - delaySeconds);
-    if (outgoingSeconds <= 0.0)
-        delaySeconds = 0.0;
+    }
     const auto delaySamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
     const auto outSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (outgoingSeconds * engine.getSampleRate()));
     const auto inSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (timing.incomingSeconds * engine.getSampleRate()));
@@ -425,6 +461,10 @@ void MainComponent::autoMixBeginTransition()
         autoMixPanel->setStatus ("FAULT  /  transition schedule rejected", false, false);
         return;
     }
+    const double firstBeat = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
+    if (firstBeat > 0.0 && firstBeat < incoming.engine.status.trackFrames.load (std::memory_order_relaxed))
+        incoming.engine.post (Cmd::Seek, 0, firstBeat);
+    incoming.engine.post (Cmd::SyncBeat);
     incoming.engine.post (Cmd::Play);
     autoMixTransitionStarted = true;
     autoMixState.apply (AutoMixEvent::BeginMix);
@@ -454,6 +494,7 @@ void MainComponent::autoMixHoldOrResume()
 
 void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransition)
 {
+    autoMixControlSnapshotValid = false;
     double position = activeDeck == 0 ? 0.0 : 1.0;
     if (preserveTransition && engine.autoMixAutomationEnabled())
         position = engine.autoMixCrossfadePosition (autoMixOutgoingDeck, autoMixIncomingDeck);
