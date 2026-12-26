@@ -1929,16 +1929,17 @@ void testAutoMixDeckHandoffSequence()
         // Match the production order: tempo sync during priming, then at the
         // transition seek to the first grid beat, request beat alignment, play,
         // and schedule the paired OUT/IN envelopes.
+        engine.armAutoMixMuted (incomingDeck);
         incoming.post (Cmd::Seek, 0, gridOffset);
         incoming.post (Cmd::SyncPhrase);
         incoming.post (Cmd::Play);
-        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
-        engine.renderOffline (output);
-        // The incoming platter starts from rest. SyncPhrase is deliberately held
-        // until its motor reaches commanded speed; render beyond the configured
-        // spin-up so the assertion measures settled musical phase, not startup ramp.
+        // Production preroll: the incoming platter spins up and phrase-locks
+        // while its envelope remains at zero. Only then may the IN fade start.
         for (int settleBlock = 0; settleBlock < 48; ++settleBlock)
             engine.renderOffline (output);
+        const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
+        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
+        engine.renderOffline (output);
 
         const double outgoingBeat = outgoing.beatPosition();
         const double incomingBeat = incoming.beatPosition();
@@ -1947,6 +1948,7 @@ void testAutoMixDeckHandoffSequence()
 
         everyIncomingDeckStarted = everyIncomingDeckStarted
             && incoming.status.playing.load() && incoming.status.loaded.load();
+        everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted;
         const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
         worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
         everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
@@ -2085,15 +2087,20 @@ void testAutoMixAsyncDeckLoadingSequence()
         const double masterBpm = outgoing.effectiveBpm();
         const bool tempoMatched = incomingController.syncTempoForAutoMix (masterBpm);
         engine.renderOffline (output);
+        engine.armAutoMixMuted (incomingDeck);
         incoming.post (Cmd::Seek, 0, offsets[(size_t) index] * 44100.0);
         incoming.post (Cmd::SyncPhrase);
         incoming.post (Cmd::Play);
-        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
-        // Allow the real platter start ramp to finish before judging beat phase.
+        // Let the platter spin up and phrase-lock before scheduling either fade.
         for (int block = 0; block < 48; ++block) engine.renderOffline (output);
+        const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
+        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
+        engine.renderOffline (output);
 
         everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
-            && incoming.status.loaded.load();
+            && incoming.status.loaded.load() && prerollMuted;
+        const double outgoingPhase = outgoing.beatPhase();
+        const double incomingPhase = incoming.beatPhase();
         const double outgoingBeat = outgoing.beatPosition();
         const double incomingBeat = incoming.beatPosition();
         double phaseError = outgoingBeat - incomingBeat;
