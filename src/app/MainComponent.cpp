@@ -424,6 +424,13 @@ void MainComponent::tickAutoMix()
             {
                 const double gridOffset = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
                 const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
+                if (incoming.engine.status.reverse.load (std::memory_order_acquire))
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  incoming deck is in reverse; restore forward transport", false, false);
+                    return;
+                }
                 if (! std::isfinite (gridOffset) || trackFrames <= 1.0
                     || gridOffset < 0.0 || gridOffset >= trackFrames - 1.0)
                 {
