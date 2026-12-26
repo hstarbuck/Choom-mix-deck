@@ -430,7 +430,10 @@ void MainComponent::tickAutoMix()
     {
         auto& outgoing = decks[autoMixOutgoingDeck]->engine;
         const bool ended = outgoing.status.ended.load (std::memory_order_acquire);
-        if (! outgoing.status.playing.load (std::memory_order_acquire) && ! ended)
+        if (autoMixStoppedDeckIsManualPause (
+                outgoing.status.loaded.load (std::memory_order_acquire),
+                outgoing.status.playing.load (std::memory_order_acquire),
+                ended, autoMixPlaybackObserved[autoMixOutgoingDeck]))
         {
             autoMixTakeover();
             return;
