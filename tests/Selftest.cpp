@@ -1680,6 +1680,31 @@ void testDecode()
 }
 
 
+void testAutoMixStartupReconciliation()
+{
+    const int adjacentIndices[2] = { 0, 1 };
+    const bool bothLoaded[2] = { true, true };
+    const bool onlyAPlaying[2] = { true, false };
+    const auto adjacent = chooseAutoMixStartupPlan (adjacentIndices, bothLoaded, onlyAPlaying, 4);
+    check (adjacent.valid && adjacent.activeDeck == 0 && adjacent.activeIndex == 0
+               && adjacent.incomingDeck == 1 && adjacent.incomingIndex == 1
+               && adjacent.incomingAlreadyLoaded,
+           "AutoMix sequence: adopts the already-loaded next crate item instead of overwriting it");
+
+    const bool onlyBPlaying[2] = { false, true };
+    const auto next = chooseAutoMixStartupPlan (adjacentIndices, bothLoaded, onlyBPlaying, 4);
+    check (next.valid && next.activeDeck == 1 && next.activeIndex == 1
+               && next.incomingDeck == 0 && next.incomingIndex == 2
+               && ! next.incomingAlreadyLoaded,
+           "AutoMix sequence: alternates decks while advancing one shared crate index");
+
+    const int reversedIndices[2] = { 2, 1 };
+    const bool bothPlaying[2] = { true, true };
+    const auto ordered = chooseAutoMixStartupPlan (reversedIndices, bothLoaded, bothPlaying, 4);
+    check (ordered.valid && ordered.activeDeck == 1 && ordered.activeIndex == 1,
+           "AutoMix sequence: simultaneous decks resolve to the earlier crate item");
+}
+
 void testAutoMixCore()
 {
     AutoMixStateMachine state;
@@ -1835,7 +1860,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
