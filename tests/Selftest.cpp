@@ -1932,7 +1932,7 @@ void testAutoMixDeckHandoffSequence()
         // and schedule the paired OUT/IN envelopes.
         engine.armAutoMixMuted (incomingDeck);
         incoming.post (Cmd::Seek, 0, gridOffset);
-        incoming.post (Cmd::SyncPhrase);
+        incoming.post (Cmd::AutoMixPrime);
         incoming.post (Cmd::Play);
         // Production preroll: the incoming platter spins up and phrase-locks
         // while its envelope remains at zero. Only then may the IN fade start.
@@ -1977,7 +1977,7 @@ void testAutoMixDeckHandoffSequence()
            "AutoMix deck integration: 50 distinct tracks activate through 49 real alternating deck loads",
            "handoffs=" + juce::String (observedHandoffs));
     check (everyIncomingDeckStarted,
-           "AutoMix deck integration: every incoming deck receives the production Seek/SyncPhrase/Play command sequence");
+           "AutoMix deck integration: every incoming deck receives the production Seek/AutoMixPrime/scheduled-release command sequence");
     check (everyBeatWasAligned,
            "AutoMix deck integration: each incoming track is phase-aligned to the outgoing programme",
            "phase tolerance=12 ms; worst=" + juce::String (worstPhaseErrorMs, 3) + " ms");
