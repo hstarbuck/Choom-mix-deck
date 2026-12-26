@@ -138,6 +138,24 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
     const bool autoMix = autoMixEnabled.load (std::memory_order_acquire);
     const bool autoMixPaused = autoMixHeld.load (std::memory_order_acquire);
     const std::uint64_t autoMixBlockStart = autoMixSampleClock.load (std::memory_order_acquire);
+    if (autoMix)
+    {
+        const auto before = autoMixScheduleSequence.load (std::memory_order_acquire);
+        if ((before & 1u) == 0u)
+        {
+            AutoMixEnvelopeSnapshot next[kNumDecks];
+            for (int d = 0; d < kNumDecks; ++d)
+            {
+                next[d].phase = autoMixEnvelope[d].phase.load (std::memory_order_acquire);
+                next[d].startSample = autoMixEnvelope[d].startSample.load (std::memory_order_relaxed);
+                next[d].durationSamples = autoMixEnvelope[d].durationSamples.load (std::memory_order_relaxed);
+                next[d].fadeIn = autoMixEnvelope[d].fadeIn.load (std::memory_order_relaxed);
+            }
+            const auto after = autoMixScheduleSequence.load (std::memory_order_acquire);
+            if (before == after)
+                for (int d = 0; d < kNumDecks; ++d) autoMixCached[d] = next[d];
+        }
+    }
     for (int c = 0; c < numOuts; ++c) juce::FloatVectorOperations::clear (outs[c], n);
 
     for (auto& d : decks) d->drainCommands();
@@ -186,15 +204,36 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         // each channel fader. The automation multiplier is evaluated per sample.
         s.gain.setTargetValue ((autoMix ? 1.0f : xg) * f * f);
         float* mL = masterBus.getWritePointer (0); float* mR = masterBus.getWritePointer (1);
+        auto envelope = autoMixCached[d];
+        const float endpoint = envelope.fadeIn ? 1.0f : 0.0f;
         for (int i = 0; i < n; ++i)
         {
             const float g = s.gain.getNextValue();
-            const float envelope = autoMix
-                ? autoMixGainAtSample (d, autoMixBlockStart + (autoMixPaused ? 0u : (std::uint64_t) i))
-                : 1.0f;
-            const float total = g * envelope;
+            const auto sample = autoMixBlockStart + (autoMixPaused ? 0u : (std::uint64_t) i);
+            float fade = 1.0f;
+            if (autoMix && envelope.phase == 1)
+            {
+                if (sample < envelope.startSample)
+                    fade = envelope.fadeIn ? 0.0f : 1.0f;
+                else if (envelope.durationSamples == 0 || sample - envelope.startSample >= envelope.durationSamples)
+                {
+                    fade = endpoint;
+                    envelope.phase = 2;
+                    autoMixEnvelope[d].phase.store (2, std::memory_order_release);
+                }
+                else
+                {
+                    const double p = (double) (sample - envelope.startSample) / (double) envelope.durationSamples;
+                    constexpr double halfPi = 1.57079632679489661923;
+                    fade = (float) (envelope.fadeIn ? std::sin (p * halfPi) : std::cos (p * halfPi));
+                }
+            }
+            else if (autoMix && envelope.phase == 2)
+                fade = endpoint;
+            const float total = g * (autoMix ? fade : 1.0f);
             mL[i] += L[i] * total; mR[i] += R[i] * total;
         }
+        autoMixCached[d] = envelope;
     }
 
     float* mL = masterBus.getWritePointer (0); float* mR = masterBus.getWritePointer (1);
@@ -271,12 +310,14 @@ bool AudioEngine::scheduleAutoMixFade (int deckIndex, bool fadeIn, std::uint64_t
     if (deckIndex < 0 || deckIndex >= kNumDecks || durationSamples == 0)
         return false;
     auto& envelope = autoMixEnvelope[deckIndex];
+    autoMixScheduleSequence.fetch_add (1, std::memory_order_acq_rel);
     envelope.phase.store (0, std::memory_order_release);
     envelope.fadeIn.store (fadeIn, std::memory_order_relaxed);
     envelope.startSample.store (autoMixSampleClock.load (std::memory_order_acquire) + delaySamples,
                                 std::memory_order_relaxed);
     envelope.durationSamples.store (durationSamples, std::memory_order_relaxed);
     envelope.phase.store (1, std::memory_order_release);
+    autoMixScheduleSequence.fetch_add (1, std::memory_order_release);
     autoMixEnabled.store (true, std::memory_order_release);
     return true;
 }
@@ -290,6 +331,7 @@ bool AudioEngine::scheduleAutoMixTransition (int outgoingDeck, int incomingDeck,
     const auto start = autoMixSampleClock.load (std::memory_order_acquire) + delaySamples;
     auto& outgoing = autoMixEnvelope[outgoingDeck];
     auto& incoming = autoMixEnvelope[incomingDeck];
+    autoMixScheduleSequence.fetch_add (1, std::memory_order_acq_rel);
     outgoing.phase.store (0, std::memory_order_release);
     incoming.phase.store (0, std::memory_order_release);
     outgoing.fadeIn.store (false, std::memory_order_relaxed);
@@ -300,6 +342,7 @@ bool AudioEngine::scheduleAutoMixTransition (int outgoingDeck, int incomingDeck,
     incoming.durationSamples.store (incomingDuration, std::memory_order_relaxed);
     outgoing.phase.store (1, std::memory_order_release);
     incoming.phase.store (1, std::memory_order_release);
+    autoMixScheduleSequence.fetch_add (1, std::memory_order_release);
     autoMixEnabled.store (true, std::memory_order_release);
     return true;
 }
