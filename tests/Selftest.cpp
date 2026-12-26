@@ -5,6 +5,8 @@
 #include "engine/AudioEngine.h"
 #include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
+#include "ui/LibraryPanel.h"
+#include "ui/PanelHost.h"
 #include "engine/JogController.h"
 #include "engine/Eq3.h"
 #include "app/DeckController.h"
@@ -23,6 +25,10 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#if ! JUCE_WINDOWS
+ #include <sys/stat.h>
+ #include <unistd.h>
+#endif
 
 // ---- optional allocation tracker: proves the audio path performs no heap allocation
 static thread_local bool g_trackAllocs = false;
@@ -769,13 +775,15 @@ void testLibrarySaveIntegrity()
     const auto libraryFile = dir.getChildFile ("library.xml");
 
     // A failed replacement must leave the previous complete library in place,
-    // and the dirty state must allow a later retry.
+    // and the dirty state must allow a later retry. Windows can make the file
+    // itself read-only; POSIX must deny writes to the containing directory.
     {
         Library lib (dir);
         lib.markDirty();
         const bool initialSave = lib.save();
         const auto original = libraryFile.loadFileAsString();
         lib.noteLoaded ("retry-after-failed-save.wav");
+       #if JUCE_WINDOWS
         libraryFile.setReadOnly (true);
         const bool failedSave = ! lib.save();
         const bool originalPreserved = libraryFile.loadFileAsString() == original;
@@ -785,6 +793,26 @@ void testLibrarySaveIntegrity()
                "Library save: failed replacement preserves the previous XML and remains retryable",
                "initial=" + juce::String (initialSave ? "true" : "false") + " failed=" + juce::String (failedSave ? "true" : "false")
                    + " preserved=" + juce::String (originalPreserved ? "true" : "false") + " retry=" + juce::String (retrySucceeded ? "true" : "false"));
+       #else
+        if (::geteuid() == 0)
+        {
+            logf ("[SKIP] Library save failure regression: POSIX directory-permission test is not meaningful as root\\n");
+        }
+        else
+        {
+            const bool directoryLocked = ::chmod (dir.getFullPathName().toRawUTF8(), 0555) == 0;
+            const bool failedSave = directoryLocked && ! lib.save();
+            const bool originalPreserved = directoryLocked && libraryFile.loadFileAsString() == original;
+            const bool directoryRestored = ::chmod (dir.getFullPathName().toRawUTF8(), 0755) == 0;
+            const bool retrySucceeded = directoryRestored && lib.saveIfDirty()
+                                     && juce::XmlDocument::parse (libraryFile) != nullptr;
+            check (initialSave && directoryLocked && failedSave && originalPreserved && directoryRestored && retrySucceeded,
+                   "Library save: POSIX directory denial preserves prior XML and remains retryable",
+                   "initial=" + juce::String (initialSave ? "true" : "false") + " locked=" + juce::String (directoryLocked ? "true" : "false")
+                       + " failed=" + juce::String (failedSave ? "true" : "false") + " preserved=" + juce::String (originalPreserved ? "true" : "false")
+                       + " restored=" + juce::String (directoryRestored ? "true" : "false") + " retry=" + juce::String (retrySucceeded ? "true" : "false"));
+        }
+       #endif
     }
 
     // A malformed library is backed up before the empty replacement is allowed.
@@ -1089,6 +1117,53 @@ void testReverbWetDry()
     float residual = 0.0f;
     for (int i = 0; i < 512; ++i) residual = std::max (residual, std::max (std::abs (L[i]), std::abs (R[i])));
     check (residual < 1.0e-7f, "FX Reverb: switching effect types clears the previous reverb tail", juce::String (residual, 9));
+
+    // Stationary-noise level survey across the full room-size / damping control matrix.
+    double minimumWetDb = std::numeric_limits<double>::infinity();
+    double maximumWetDb = -std::numeric_limits<double>::infinity();
+    juce::String matrixLevels;
+    for (const float room : { 0.0f, 0.33f, 0.66f, 1.0f })
+        for (const float damping : { 0.0f, 0.33f, 0.66f, 1.0f })
+        {
+            EffectProcessor measured;
+            measured.prepare (SR);
+            FxSnapshot state;
+            state.type = FxType::Reverb; state.on = true; state.mix = 1.0f; state.p1 = room; state.p2 = damping;
+            juce::Random noise (0x43484f4f);
+            double inputEnergy = 0.0, wetOnlyEnergy = 0.0;
+            constexpr int measurementStart = (int) SR;
+            constexpr int measurementEnd = (int) (3.0 * SR);
+            float inL[512], inR[512];
+            for (int base = 0; base < measurementEnd; base += 512)
+            {
+                const int count = std::min (512, measurementEnd - base);
+                for (int i = 0; i < count; ++i)
+                {
+                    inL[i] = 0.2f * (noise.nextFloat() * 2.0f - 1.0f);
+                    inR[i] = 0.2f * (noise.nextFloat() * 2.0f - 1.0f);
+                }
+                float referenceL[512], referenceR[512];
+                std::copy (inL, inL + count, referenceL);
+                std::copy (inR, inR + count, referenceR);
+                measured.process (inL, inR, count, state);
+                if (base + count <= measurementStart) continue;
+                const int first = std::max (0, measurementStart - base);
+                for (int i = first; i < count; ++i)
+                {
+                    inputEnergy += (double) referenceL[i] * referenceL[i] + (double) referenceR[i] * referenceR[i];
+                    wetOnlyEnergy += (double) inL[i] * inL[i] + (double) inR[i] * inR[i];
+                }
+            }
+            const double ratio = std::sqrt (wetOnlyEnergy / inputEnergy);
+            const double wetDb = 20.0 * std::log10 (ratio + 1.0e-12);
+            minimumWetDb = std::min (minimumWetDb, wetDb);
+            maximumWetDb = std::max (maximumWetDb, wetDb);
+            matrixLevels += "(" + juce::String (room, 2) + "," + juce::String (damping, 2) + ")="
+                         + juce::String (wetDb, 2) + "dB ";
+        }
+    check (minimumWetDb >= -2.0 && maximumWetDb <= 2.0,
+           "FX Reverb: stationary-noise wet level stays within +/-2 dB across room/damping controls",
+           "measured range " + juce::String (minimumWetDb, 2) + " to " + juce::String (maximumWetDb, 2) + " dB; " + matrixLevels);
 }
 
 void testJogThreadSafety()
@@ -1338,6 +1413,241 @@ void testLimiter()
     for (int i = N / 2; i < N; ++i) pkHigh = std::max (pkHigh, std::abs (L[(size_t) i]));
     check (std::abs (pkLow - 0.5f) < 0.002f, "Limiter: transparent below the ceiling (unity gain)", "peak " + juce::String (pkLow, 4) + " for 0.5 in");
     check (pkHigh <= dbToGain (-1.0f) + 1e-4f && pkHigh > 0.8f, "Limiter: +5 dB over-range input is held at the -1 dBFS ceiling with no overshoot", "peak " + juce::String (pkHigh, 4) + ", ceiling " + juce::String (dbToGain (-1.0f), 4));
+
+    // Exercise the rolling-window accumulator for six minutes at the production block size.
+    // Keep only one block resident so this remains a bounded-memory, deterministic stress test.
+    constexpr int blockSize = 512;
+    constexpr int stressBlocks = (6 * 60 * (int) SR) / blockSize;
+    float stressL[blockSize] {}, stressR[blockSize] {};
+    const double phaseStep = 2.0 * juce::MathConstants<double>::pi * 440.0 / SR;
+    double phase = 0.0;
+    float stressPeak = 0.0f;
+    for (int block = 0; block < stressBlocks; ++block)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float sample = 1.8f * (float) std::sin (phase);
+            stressL[i] = stressR[i] = sample;
+            phase += phaseStep;
+            if (phase >= 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
+        }
+        lim.process (stressL, stressR, blockSize);
+        for (int i = 0; i < blockSize; ++i) stressPeak = std::max (stressPeak, std::abs (stressL[i]));
+    }
+    const float target = dbToGain (-1.0f);
+    check (stressPeak <= target * 1.001f,
+           "Limiter: six-minute 48 kHz / 512-sample stress remains within 0.1% of the ceiling",
+           "peak " + juce::String (stressPeak, 6) + ", limit " + juce::String (target * 1.001f, 6));
+
+    // Allow the release state to settle, then confirm below-ceiling material returns to unity.
+    std::fill (std::begin (stressL), std::end (stressL), 0.0f);
+    std::fill (std::begin (stressR), std::end (stressR), 0.0f);
+    for (int block = 0; block < (int) SR / blockSize; ++block) lim.process (stressL, stressR, blockSize);
+    float quietPeak = 0.0f;
+    for (int block = 0; block < (int) SR / blockSize; ++block)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float sample = 0.5f * (float) std::sin (phase);
+            stressL[i] = stressR[i] = sample;
+            phase += phaseStep;
+            if (phase >= 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
+        }
+        lim.process (stressL, stressR, blockSize);
+        for (int i = 0; i < blockSize; ++i) quietPeak = std::max (quietPeak, std::abs (stressL[i]));
+    }
+    check (std::abs (quietPeak - 0.5f) < 0.002f,
+           "Limiter: unity gain is restored for quiet material after the long stress run",
+           "peak " + juce::String (quietPeak, 6) + " for 0.5 input");
+}
+
+void testPanelHostResizePreservesCollapse()
+{
+    juce::Component content;
+    ui::PanelHost host ("TEST PANEL", content);
+    host.setBounds (40, 50, 420, 260);
+
+    const bool startsExpanded = ! host.isCollapsed() && content.isVisible() && host.getHeight() == 260;
+    host.setCollapsed (true);
+    const bool collapsesToHeader = host.isCollapsed() && ! content.isVisible() && host.getHeight() == 25;
+
+    // Simulate the parent workspace being resized to twice its previous height.
+    host.resizeWorkspace (juce::Rectangle<int> (80, 90, 840, 25), 2.0f);
+    const bool remainsCollapsed = host.isCollapsed() && ! content.isVisible() && host.getHeight() == 25;
+
+    host.setCollapsed (false);
+    const bool restoresScaledHeight = ! host.isCollapsed() && content.isVisible() && host.getHeight() == 520;
+    check (startsExpanded && collapsesToHeader && remainsCollapsed && restoresScaledHeight,
+           "Workspace: resizing a collapsed panel preserves collapse and scales its restore height",
+           "initial=" + juce::String (startsExpanded ? "pass" : "fail")
+               + " collapsed=" + juce::String (collapsesToHeader ? "pass" : "fail")
+               + " afterResize=" + juce::String (remainsCollapsed ? "pass" : "fail")
+               + " restoredHeight=" + juce::String (restoresScaledHeight ? "pass" : "fail"));
+}
+
+void testLibraryPanelLoadButtons()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_panel_load_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    juce::WavAudioFormat wav;
+    juce::Array<juce::File> files;
+    bool fixturesWritten = true;
+    for (int track = 0; track < 3; ++track)
+    {
+        auto audio = makeTrack ([track] (double t, float& l, float& r)
+        {
+            l = r = 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * (220.0 + 55.0 * track) * t);
+        }, 2.0, SR);
+        const auto file = dir.getChildFile ("track_" + juce::String (track) + ".wav");
+        std::unique_ptr<juce::FileOutputStream> stream (file.createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> writer (stream ? wav.createWriterFor (stream.get(), SR, 2, 16, {}, 0) : nullptr);
+        if (writer != nullptr)
+        {
+            stream.release();
+            fixturesWritten = writer->writeFromAudioSampleBuffer (audio->audio, 0, (int) audio->numFrames) && fixturesWritten;
+            files.add (file);
+        }
+        else fixturesWritten = false;
+    }
+
+    Library lib (dir);
+    for (const auto& file : files) lib.addOrUpdate (file, fm);
+    juce::ThreadPool pool (1);
+    ui::LibraryPanel panel (lib, fm, pool);
+    panel.setSize (1000, 700);
+    panel.resized();
+
+    auto findButton = [&] (const juce::String& label) -> juce::TextButton*
+    {
+        for (int i = 0; i < panel.getNumChildComponents(); ++i)
+            if (auto* button = dynamic_cast<juce::TextButton*> (panel.getChildComponent (i)))
+                if (button->getButtonText() == label) return button;
+        return nullptr;
+    };
+    auto* buildWall = findButton ("BUILD MY WALL");
+    auto* skipWall = findButton ("SKIP FOR NOW");
+    std::vector<juce::ComboBox*> setupCombos;
+    for (int i = 0; i < panel.getNumChildComponents(); ++i)
+        if (auto* combo = dynamic_cast<juce::ComboBox*> (panel.getChildComponent (i))) setupCombos.push_back (combo);
+    bool wizardBoundsValid = buildWall != nullptr && skipWall != nullptr && setupCombos.size() == 3;
+    const int wizardWidths[] = { 900, 1300, 1560, 1920 };
+    const int wizardHeights[] = { 120, 140, 180, 240 };
+    auto insidePanel = [] (const juce::Component* component, int width, int height)
+    {
+        if (component == nullptr || ! component->isVisible()) return false;
+        const auto b = component->getBounds();
+        return b.getX() >= 0 && b.getY() >= 0 && b.getRight() <= width && b.getBottom() <= height;
+    };
+    for (const int height : wizardHeights)
+        for (const int width : wizardWidths)
+        {
+            panel.setSize (width, height);
+            panel.resized();
+            wizardBoundsValid = wizardBoundsValid && insidePanel (buildWall, width, height)
+                && insidePanel (skipWall, width, height);
+            for (auto* combo : setupCombos)
+                wizardBoundsValid = wizardBoundsValid && insidePanel (combo, width, height);
+        }
+    check (wizardBoundsValid,
+           "Library onboarding: BUILD, SKIP and all three selectors stay inside 900/1300/1560/1920 x 120/140/180/240 layouts");
+    panel.setSize (1000, 700);
+    panel.resized();
+
+    juce::TableListBox* table = nullptr;
+    for (int i = 0; i < panel.getNumChildComponents(); ++i)
+        if ((table = dynamic_cast<juce::TableListBox*> (panel.getChildComponent (i))) != nullptr) break;
+    auto* wallToggle = findButton ("SHOW LIST");
+    auto* loadA = findButton ("LOAD A");
+    auto* loadB = findButton ("LOAD B");
+    const bool controlsFound = table != nullptr && wallToggle != nullptr && loadA != nullptr && loadB != nullptr;
+    if (! controlsFound || ! fixturesWritten || files.size() != 3)
+    {
+        check (false, "Library panel: three-track load-button regression fixture is constructed");
+        dir.deleteRecursively();
+        return;
+    }
+
+    wallToggle->setToggleState (false, juce::dontSendNotification);
+    wallToggle->onClick(); // enter the list view through its mode callback
+    const bool initiallyDisabled = ! loadA->isEnabled() && ! loadB->isEnabled() && table->getSelectedRow() < 0;
+    table->selectRow (1);
+    const bool enabledAfterSelection = loadA->isEnabled() && loadB->isEnabled();
+    int callbackDeck = -99;
+    juce::String callbackPath;
+    panel.onLoad = [&] (int deck, const juce::File& file) { callbackDeck = deck; callbackPath = file.getFullPathName(); };
+    loadA->onClick();
+    const bool deckALoaded = callbackDeck == 0 && callbackPath == files[1].getFullPathName();
+    loadB->onClick();
+    const bool deckBLoaded = callbackDeck == 1 && callbackPath == files[1].getFullPathName();
+
+    // Force the visible order to differ from the original import order. A delayed
+    // context-menu action must still resolve the original track by path, not row.
+    if (auto* first = lib.find (files[0].getFullPathName())) first->title = "ZZZ path identity";
+    if (auto* last = lib.find (files[2].getFullPathName())) last->title = "AAA path identity";
+    panel.sortOrderChanged (1, true);
+    const bool pathActionSurvivesReorder = panel.loadPath (files[0].getFullPathName(), 1)
+        && callbackDeck == 1 && callbackPath == files[0].getFullPathName();
+    panel.sortOrderChanged (6, true);
+    const bool pathActionSurvivesPathSort = panel.loadPath (files[2].getFullPathName(), 0)
+        && callbackDeck == 0 && callbackPath == files[2].getFullPathName();
+
+    table->deselectAllRows();
+    const bool disabledAfterDeselect = ! loadA->isEnabled() && ! loadB->isEnabled();
+    check (initiallyDisabled && enabledAfterSelection && deckALoaded && deckBLoaded && disabledAfterDeselect,
+           "Library panel: LOAD A/B track list selection enables, dispatches the selected track, and disables on deselection",
+           "initialDisabled=" + juce::String (initiallyDisabled ? "yes" : "no")
+               + " selectedEnabled=" + juce::String (enabledAfterSelection ? "yes" : "no")
+               + " deckA=" + juce::String (deckALoaded ? "yes" : "no")
+               + " deckB=" + juce::String (deckBLoaded ? "yes" : "no")
+               + " deselectedDisabled=" + juce::String (disabledAfterDeselect ? "yes" : "no"));
+    check (pathActionSurvivesReorder && pathActionSurvivesPathSort,
+           "Library actions: stable filepath identity survives title reorder and FILEPATH sort",
+           "titleReorder=" + juce::String (pathActionSurvivesReorder ? "pass" : "fail")
+               + " filepathSort=" + juce::String (pathActionSurvivesPathSort ? "pass" : "fail"));
+    auto writeImportFixture = [&] (const juce::String& name, double frequency)
+    {
+        auto audio = makeTrack ([frequency] (double t, float& l, float& r)
+        {
+            l = r = 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * frequency * t);
+        }, 1.0, SR);
+        const auto file = dir.getChildFile (name);
+        std::unique_ptr<juce::FileOutputStream> stream (file.createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> writer (stream ? wav.createWriterFor (stream.get(), SR, 2, 16, {}, 0) : nullptr);
+        if (writer == nullptr) return juce::File();
+        stream.release();
+        return writer->writeFromAudioSampleBuffer (audio->audio, 0, (int) audio->numFrames) ? file : juce::File();
+    };
+    const auto firstImport = writeImportFixture ("first_import.wav", 330.0);
+    const auto rejectedImport = writeImportFixture ("rejected_import.wav", 550.0);
+    juce::Label* importStatus = nullptr;
+    for (int i = 0; i < panel.getNumChildComponents(); ++i)
+        if ((importStatus = dynamic_cast<juce::Label*> (panel.getChildComponent (i))) != nullptr) break;
+    bool importReentrancyPassed = firstImport.existsAsFile() && rejectedImport.existsAsFile() && importStatus != nullptr;
+    if (importReentrancyPassed)
+    {
+        juce::StringArray firstDrop, secondDrop;
+        firstDrop.add (firstImport.getFullPathName());
+        secondDrop.add (rejectedImport.getFullPathName());
+        panel.filesDropped (firstDrop, 0, 0);
+        panel.filesDropped (secondDrop, 0, 0);
+        const bool visibleRejection = importStatus->isVisible() && importStatus->getText() == "IMPORT BUSY - WAIT";
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds (10);
+        while (std::chrono::steady_clock::now() < deadline && lib.find (firstImport.getFullPathName()) == nullptr)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        const bool firstWasNotLost = lib.find (firstImport.getFullPathName()) != nullptr;
+        const bool secondWasRejected = lib.find (rejectedImport.getFullPathName()) == nullptr;
+        const bool progressCleared = ! importStatus->isVisible();
+        importReentrancyPassed = visibleRejection && firstWasNotLost && secondWasRejected && progressCleared;
+        check (importReentrancyPassed,
+               "Library import: overlapping drop is visibly rejected without invalidating the first import",
+               "visibleReject=" + juce::String (visibleRejection ? "yes" : "no")
+                   + " firstCompleted=" + juce::String (firstWasNotLost ? "yes" : "no")
+                   + " secondRejected=" + juce::String (secondWasRejected ? "yes" : "no")
+                   + " statusCleared=" + juce::String (progressCleared ? "yes" : "no"));
+    }
+    else check (false, "Library import: reentrancy fixtures and progress label are constructed");
+    dir.deleteRecursively();
 }
 
 std::shared_ptr<TrackData> clickTrack (double bpm, double offset, double seconds, double sr = 44100.0);
@@ -1487,6 +1797,32 @@ void testBpm()
         const bool gridOk = std::abs (d) < 0.012;
         check (bpmOk && gridOk, "BPM analysis: " + juce::String (c.bpm, 1) + " BPM, first downbeat at " + juce::String (c.off, 2) + " s",
                "detected " + juce::String (res.bpm, 2) + " BPM, downbeat error " + juce::String (d * 1000, 1) + " ms (beat-grid error mod bar)");
+    }
+
+    for (const Case c : { Case { 93.5, 0.17 }, Case { 94.0, 0.41 }, Case { 96.0, 0.83 }, Case { 100.0, 0.29 } })
+    {
+        auto t = clickTrack (c.bpm, c.off, 60.0);
+        const auto res = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+        const double period = 60.0 / c.bpm;
+        double offsetError = std::fmod (res.gridOffsetSec - c.off, 4.0 * period);
+        if (offsetError > 2.0 * period) offsetError -= 4.0 * period;
+        if (offsetError < -2.0 * period) offsetError += 4.0 * period;
+        check (res.valid && std::abs (res.bpm - c.bpm) <= 0.25 && std::abs (offsetError) <= 0.006,
+               "BPM analysis: tempo at or above 93.5 BPM stays within 0.25 BPM and 6 ms",
+               "input=" + juce::String (c.bpm, 2) + " detected=" + juce::String (res.bpm, 2)
+                   + " grid error=" + juce::String (offsetError * 1000.0, 2) + " ms");
+    }
+
+    for (const double bpm : { 80.0, 82.0, 84.0 })
+    {
+        auto t = clickTrack (bpm, 0.37, 60.0);
+        const auto res = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+        const bool normalTempo = std::abs (res.bpm - bpm) <= 0.25;
+        const bool doubleTempo = std::abs (res.bpm - 2.0 * bpm) <= 0.25;
+        check (res.valid && (normalTempo || doubleTempo),
+               "BPM analysis: low-tempo octave behaviour is characterised without retuning",
+               "input=" + juce::String (bpm, 1) + " detected=" + juce::String (res.bpm, 2)
+                   + (doubleTempo ? " (double-time; use grid /2 correction)" : " (normal tempo)"));
     }
 }
 
@@ -1650,8 +1986,14 @@ void testDecode()
             fakeOptions.ffmpegArgumentsPrefixForTesting.add (fakeFfmpeg.getFullPathName());
            #else
             auto fakeFfmpeg = dir.getChildFile ("fake-ffmpeg.sh");
-            fakeFfmpeg.replaceWithText ("#!/bin/sh\nif [ \"$2\" = \"-version\" ]; then echo 'ffmpeg version fake'; exit 0; fi\nexec sleep 8\n");
+            fakeFfmpeg.replaceWithText ("#!/bin/sh\nif [ \"$2\" = \"-version\" ]; then echo 'ffmpeg version fake'; exit 0; fi\nexec sleep 8\n", false, false, "\n");
             fakeFfmpeg.setExecutePermission (true);
+            const auto scriptText = fakeFfmpeg.loadFileAsString();
+            struct stat scriptStat {};
+            const bool scriptExecutable = ::stat (fakeFfmpeg.getFullPathName().toRawUTF8(), &scriptStat) == 0
+                                       && (scriptStat.st_mode & S_IXUSR) != 0;
+            check (! scriptText.containsChar ('\r') && scriptExecutable,
+                   "FFmpeg POSIX test fixture: script uses LF-only line endings and is executable");
             fakeOptions.ffmpegExecutableForTesting = fakeFfmpeg.getFullPathName();
            #endif
             DecodeReport cancelReport;
@@ -1743,7 +2085,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "librarypanel", testLibraryPanelLoadButtons }, { "panelresize", testPanelHostResizePreservesCollapse }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);

@@ -12,11 +12,16 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.addColumn ("BPM", 3, 60, 40, 120, juce::TableHeaderComponent::defaultFlags);
     h.addColumn ("KEY", 4, 70, 40, 140, juce::TableHeaderComponent::defaultFlags);
     h.addColumn ("TIME", 5, 56, 40, 120, juce::TableHeaderComponent::defaultFlags);
+    h.addColumn ("FILEPATH", 6, 300, 120, 900, juce::TableHeaderComponent::defaultFlags);
     h.setSortColumnId (1, true);
     table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
     crateList.setRowHeight (22);
-    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn, (juce::Component*) &wallGoodBtn, (juce::Component*) &wallBadBtn }) addAndMakeVisible (*c);
+    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &importProgressLabel, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn, (juce::Component*) &wallGoodBtn, (juce::Component*) &wallBadBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
+    importProgressLabel.setJustificationType (juce::Justification::centred);
+    importProgressLabel.setColour (juce::Label::textColourId, Col::amber);
+    importProgressLabel.setFont (choom::mkFont (choom::FO (9.0f, juce::Font::bold)));
+    importProgressLabel.setVisible (false);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
     loadA.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 1); };
     addFiles.onClick = [this]
@@ -84,21 +89,21 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     {
         wallSetupComplete = true;
         wallContext.setVisible (false); wallJourney.setVisible (false); wallPriority.setVisible (false); buildWallBtn.setVisible (false); skipWallBtn.setVisible (false);
-        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0);
+        rebuildWallOrder(); requestVisibleArtwork(); updateLoadButtons();
         wallGoodBtn.setEnabled (wallSelected >= 0); wallBadBtn.setEnabled (wallSelected >= 0); resized(); repaint();
     };
     skipWallBtn.onClick = [this]
     {
         wallContext.setSelectedId (1); wallJourney.setSelectedId (4); wallPriority.setSelectedId (5);
         wallSetupComplete = true;
-        rebuildWallOrder(); requestVisibleArtwork(); loadA.setEnabled (wallSelected >= 0); loadB.setEnabled (wallSelected >= 0);
+        rebuildWallOrder(); requestVisibleArtwork(); updateLoadButtons();
         wallGoodBtn.setEnabled (wallSelected >= 0); wallBadBtn.setEnabled (wallSelected >= 0); resized(); repaint();
     };
     wallBtn.setClickingTogglesState (true); wallBtn.setToggleState (true, juce::dontSendNotification);
     wallBtn.setColour (juce::TextButton::buttonOnColourId, Col::deckA);
     wallBtn.setButtonText ("SHOW LIST");
     wallContext.setVisible (true); wallJourney.setVisible (true); wallPriority.setVisible (true); buildWallBtn.setVisible (true); skipWallBtn.setVisible (true);
-    wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); wallBtn.setButtonText (wallMode ? "SHOW LIST" : "SHOW WALL"); table.setVisible (! wallMode); resized(); repaint(); };
+    wallBtn.onClick = [this] { wallMode = wallBtn.getToggleState(); wallBtn.setButtonText (wallMode ? "SHOW LIST" : "SHOW WALL"); table.setVisible (! wallMode); updateLoadButtons(); resized(); repaint(); };
     startTimerHz (4);
     refresh();
 }
@@ -106,7 +111,20 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
 void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
 {
     if (files.isEmpty()) return;
+    if (importInProgress)
+    {
+        importRejectNotice = true;
+        importProgressLabel.setText ("IMPORT BUSY - WAIT", juce::dontSendNotification);
+        importProgressLabel.setVisible (true);
+        return;
+    }
 
+    importInProgress = true;
+    importRejectNotice = false;
+    importProgress->scanned.store (0, std::memory_order_release);
+    importProgress->total.store (0, std::memory_order_release);
+    importProgress->scanning.store (true, std::memory_order_release);
+    const auto progress = importProgress;
     const auto aliveFlag = alive;
     const auto generation = importGeneration;
     const unsigned myGeneration = generation->fetch_add (1, std::memory_order_acq_rel) + 1;
@@ -115,10 +133,10 @@ void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
     const auto inputs = files;
     addFiles.setEnabled (false);
     addFolder.setEnabled (false);
-    addFiles.setButtonText ("IMPORTING...");
-    addFolder.setButtonText (folder ? "SCANNING..." : "IMPORTING...");
+    importProgressLabel.setText ("SCANNING...", juce::dontSendNotification);
+    importProgressLabel.setVisible (true);
 
-    pool.addJob ([aliveFlag, generation, myGeneration, self, fm, inputs, folder]
+    pool.addJob ([aliveFlag, generation, myGeneration, self, fm, inputs, folder, progress]
     {
         const auto cancelled = [aliveFlag, generation, myGeneration]
         {
@@ -136,12 +154,18 @@ void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
                 candidates.add (input);
         }
 
+        progress->total.store ((unsigned) candidates.size(), std::memory_order_release);
+        progress->scanned.store (0, std::memory_order_release);
         std::vector<PreparedTrackInfo> prepared;
         prepared.reserve ((size_t) candidates.size());
         for (const auto& file : candidates)
         {
             if (cancelled()) return;
-            if (! Library::isAudioFile (file)) continue;
+            if (! Library::isAudioFile (file))
+            {
+                progress->scanned.fetch_add (1, std::memory_order_release);
+                continue;
+            }
 
             PreparedTrackInfo item;
             item.path = file.getFullPathName();
@@ -171,8 +195,10 @@ void LibraryPanel::import (const juce::Array<juce::File>& files, bool folder)
             item.mtime = file.getLastModificationTime().toMilliseconds();
             if (cancelled()) return;
             prepared.push_back (std::move (item));
+            progress->scanned.fetch_add (1, std::memory_order_release);
         }
 
+        progress->scanning.store (false, std::memory_order_release);
         auto batchSource = std::make_shared<std::vector<PreparedTrackInfo>> (std::move (prepared));
         juce::MessageManager::callAsync ([aliveFlag, generation, myGeneration, self, batchSource]
         {
@@ -209,8 +235,12 @@ void LibraryPanel::applyImportBatch (std::shared_ptr<std::vector<PreparedTrackIn
         return;
     }
     lib.saveIfDirty();
+    importInProgress = false;
+    importRejectNotice = false;
+    importProgress->scanning.store (false, std::memory_order_release);
     addFiles.setEnabled (true); addFolder.setEnabled (true);
     addFiles.setButtonText ("+ FILES"); addFolder.setButtonText ("+ FOLDER");
+    importProgressLabel.setVisible (false);
     refresh();
 }
 
@@ -221,12 +251,19 @@ void LibraryPanel::filesDropped (const juce::StringArray& paths, int, int)
     import (files, true);
 }
 
+void LibraryPanel::updateLoadButtons()
+{
+    const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
+    loadA.setEnabled (hasSelection);
+    loadB.setEnabled (hasSelection);
+}
+
 void LibraryPanel::refresh()
 {
     const auto previousFocus = selectedPath();
     view.clear();
     const juce::String q = search.getText().trim().toLowerCase();
-    auto match = [&] (TrackInfo& t) { return q.isEmpty() || t.title.toLowerCase().contains (q) || t.artist.toLowerCase().contains (q) || t.album.toLowerCase().contains (q); };
+    auto match = [&] (TrackInfo& t) { return q.isEmpty() || t.title.toLowerCase().contains (q) || t.artist.toLowerCase().contains (q) || t.album.toLowerCase().contains (q) || t.path.toLowerCase().contains (q); };
     if (crateSel >= 2 && crateSel - 2 < (int) lib.crates.size())
     {
         for (auto& pth : lib.crates[(size_t) crateSel - 2].paths) if (auto* t = lib.find (pth)) if (match (*t)) view.push_back (t);   // crates keep their own order (playlist)
@@ -246,6 +283,7 @@ void LibraryPanel::refresh()
                 case 3: c = a->bpm < b->bpm ? -1 : a->bpm > b->bpm ? 1 : 0; break;
                 case 4: c = a->key - b->key; break;
                 case 5: c = a->duration < b->duration ? -1 : a->duration > b->duration ? 1 : 0; break;
+                case 6: c = a->path.compareIgnoreCase (b->path); break;
             }
             return sortFwd ? c < 0 : c > 0;
         };
@@ -258,8 +296,7 @@ void LibraryPanel::refresh()
     wallOrder.clear();
     rebuildWallOrder();
     table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
-    const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
-    loadA.setEnabled (hasSelection); loadB.setEnabled (hasSelection);
+    updateLoadButtons();
     updateArtwork();
     const auto focusPath = selectedPath();
     wallGoodBtn.setToggleState (wallPositive.contains (focusPath), juce::dontSendNotification);
@@ -284,6 +321,7 @@ void LibraryPanel::paintCell (juce::Graphics& g, int row, int col, int w, int h,
         case 3: s = t.analysed && t.bpm > 0 ? juce::String (t.bpm, 1) : "-"; c = Col::deckA; break;
         case 4: s = t.analysed && t.key >= 0 ? KeyAnalyzer::camelot (t.key) + " " + KeyAnalyzer::name (t.key) : "-"; c = Col::amber; break;
         case 5: s = juce::String ((int) t.duration / 60) + ":" + juce::String ((int) t.duration % 60).paddedLeft ('0', 2); c = Col::dim; break;
+        case 6: s = t.path; c = Col::dim; break;
     }
     g.setColour (c); g.setFont (choom::mkFont (choom::FO (13.0f))); g.drawText (s, 6, 0, w - 8, h, juce::Justification::centredLeft, true);
 }
@@ -296,35 +334,69 @@ juce::var LibraryPanel::getDragSourceDescription (const juce::SparseSet<int>& ro
 
 void LibraryPanel::loadRow (int row, int deck)
 {
-    if (row < 0 || row >= (int) view.size() || ! onLoad) return;
-    onLoad (deck, juce::File (view[(size_t) row]->path));
+    if (row < 0 || row >= (int) view.size()) return;
+    loadPath (view[(size_t) row]->path, deck);
+}
+
+bool LibraryPanel::loadPath (const juce::String& path, int deck)
+{
+    if (path.isEmpty() || lib.find (path) == nullptr || ! onLoad) return false;
+    onLoad (deck, juce::File (path));
+    return true;
 }
 
 void LibraryPanel::rowMenu (int row)
 {
     if (row < 0 || row >= (int) view.size()) return;
+
+    const auto path = view[(size_t) row]->path;
+    const auto removalCrate = crateSel >= 2 && crateSel - 2 < (int) lib.crates.size()
+        ? lib.crates[(size_t) crateSel - 2].name : juce::String();
+    juce::StringArray crateNames;
     juce::PopupMenu m, crates;
     m.addItem (1, "Load to Deck A"); m.addItem (2, "Load to Deck B"); m.addSeparator();
-    for (int i = 0; i < (int) lib.crates.size(); ++i) crates.addItem (100 + i, lib.crates[(size_t) i].name);
+    for (int i = 0; i < (int) lib.crates.size(); ++i)
+    {
+        crateNames.add (lib.crates[(size_t) i].name);
+        crates.addItem (100 + i, crateNames.getReference (i));
+    }
     crates.addSeparator(); crates.addItem (99, "New crate...");
     m.addSubMenu ("Add to crate", crates);
-    if (crateSel >= 2) m.addItem (3, "Remove from this crate");
+    if (removalCrate.isNotEmpty()) m.addItem (3, "Remove from this crate");
     m.addItem (4, "Analyse BPM / key"); m.addItem (5, "Remove from library");
-    const auto path = view[(size_t) row]->path;
-    m.showMenuAsync (juce::PopupMenu::Options(), [this, row, path] (int r)
+
+    juce::Component::SafePointer<LibraryPanel> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe, path, removalCrate, crateNames] (int result)
     {
-        if (r == 1) loadRow (row, 0); else if (r == 2) loadRow (row, 1);
-        else if (r == 3 && crateSel >= 2) { lib.crates[(size_t) crateSel - 2].paths.removeString (path); lib.markDirty(); lib.save(); refresh(); }
-        else if (r == 4) analyseRow (row);
-        else if (r == 5) { lib.remove (path); lib.save(); refresh(); }
-        else if (r == 99) newCrate ({ path });
-        else if (r >= 100) addToCrate (lib.crates[(size_t) r - 100].name, row);
+        auto* panel = safe.getComponent();
+        if (panel == nullptr) return;
+        if (result == 1) panel->loadPath (path, 0);
+        else if (result == 2) panel->loadPath (path, 1);
+        else if (result == 3 && removalCrate.isNotEmpty())
+        {
+            if (auto* crate = panel->lib.findCrate (removalCrate))
+            {
+                crate->paths.removeString (path);
+                panel->lib.markDirty(); panel->lib.save(); panel->refresh();
+            }
+        }
+        else if (result == 4) panel->analysePath (path);
+        else if (result == 5) { panel->lib.remove (path); panel->lib.save(); panel->refresh(); }
+        else if (result == 99) panel->newCrate ({ path });
+        else if (result >= 100 && result - 100 < crateNames.size())
+            panel->addToCrate (crateNames[result - 100], path);
     });
 }
 
-void LibraryPanel::addToCrate (const juce::String& name, int row)
+void LibraryPanel::addToCrate (const juce::String& name, const juce::String& path)
 {
-    if (auto* c = lib.findCrate (name)) if (row >= 0 && row < (int) view.size()) { c->paths.addIfNotAlreadyThere (view[(size_t) row]->path); lib.markDirty(); lib.save(); refresh(); }
+    if (path.isEmpty()) return;
+    if (auto* crate = lib.findCrate (name))
+    {
+        if (lib.find (path) == nullptr) return;
+        crate->paths.addIfNotAlreadyThere (path);
+        lib.markDirty(); lib.save(); refresh();
+    }
 }
 
 void LibraryPanel::newCrate (const juce::StringArray& paths)
@@ -348,10 +420,10 @@ void LibraryPanel::newCrate (const juce::StringArray& paths)
 // The generation counter is file-scope because the app has a single LibraryPanel.
 static std::atomic<unsigned> g_analysisGen { 0 };
 
-void LibraryPanel::analyseRow (int row)
+void LibraryPanel::analysePath (const juce::String& path)
 {
-    if (row < 0 || row >= (int) view.size()) return;
-    const juce::File f (view[(size_t) row]->path); auto aliveFlag = alive; auto* fm = &formats; auto* self = this;
+    if (path.isEmpty() || lib.find (path) == nullptr) return;
+    const juce::File f (path); auto aliveFlag = alive; auto* fm = &formats; auto* self = this;
     const unsigned myGen = ++g_analysisGen;
     const auto cancelled = [aliveFlag, myGen] { return ! aliveFlag->load() || g_analysisGen.load() != myGen; };
     pool.addJob ([=]
@@ -533,8 +605,21 @@ void LibraryPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
 
 void LibraryPanel::crateMenu (int row)
 {
+    if (row < 2 || row - 2 >= (int) lib.crates.size()) return;
+    const auto crateName = lib.crates[(size_t) row - 2].name;
     juce::PopupMenu m; m.addItem (1, "Delete crate");
-    m.showMenuAsync (juce::PopupMenu::Options(), [this, row] (int r) { if (r == 1 && row - 2 < (int) lib.crates.size()) { lib.crates.erase (lib.crates.begin() + (row - 2)); crateSel = 0; lib.markDirty(); lib.save(); refresh(); } });
+    juce::Component::SafePointer<LibraryPanel> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe, crateName] (int result)
+    {
+        auto* panel = safe.getComponent();
+        if (result != 1 || panel == nullptr) return;
+        const auto found = std::find_if (panel->lib.crates.begin(), panel->lib.crates.end(),
+                                         [&crateName] (const Crate& crate) { return crate.name == crateName; });
+        if (found == panel->lib.crates.end()) return;
+        panel->lib.crates.erase (found);
+        panel->crateSel = 0;
+        panel->lib.markDirty(); panel->lib.save(); panel->refresh();
+    });
 }
 
 void LibraryPanel::paint (juce::Graphics& g)
@@ -543,20 +628,29 @@ void LibraryPanel::paint (juce::Graphics& g)
     if (! wallMode) return;
     if (! wallSetupComplete)
     {
-        const auto hero = wallBounds.getUnion (wallDetailBounds);
+        const auto hero = wallBounds;
+        const bool compactWelcome = hero.getHeight() < 145;
         g.setColour (Col::panel); g.fillRoundedRectangle (hero.toFloat(), 10.0f);
         g.setColour (Col::edge); g.drawRoundedRectangle (hero.toFloat().reduced (0.5f), 10.0f, 1.0f);
-        g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
-        g.drawText ("WELCOME TO CHOOM", hero.getX() + 24, hero.getY() + 10, hero.getWidth() - 48, 14, juce::Justification::centredLeft);
-        g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (19.0f, juce::Font::bold)));
-        g.drawText ("LET'S SET THE SCENE.", hero.getX() + 24, hero.getY() + 27, hero.getWidth() - 48, 24, juce::Justification::centredLeft);
-        g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.5f)));
-        g.drawText ("BPM and key seed the first pass. Genre and energy cues can join as Choom learns your library.",
-                   hero.getX() + 24, hero.getY() + 52, hero.getWidth() - 48, 15, juce::Justification::centredLeft);
-        g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
-        g.drawText ("01  WHERE DO YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 17, wallContext.getWidth(), 14, juce::Justification::centredLeft);
-        g.drawText ("02  WHAT JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 17, wallJourney.getWidth(), 14, juce::Justification::centredLeft);
-        g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 17, wallPriority.getWidth(), 14, juce::Justification::centredLeft);
+        if (compactWelcome)
+        {
+            g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
+            g.drawText ("CHOOM SETUP", hero.getX() + 16, hero.getY() + 3, hero.getWidth() - 32, 14, juce::Justification::centredLeft);
+        }
+        else
+        {
+            g.setColour (Col::amber); g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+            g.drawText ("WELCOME TO CHOOM", hero.getX() + 24, hero.getY() + 10, hero.getWidth() - 48, 14, juce::Justification::centredLeft);
+            g.setColour (Col::text); g.setFont (choom::mkFont (choom::FO (19.0f, juce::Font::bold)));
+            g.drawText ("LET'S SET THE SCENE.", hero.getX() + 24, hero.getY() + 27, hero.getWidth() - 48, 24, juce::Justification::centredLeft);
+            g.setColour (Col::dim); g.setFont (choom::mkFont (choom::FO (10.5f)));
+            g.drawText ("BPM and key seed the first pass. Genre and energy cues can join as Choom learns your library.",
+                       hero.getX() + 24, hero.getY() + 52, hero.getWidth() - 48, 15, juce::Justification::centredLeft);
+            g.setFont (choom::mkFont (choom::FO (9.5f, juce::Font::bold)));
+            g.drawText ("01  WHERE DO YOU USE CHOOM?", wallContext.getX(), wallContext.getY() - 17, wallContext.getWidth(), 14, juce::Justification::centredLeft);
+            g.drawText ("02  WHAT JOURNEY ARE YOU EXPLORING?", wallJourney.getX(), wallJourney.getY() - 17, wallJourney.getWidth(), 14, juce::Justification::centredLeft);
+            g.drawText ("03  WHAT CATCHES YOUR EAR?", wallPriority.getX(), wallPriority.getY() - 17, wallPriority.getWidth(), 14, juce::Justification::centredLeft);
+        }
         return;
     }
 
@@ -734,18 +828,38 @@ void LibraryPanel::resized()
     addFiles.setBounds (bar.removeFromLeft (76).reduced (1));
     addFolder.setBounds (bar.removeFromLeft (82).reduced (1));
     newCrateBtn.setBounds (bar.removeFromLeft (82).reduced (1));
-    search.setBounds (bar.reduced (3, 1));
+    auto searchBounds = bar.reduced (3, 1);
+    importProgressLabel.setBounds (searchBounds.removeFromRight (112));
+    search.setBounds (searchBounds);
     r.removeFromTop (8);
-    crateList.setBounds (r.removeFromLeft (118));
-    r.removeFromLeft (8);
-    wallDetailBounds = r.removeFromRight (196);
-    r.removeFromRight (8);
-    wallBounds = r;
 
-    auto welcome = wallBounds.getUnion (wallDetailBounds);
-    const int sidePad = 24, gap = 10, buildWidth = 128, skipWidth = 78;
-    const int comboWidth = juce::jmax (100, (welcome.getWidth() - sidePad * 2 - gap * 4 - buildWidth - skipWidth) / 3);
-    const int comboY = welcome.getY() + 88;
+    const bool showWelcome = ! wallSetupComplete && wallMode;
+    if (showWelcome)
+    {
+        // The onboarding layout gets the entire content region. Keeping the crate
+        // rail and detail pane allocated at small heights clipped the action row.
+        crateList.setVisible (false);
+        wallDetailBounds = {};
+        wallBounds = r;
+    }
+    else
+    {
+        crateList.setVisible (true);
+        crateList.setBounds (r.removeFromLeft (118));
+        r.removeFromLeft (8);
+        wallDetailBounds = r.removeFromRight (196);
+        r.removeFromRight (8);
+        wallBounds = r;
+    }
+
+    const auto welcome = wallBounds;
+    const bool compactWelcome = welcome.getHeight() < 145;
+    const int sidePad = compactWelcome ? 16 : 24;
+    const int gap = compactWelcome ? 6 : 10;
+    const int buildWidth = compactWelcome ? 112 : 128;
+    const int skipWidth = compactWelcome ? 74 : 78;
+    const int comboWidth = juce::jmax (60, (welcome.getWidth() - sidePad * 2 - gap * 4 - buildWidth - skipWidth) / 3);
+    const int comboY = compactWelcome ? welcome.getY() + (welcome.getHeight() - 28) / 2 : welcome.getY() + 88;
     int comboX = welcome.getX() + sidePad;
     wallContext.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
     wallJourney.setBounds (comboX, comboY, comboWidth, 28); comboX += comboWidth + gap;
@@ -753,7 +867,6 @@ void LibraryPanel::resized()
     buildWallBtn.setBounds (comboX, comboY, buildWidth, 28); comboX += buildWidth + gap;
     skipWallBtn.setBounds (comboX, comboY, skipWidth, 28);
 
-    const bool showWelcome = ! wallSetupComplete && wallMode;
     wallContext.setVisible (showWelcome); wallJourney.setVisible (showWelcome); wallPriority.setVisible (showWelcome);
     buildWallBtn.setVisible (showWelcome); skipWallBtn.setVisible (showWelcome);
 
@@ -787,7 +900,7 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     const int index = wallOrder[(size_t) position];
     wallSelected = index;
     rebuildWallOrder();
-    loadA.setEnabled (true); loadB.setEnabled (true);
+    updateLoadButtons();
     wallGoodBtn.setToggleState (wallPositive.contains (selectedPath()), juce::dontSendNotification);
     wallBadBtn.setToggleState (wallNegative.contains (selectedPath()), juce::dontSendNotification);
     wallGoodBtn.setEnabled (true); wallBadBtn.setEnabled (true);

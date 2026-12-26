@@ -2,6 +2,31 @@
 
 Notable changes to CHOOM MIX DECK are recorded here. This file captures published release history and significant changes made after a published release; it is not a substitute for the current [known limitations and verification status](docs/KNOWN_LIMITATIONS.md).
 
+## Unreleased — verified defects audit (2026-12-22)
+
+These changes are implemented on the audit branch and are not yet merged or published. The root VERSION file is unchanged.
+
+### Fixed and improved
+
+- The peak limiter's rolling gain sum now accumulates in double precision. A six-minute, 48 kHz / 512-sample synthetic stress test verifies the output ceiling and recovery to unity gain on quiet material.
+- Library LOAD A/B controls now follow the active list/wall selection state consistently. Disabled buttons are visibly dimmed.
+- The library onboarding screen uses a responsive single-row compact layout when needed; BUILD, SKIP and all three selectors remain within the panel at the tested window sizes.
+- Library imports show a live SCANNING n/N status. A second drop during an active import is visibly rejected without invalidating or silently discarding the first import.
+- Reverb wet-only output is level-normalised across room-size and damping controls. A deterministic stationary-noise survey measures the compensated output within -0.31 to -0.21 dB relative to input across the 16-point control matrix.
+- BPM detection was not retuned. Characterisation tests enforce 0.25 BPM / 6 ms accuracy at and above 93.5 BPM and document the low-tempo octave ambiguity.
+
+### Test portability
+
+- POSIX FFmpeg test scripts are written with explicit LF line endings and their executable permission is verified before child-process tests run.
+- The POSIX failed-library-save test now uses a non-writable directory and restores permissions for cleanup. It skips explicitly when run as root. No Library::save product behaviour or file format was changed.
+
+### Verification
+
+- The unmodified baseline at `24656e954e79d507575a48666733ecf5bfe8a407`, built and run as non-root on Linux, reproduced exactly **161 passed / 3 failed**: the two FFmpeg silent-child cases and the failed-library-save case. Baseline evidence: [CI run #315](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50988254951).
+- Audit implementation [CI run #327](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50990376571) passed Windows and Linux. Windows application self-test: **177/0**, UI smoke and staged/relocated package checks passed. Linux native application self-test (non-root): **178/0**. Standalone policy/scanner: **67/0**; MP3 fixtures: **11/0** on both platforms. Linux standalone checks also passed in plain, TSan and ASan/UBSan configurations.
+- The Linux application self-test is now part of this audit branch's workflow; mainline's existing Linux workflow remains standalone-only until this branch is merged.
+- Manual acceptance still required: the 30-minute offline limiter run, screenshots at the four requested window sizes, and an ear check of the reverb on real program material and the target audio setup.
+
 ## Post-v0.1.2 mainline reliability audit — 2026-12-21
 
 These changes were merged to main by [PR #5](https://github.com/hstarbuck/Choom-mix-deck/pull/5), merge commit [dcbbbf8](https://github.com/hstarbuck/Choom-mix-deck/commit/dcbbbf8b564724ed9779a11011bf414b96d79f4a). They are source changes, not a separately published release.

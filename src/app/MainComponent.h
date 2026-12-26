@@ -76,6 +76,8 @@ private:
     int stateTicks = 0, toastTicks = 0;
     juce::int64 shownRecordingDropouts = 0; std::unique_ptr<juce::FileChooser> chooser;
     juce::Component::SafePointer<juce::DialogWindow> settingsWin;
+    juce::Rectangle<int> workspaceArea;
+    bool workspaceLaidOut = false;
     juce::String pendingWindowState;
     std::unique_ptr<juce::FileOutputStream> debugLog; int debugTick = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
