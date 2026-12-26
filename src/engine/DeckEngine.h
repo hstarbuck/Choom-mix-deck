@@ -40,7 +40,20 @@ public:
     // ---- audio thread
     void drainCommands();
     void render (float* outL, float* outR, int n);
-    bool takeSyncRequest()                         { return syncRequested.exchange (false); }
+    bool takeSyncRequest()
+    {
+        if (! syncRequested.load (std::memory_order_acquire)) return false;
+        // A beat sync requested while the platter is stopped must not be consumed
+        // at zero speed. Wait until motor spin-up (and any bend) reaches its target,
+        // otherwise the one-shot phase correction is immediately invalidated by
+        // the remaining acceleration ramp.
+        const double direction = reverseHeld ? -1.0 : 1.0;
+        const double targetSpeed = direction * (1.0 + (double) pitch.load (std::memory_order_relaxed))
+                                   + (double) bendCur;
+        if (! motorOn || touched || std::abs (speed - targetSpeed) > 0.001)
+            return false;
+        return syncRequested.exchange (false, std::memory_order_acq_rel);
+    }
     double beatPhase() const;                      // 0..1 within the current beat (source-time), <0 if no grid
     void jumpBy (double frames)                    { jumpTo (pos + frames); }
     double framesPerBeat() const;
