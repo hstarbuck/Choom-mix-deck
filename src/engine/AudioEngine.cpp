@@ -111,10 +111,15 @@ FxSnapshot AudioEngine::snapshot (int u, int bit, double bpm) const
 void AudioEngine::alignBeat (int d)
 {
     const int o = 1 - d;
-    const double po = decks[(size_t) o]->beatPhase(), pd = decks[(size_t) d]->beatPhase();
-    if (po < 0 || pd < 0) return;
-    double diff = po - pd; diff -= std::round (diff);
-    decks[(size_t) d]->jumpBy (diff * decks[(size_t) d]->framesPerBeat());
+    const double outgoingBeat = decks[(size_t) o]->beatPosition();
+    const double incomingBeat = decks[(size_t) d]->beatPosition();
+    if (outgoingBeat < 0.0 || incomingBeat < 0.0) return;
+
+    // Align both beat phase and 4/4 bar phase. A phase-only correction can put
+    // an incoming downbeat on the outgoing track's second, third or fourth beat.
+    double correction = outgoingBeat - incomingBeat;
+    correction -= std::round (correction / 4.0) * 4.0;
+    decks[(size_t) d]->jumpBy (correction * decks[(size_t) d]->framesPerBeat());
 }
 
 void AudioEngine::processBlock (float* const* outs, int numOuts, int n)
