@@ -213,6 +213,7 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
         deckLoaded[d] = track != nullptr
             && decks[d]->engine.status.loaded.load (std::memory_order_acquire);
         deckPlaying[d] = decks[d]->engine.status.playing.load (std::memory_order_acquire);
+        autoMixPlaybackObserved[d] = deckPlaying[d];
         if (deckLoaded[d]) deckIndices[d] = autoMixSequence.indexOf (track->path);
     }
 
@@ -256,6 +257,7 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
         autoMixActiveDeck = 0;
         autoMixTrackIndex = -1;
         autoMixInitialLoad = true;
+        autoMixPlaybackObserved[0] = false;
         decks[0]->loadFile (juce::File (autoMixSequence[0]));
     }
     else
@@ -307,6 +309,8 @@ void MainComponent::autoMixPrimeNext()
     const bool alreadyLoaded = incomingTrack != nullptr
         && incomingTrack->path == next.getFullPathName()
         && decks[autoMixIncomingDeck]->engine.status.loaded.load (std::memory_order_acquire);
+    autoMixPlaybackObserved[autoMixIncomingDeck] = alreadyLoaded
+        && decks[autoMixIncomingDeck]->engine.status.playing.load (std::memory_order_acquire);
     if (! alreadyLoaded)
         decks[autoMixIncomingDeck]->loadFile (next);
     autoMixPanel->setStatus ("PRIMING  /  " + next.getFileNameWithoutExtension(), true, false);
@@ -319,6 +323,13 @@ void MainComponent::tickAutoMix()
     if (state == AutoMixState::Off || state == AutoMixState::Stopped
         || state == AutoMixState::ManualTakeover || state == AutoMixState::Fault)
         return;
+
+    // Play is posted to the audio thread. A stopped status immediately after
+    // posting is not a user pause; acknowledge actual playback before watching
+    // for a later stop/pause.
+    for (int d = 0; d < kNumDecks; ++d)
+        if (decks[d]->engine.status.playing.load (std::memory_order_acquire))
+            autoMixPlaybackObserved[d] = true;
 
     // Any direct mixer/deck/effect parameter movement is a manual performance
     // action. Release automation before it can fight the user's control.
@@ -345,6 +356,7 @@ void MainComponent::tickAutoMix()
     if (state == AutoMixState::Priming && ! autoMixInitialLoad
         && decks[autoMixActiveDeck]->engine.status.loaded.load (std::memory_order_acquire)
         && ! decks[autoMixActiveDeck]->engine.status.playing.load (std::memory_order_acquire)
+        && autoMixPlaybackObserved[autoMixActiveDeck]
         && ! decks[autoMixActiveDeck]->engine.status.ended.load (std::memory_order_acquire))
     {
         autoMixTakeover();
@@ -354,6 +366,7 @@ void MainComponent::tickAutoMix()
     {
         for (int d : { autoMixOutgoingDeck, autoMixIncomingDeck })
             if (! decks[d]->engine.status.playing.load (std::memory_order_acquire)
+                && autoMixPlaybackObserved[d]
                 && ! decks[d]->engine.status.ended.load (std::memory_order_acquire))
             {
                 autoMixTakeover();
@@ -515,6 +528,7 @@ void MainComponent::autoMixBeginTransition()
     if (firstBeat > 0.0 && firstBeat < incoming.engine.status.trackFrames.load (std::memory_order_relaxed))
         incoming.engine.post (Cmd::Seek, 0, firstBeat);
     incoming.engine.post (Cmd::SyncBeat);
+    autoMixPlaybackObserved[autoMixIncomingDeck] = false;
     incoming.engine.post (Cmd::Play);
     autoMixTransitionStarted = true;
     autoMixState.apply (AutoMixEvent::BeginMix);
