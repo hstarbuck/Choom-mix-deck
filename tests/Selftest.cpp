@@ -1719,6 +1719,18 @@ void testAutoMixStartupReconciliation()
                && endPlan.incomingDeck == 1 - activeDeck,
            "AutoMix sequence: 50-entry crate advances through 49 alternating-deck handoffs and stops without wrapping");
 
+    // A common real startup is a currently playing intro track that is
+    // not in the selected crate. The first crate item must be primed on
+    // the opposite deck rather than faulting on currentIndex == -1.
+    const auto intro = makeAutoMixHandoffPlan (1, -1, 4);
+    check (intro.valid && intro.hasNext && intro.outgoingDeck == 1
+               && intro.incomingDeck == 0 && intro.nextIndex == 0,
+           "AutoMix sequence: a playing non-crate intro automatically primes crate item one");
+
+    const auto invalidBeforeStart = makeAutoMixHandoffPlan (1, -2, 4);
+    check (! invalidBeforeStart.valid,
+           "AutoMix sequence: indices before the intro sentinel are rejected");
+
     const int reversedIndices[2] = { 2, 1 };
     const bool bothPlaying[2] = { true, true };
     const auto ordered = chooseAutoMixStartupPlan (reversedIndices, bothLoaded, bothPlaying, 4);
