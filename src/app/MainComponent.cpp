@@ -558,9 +558,17 @@ void MainComponent::autoMixStartIncoming()
     const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
     const double firstBeat = juce::jlimit (0.0, std::max (0.0, trackFrames - 1.0),
         incoming.engine.gridOffsetFrames.load (std::memory_order_acquire));
-    incoming.engine.post (Cmd::Seek, 0, firstBeat);
+    const bool seekQueued = incoming.engine.post (Cmd::Seek, 0, firstBeat);
+    const bool primeQueued = seekQueued && incoming.engine.post (Cmd::AutoMixPrime);
+    if (! primeQueued)
+    {
+        incoming.engine.post (Cmd::Pause);
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        autoMixState.apply (AutoMixEvent::Fail);
+        autoMixPanel->setStatus ("FAULT  /  incoming deck command queue rejected preroll", false, false);
+        return;
+    }
     autoMixPlaybackObserved[autoMixIncomingDeck] = false;
-    incoming.engine.post (Cmd::AutoMixPrime);
     autoMixIncomingStarted = true;
     autoMixAlignmentStableTicks = 0;
     autoMixPanel->setStatus ("SPIN-UP  /  incoming deck held at IN point", true, false);
