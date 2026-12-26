@@ -98,6 +98,7 @@ void DeckEngine::drainCommands()
         auto* p = request->track.get();
         const auto serial = request->serial;
         track = p;
+        syncRequested.store (false, std::memory_order_release);
         pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
         status.trackFrames.store ((double) p->numFrames); status.trackSR.store (p->sampleRate);
