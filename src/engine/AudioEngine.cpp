@@ -56,8 +56,9 @@ AudioEngine::AudioEngine()
 
 AudioEngine::~AudioEngine() { stopRecording(); writerThread.stopThread (2000); }
 
-void AudioEngine::prepare (double sr, int)
+void AudioEngine::prepare (double sr, int blockSize)
 {
+    maxAudioBlockSize = clampv (blockSize, 1, kMaxBlock);
     // A device-rate change invalidates sample-count schedules. Fail closed rather
     // than allowing a transition to run at the wrong duration.
     clearAutoMixAutomation();
@@ -344,7 +345,8 @@ bool AudioEngine::scheduleAutoMixTransition (int outgoingDeck, int incomingDeck,
     if (outgoingDeck < 0 || outgoingDeck >= kNumDecks || incomingDeck < 0 || incomingDeck >= kNumDecks
         || outgoingDeck == incomingDeck || outgoingDuration == 0 || incomingDuration == 0)
         return false;
-    const auto start = autoMixSampleClock.load (std::memory_order_acquire) + delaySamples;
+    const auto start = autoMixSampleClock.load (std::memory_order_acquire)
+                     + delaySamples + (std::uint64_t) maxAudioBlockSize;
     auto& outgoing = autoMixEnvelope[outgoingDeck];
     auto& incoming = autoMixEnvelope[incomingDeck];
     autoMixScheduleSequence.fetch_add (1, std::memory_order_acq_rel);
