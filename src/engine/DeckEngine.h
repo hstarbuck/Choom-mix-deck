@@ -1,5 +1,6 @@
 #pragma once
 #include "Common.h"
+#include <limits>
 #include "TrackData.h"
 
 namespace choom
@@ -39,7 +40,9 @@ public:
 
     // ---- audio thread
     void drainCommands();
-    void render (float* outL, float* outR, int n);
+    void render (float* outL, float* outR, int n, std::uint64_t blockStartSample = 0);
+    void scheduleAutoMixRelease (std::uint64_t sample) noexcept
+        { autoMixReleaseSample.store (sample, std::memory_order_release); }
     bool takePhraseSyncRequest()
     {
         if (! phraseSyncRequested.load (std::memory_order_acquire)) return false;
@@ -125,7 +128,9 @@ private:
     // loops / cues
     double loopIn = -1, loopOut = -1; bool loopOn = false;
     bool cuePreview = false; int hotPreview = -1;
-    std::atomic<bool> syncRequested { false }, phraseSyncRequested { false };
+    std::atomic<bool> syncRequested { false };
+    std::atomic<std::uint64_t> autoMixReleaseSample { std::numeric_limits<std::uint64_t>::max() };
+    bool autoMixPositionHeld = false;
     // click-free jumps
     double ghostPos = 0.0, ghostSpeed = 0.0; int ghostLeft = 0, ghostTotal = 192;
 };
