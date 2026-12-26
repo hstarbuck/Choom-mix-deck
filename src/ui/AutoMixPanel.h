@@ -176,7 +176,9 @@ private:
         const int target = selected + direction;
         if (! juce::isPositiveAndBelow (selected, sequence.size())
             || ! juce::isPositiveAndBelow (target, sequence.size())) return;
-        sequence.swap (selected, target);
+        const auto previous = sequence[selected];
+        sequence.set (selected, sequence[target]);
+        sequence.set (target, previous);
         queueList.updateContent();
         queueList.selectRow (target);
         if (onSequenceChanged) onSequenceChanged (sequence);
