@@ -272,11 +272,20 @@ void MainComponent::autoMixPrimeNext()
 {
     if (autoMixState.state() == AutoMixState::Handoff)
         autoMixState.apply (AutoMixEvent::BeginPriming);
-    autoMixOutgoingDeck = autoMixActiveDeck;
-    autoMixIncomingDeck = 1 - autoMixActiveDeck;
-    autoMixTargetIndex = autoMixTrackIndex + 1;
+    const auto handoff = makeAutoMixHandoffPlan (autoMixActiveDeck, autoMixTrackIndex,
+                                                   autoMixSequence.size());
+    if (! handoff.valid)
+    {
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        autoMixState.apply (AutoMixEvent::Fail);
+        autoMixPanel->setStatus ("FAULT  /  invalid crate sequence position", false, false);
+        return;
+    }
+    autoMixOutgoingDeck = handoff.outgoingDeck;
+    autoMixIncomingDeck = handoff.incomingDeck;
+    autoMixTargetIndex = handoff.nextIndex;
     autoMixTransitionStarted = false;
-    if (autoMixTargetIndex < 0 || autoMixTargetIndex >= autoMixSequence.size())
+    if (! handoff.hasNext)
     {
         autoMixState.apply (AutoMixEvent::Stop);
         autoMixReleaseToManual (autoMixActiveDeck, false);
