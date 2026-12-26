@@ -203,6 +203,12 @@ void DeckEngine::applyCommand (const Command& c)
         case Cmd::SyncBeat:   syncRequested.store (true); break;
         case Cmd::AutoMixPrime:
             motorOn = true;
+            braking = false;
+            cuePreview = false;
+            hotPreview = -1;
+            loopOn = false;
+            loopIn = loopOut = -1;
+            status.loopActive.store (false, std::memory_order_release);
             autoMixPositionHeld = true;
             autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
             status.ended.store (false);
