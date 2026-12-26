@@ -45,6 +45,7 @@ public:
     juce::File recordingFile;
 
     double getSampleRate() const { return sampleRate; }
+    int autoMixScheduleLeadSamples() const noexcept { return maxAudioBlockSize; }
 
     // AutoMix envelope scheduling is lock-free from the UI and evaluated per sample
     // by the audio thread. Deck playback remains owned by DeckEngine.
@@ -81,6 +82,7 @@ private:
 
     juce::AudioBuffer<float> buf[kNumDecks], cueBus, masterBus, hpBus;
     double sampleRate = 44100.0;
+    int maxAudioBlockSize = 512;
 
     struct AutoMixEnvelope
     {
