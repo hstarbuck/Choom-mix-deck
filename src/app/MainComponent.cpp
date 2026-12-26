@@ -422,6 +422,16 @@ void MainComponent::tickAutoMix()
             if (track != nullptr && incoming.engine.status.loaded.load (std::memory_order_acquire)
                 && autoMixTargetIndex >= 0 && track->path == autoMixSequence[autoMixTargetIndex])
             {
+                const double gridOffset = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
+                const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
+                if (! std::isfinite (gridOffset) || trackFrames <= 0.0
+                    || gridOffset < 0.0 || gridOffset >= trackFrames)
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  incoming IN grid is outside the track", false, false);
+                    return;
+                }
                 double masterBpm = decks[autoMixOutgoingDeck]->engine.effectiveBpm();
                 if (masterBpm < 20.0)
                     masterBpm = decks[autoMixOutgoingDeck]->engine.gridBpm.load (std::memory_order_acquire);
