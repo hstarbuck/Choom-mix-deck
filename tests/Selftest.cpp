@@ -1782,7 +1782,9 @@ void testAutoMixCore()
 
     const double nextBar = autoMixSecondsToNextBar (6.5, 120.0, 4);
     const double onBar = autoMixSecondsToNextBar (8.0, 120.0, 4);
-    check (std::abs (nextBar - 0.75) < 1.0e-9 && onBar == 0.0,
+    const double beforeGrid = autoMixSecondsToNextBar (-0.5, 120.0, 4);
+    check (std::abs (nextBar - 0.75) < 1.0e-9 && onBar == 0.0
+           && std::abs (beforeGrid - 0.25) < 1.0e-9,
            "AutoMix phrase timing: transition start resolves to the next 4/4 bar downbeat");
 
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
