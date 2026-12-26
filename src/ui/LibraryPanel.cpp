@@ -605,8 +605,21 @@ void LibraryPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
 
 void LibraryPanel::crateMenu (int row)
 {
+    if (row < 2 || row - 2 >= (int) lib.crates.size()) return;
+    const auto crateName = lib.crates[(size_t) row - 2].name;
     juce::PopupMenu m; m.addItem (1, "Delete crate");
-    m.showMenuAsync (juce::PopupMenu::Options(), [this, row] (int r) { if (r == 1 && row - 2 < (int) lib.crates.size()) { lib.crates.erase (lib.crates.begin() + (row - 2)); crateSel = 0; lib.markDirty(); lib.save(); refresh(); } });
+    juce::Component::SafePointer<LibraryPanel> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe, crateName] (int result)
+    {
+        auto* panel = safe.getComponent();
+        if (result != 1 || panel == nullptr) return;
+        const auto found = std::find_if (panel->lib.crates.begin(), panel->lib.crates.end(),
+                                         [&crateName] (const Crate& crate) { return crate.name == crateName; });
+        if (found == panel->lib.crates.end()) return;
+        panel->lib.crates.erase (found);
+        panel->crateSel = 0;
+        panel->lib.markDirty(); panel->lib.save(); panel->refresh();
+    });
 }
 
 void LibraryPanel::paint (juce::Graphics& g)
