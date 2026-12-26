@@ -1937,11 +1937,15 @@ void testAutoMixDeckHandoffSequence()
             engine.renderOffline (output);
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
         const bool prerollAtINPoint = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
-        const auto delaySamples = (std::uint64_t) std::llround (
-            autoMixSecondsToNextBar (outgoing.beatPosition(), 120.0, 4) * SR);
+        double barDelay = autoMixSecondsToNextBar (outgoing.beatPosition(), 120.0, 4);
+        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / SR;
+        if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / 120.0;
+        const auto desiredStartSamples = (std::uint64_t) std::llround (barDelay * SR);
+        const auto leadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
+        const auto delaySamples = desiredStartSamples - leadSamples;
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
-        const int blocksToStart = (int) (delaySamples / 512);
-        const int blocksToComplete = (int) ((delaySamples + 511) / 512) + 2;
+        const int blocksToStart = (int) (desiredStartSamples / 512);
+        const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 2;
         for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
         const bool heldThroughDelay = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
         for (int block = blocksToStart; block < blocksToComplete; ++block) engine.renderOffline (output);
@@ -2102,11 +2106,15 @@ void testAutoMixAsyncDeckLoadingSequence()
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
         const bool prerollAtINPoint = std::abs (incoming.status.pos.load()
             - offsets[(size_t) index] * 44100.0) <= 1.0;
-        const auto delaySamples = (std::uint64_t) std::llround (
-            autoMixSecondsToNextBar (outgoing.beatPosition(), masterBpm, 4) * SR);
+        double barDelay = autoMixSecondsToNextBar (outgoing.beatPosition(), masterBpm, 4);
+        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / SR;
+        if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / masterBpm;
+        const auto desiredStartSamples = (std::uint64_t) std::llround (barDelay * SR);
+        const auto leadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
+        const auto delaySamples = desiredStartSamples - leadSamples;
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
-        const int blocksToStart = (int) (delaySamples / 512);
-        const int blocksToComplete = (int) ((delaySamples + 511) / 512) + 2;
+        const int blocksToStart = (int) (desiredStartSamples / 512);
+        const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 2;
         for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
         const bool heldThroughDelay = std::abs (incoming.status.pos.load()
             - offsets[(size_t) index] * 44100.0) <= 1.0;
