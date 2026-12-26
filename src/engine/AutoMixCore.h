@@ -180,6 +180,14 @@ inline AutoMixHandoffPlan makeAutoMixHandoffPlan (int activeDeck, int currentInd
     return p;
 }
 
+/** A queued Play is asynchronous; a stop is manual only after playback
+    has been observed for the current deck load. */
+inline bool autoMixStoppedDeckIsManualPause (bool loaded, bool playing, bool ended,
+                                              bool playbackObserved) noexcept
+{
+    return loaded && ! playing && ! ended && playbackObserved;
+}
+
 struct AutoMixTransitionDefinition
 {
     int outgoingBars = 16;
