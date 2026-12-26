@@ -90,7 +90,7 @@ private:
     int autoMixTrackIndex = -1, autoMixTargetIndex = -1;
     int autoMixActiveDeck = 0, autoMixOutgoingDeck = 0, autoMixIncomingDeck = 1;
     bool autoMixInitialLoad = false, autoMixHeld = false, autoMixTransitionStarted = false;
-    bool autoMixIncomingStarted = false;
+    bool autoMixIncomingStarted = false, autoMixNextRequested = false;
     int autoMixAlignmentStableTicks = 0;
     float autoMixOriginalPitch[kNumDecks] = { 0.0f, 0.0f };
     float autoMixOriginalRange[kNumDecks] = { 0.0f, 0.0f };
