@@ -1731,6 +1731,8 @@ void testAutoMixStartupReconciliation()
     check (! invalidBeforeStart.valid,
            "AutoMix sequence: indices before the intro sentinel are rejected");
 
+    // The same policy protects Priming, Ready, and Mixing from treating a
+    // not-yet-consumed Play command as a manual pause.
     const bool queuedPlayWaits = ! autoMixStoppedDeckIsManualPause (true, false, false, false)
         && autoMixStoppedDeckIsManualPause (true, false, false, true)
         && ! autoMixStoppedDeckIsManualPause (true, false, true, true)
