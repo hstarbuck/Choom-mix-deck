@@ -150,6 +150,34 @@ inline AutoMixStartupPlan chooseAutoMixStartupPlan (const int deckIndex[2],
     return p;
 }
 
+
+/** The single sequence-advance rule used after every completed handoff.
+    A valid plan always preserves the current programme deck; at the crate end
+    it reports no next item rather than wrapping or incrementing past the end. */
+struct AutoMixHandoffPlan
+{
+    int outgoingDeck = 0;
+    int incomingDeck = 1;
+    int nextIndex = -1;
+    bool valid = false;
+    bool hasNext = false;
+};
+
+inline AutoMixHandoffPlan makeAutoMixHandoffPlan (int activeDeck, int currentIndex,
+                                                  int sequenceSize) noexcept
+{
+    AutoMixHandoffPlan p;
+    if (activeDeck < 0 || activeDeck > 1 || sequenceSize < 1
+        || currentIndex < 0 || currentIndex >= sequenceSize)
+        return p;
+    p.outgoingDeck = activeDeck;
+    p.incomingDeck = 1 - activeDeck;
+    p.nextIndex = currentIndex + 1;
+    p.valid = true;
+    p.hasNext = p.nextIndex < sequenceSize;
+    return p;
+}
+
 struct AutoMixTransitionDefinition
 {
     int outgoingBars = 16;
