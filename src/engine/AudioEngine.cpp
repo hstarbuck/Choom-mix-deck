@@ -58,7 +58,11 @@ AudioEngine::~AudioEngine() { stopRecording(); writerThread.stopThread (2000); }
 
 void AudioEngine::prepare (double sr, int blockSize)
 {
-    maxAudioBlockSize.store (clampv (blockSize, 1, kMaxBlock), std::memory_order_release);
+    // processBlock splits every callback into chunks no larger than kMaxBlock.
+    // Use that hard upper bound so a UI-thread schedule always reaches the audio
+    // thread before its start sample, even if the device exceeds its advertised block.
+    (void) blockSize;
+    maxAudioBlockSize.store (kMaxBlock, std::memory_order_release);
     // A device-rate change invalidates sample-count schedules. Fail closed rather
     // than allowing a transition to run at the wrong duration.
     clearAutoMixAutomation();
