@@ -498,20 +498,11 @@ void MainComponent::tickAutoMix()
         {
             const double targetSpeed = 1.0 + incoming.engine.pitch.load (std::memory_order_acquire);
             const double actualSpeed = incoming.engine.status.speed.load (std::memory_order_acquire);
-            const double outBeat = outgoing.beatPosition();
-            const double inBeat = incoming.engine.beatPosition();
-            bool aligned = incoming.engine.status.playing.load (std::memory_order_acquire)
+            const double firstBeat = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
+            const double currentPosition = incoming.engine.status.pos.load (std::memory_order_acquire);
+            const bool aligned = incoming.engine.status.playing.load (std::memory_order_acquire)
                 && std::abs (actualSpeed - targetSpeed) <= 0.001
-                && outBeat >= 0.0 && inBeat >= 0.0;
-            if (aligned)
-            {
-                // The modulo-4 error includes both fractional beat phase and
-                // the downbeat position within a 4/4 bar.
-                double phraseError = outBeat - inBeat;
-                phraseError -= std::round (phraseError / 4.0) * 4.0;
-                const double phraseErrorMs = std::abs (phraseError * 60.0 / bpm) * 1000.0;
-                aligned = phraseErrorMs <= 12.0;
-            }
+                && std::abs (currentPosition - firstBeat) <= 1.0;
             autoMixAlignmentStableTicks = aligned ? autoMixAlignmentStableTicks + 1 : 0;
             if (autoMixAlignmentStableTicks >= 2)
             {
@@ -556,9 +547,8 @@ void MainComponent::autoMixStartIncoming()
     const double trackFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
     if (firstBeat > 0.0 && firstBeat < trackFrames)
         incoming.engine.post (Cmd::Seek, 0, firstBeat);
-    incoming.engine.post (Cmd::SyncPhrase);
     autoMixPlaybackObserved[autoMixIncomingDeck] = false;
-    incoming.engine.post (Cmd::Play);
+    incoming.engine.post (Cmd::AutoMixPrime);
     autoMixIncomingStarted = true;
     autoMixAlignmentStableTicks = 0;
     autoMixPanel->setStatus ("ALIGNING  /  incoming deck muted until beat lock", true, false);
