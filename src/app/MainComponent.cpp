@@ -481,6 +481,13 @@ void MainComponent::tickAutoMix()
         if (! timing.valid) return;
         const double remaining = std::max (0.0, (frames - position) / (sr * speed));
         auto& incoming = *decks[autoMixIncomingDeck];
+        if (incoming.engine.status.sourceFailure.load (std::memory_order_acquire))
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixPanel->setStatus ("FAULT  /  incoming audio source failed; programme retained", false, false);
+            return;
+        }
         if (autoMixIncomingStarted
             && autoMixStoppedDeckIsManualPause (
                 incoming.engine.status.loaded.load (std::memory_order_acquire),
