@@ -1938,7 +1938,8 @@ void testAutoMixDeckHandoffSequence()
         for (int settleBlock = 0; settleBlock < 48; ++settleBlock)
             engine.renderOffline (output);
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
-        const bool prerollAtINPoint = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
+        const bool prerollAtINPoint = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0
+            && incoming.status.autoMixPositionHeld.load();
         double barDelay = autoMixSecondsToNextBar (outgoing.beatPosition(), 120.0, 4);
         const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / SR;
         if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / 120.0;
@@ -1957,9 +1958,11 @@ void testAutoMixDeckHandoffSequence()
         double phaseError = outgoingBeat - incomingBeat;
         phaseError -= std::round (phaseError / 4.0) * 4.0;
 
+        const bool releasedAtTransition = ! incoming.status.autoMixPositionHeld.load();
         everyIncomingDeckStarted = everyIncomingDeckStarted
             && incoming.status.playing.load() && incoming.status.loaded.load();
-        everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint && heldThroughDelay;
+        everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint
+            && heldThroughDelay && releasedAtTransition;
         const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
         worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
         everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
@@ -2107,7 +2110,8 @@ void testAutoMixAsyncDeckLoadingSequence()
         for (int block = 0; block < 48; ++block) engine.renderOffline (output);
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
         const bool prerollAtINPoint = std::abs (incoming.status.pos.load()
-            - offsets[(size_t) index] * 44100.0) <= 1.0;
+            - offsets[(size_t) index] * 44100.0) <= 1.0
+            && incoming.status.autoMixPositionHeld.load();
         double barDelay = autoMixSecondsToNextBar (outgoing.beatPosition(), masterBpm, 4);
         const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / SR;
         if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / masterBpm;
@@ -2122,8 +2126,10 @@ void testAutoMixAsyncDeckLoadingSequence()
             - offsets[(size_t) index] * 44100.0) <= 1.0;
         for (int block = blocksToStart; block < blocksToComplete; ++block) engine.renderOffline (output);
 
+        const bool releasedAtTransition = ! incoming.status.autoMixPositionHeld.load();
         everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
-            && incoming.status.loaded.load() && prerollMuted && prerollAtINPoint && heldThroughDelay;
+            && incoming.status.loaded.load() && prerollMuted && prerollAtINPoint
+            && heldThroughDelay && releasedAtTransition;
         const double outgoingPhase = outgoing.beatPhase();
         const double incomingPhase = incoming.beatPhase();
         const double outgoingBeat = outgoing.beatPosition();
