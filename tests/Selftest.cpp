@@ -1839,6 +1839,109 @@ void testAutoMixAudioAutomation()
            "AutoMix audio: automation releases cleanly and rejects invalid deck/duration requests");
 }
 
+void testAutoMixDeckHandoffSequence()
+{
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    juce::AudioBuffer<float> output (2, 512);
+
+    // This drives the same two DeckEngine instances, load mailbox, command
+    // queues, beat alignment and AudioEngine envelope scheduler used by CHOOM.
+    // It deliberately avoids pretending to cover DeckController's asynchronous
+    // file decoder or MainComponent's message-thread state machine.
+    std::array<std::shared_ptr<TrackData>, 50> tracks;
+    for (int i = 0; i < (int) tracks.size(); ++i)
+    {
+        const double offset = 0.04 + (double) (i % 5) * 0.005;
+        tracks[(size_t) i] = clickTrack (120.0, offset, 1.5);
+        tracks[(size_t) i]->title = "automix_sequence_" + juce::String (i + 1);
+    }
+
+    int activeDeck = 0;
+    auto& first = engine.deck (activeDeck);
+    first.loadTrack (tracks[0]);
+    first.gridBpm.store (120.0);
+    first.gridOffsetFrames.store (0.04 * tracks[0]->sampleRate);
+    engine.renderOffline (output); // activate the first real deck load
+    first.post (Cmd::Play);
+    engine.renderOffline (output);
+
+    bool everyDeckLoadActivated = first.status.loaded.load() && first.status.playing.load();
+    bool everyIncomingDeckStarted = everyDeckLoadActivated;
+    bool everyTrackWasCorrect = true;
+    bool everyBeatWasAligned = true;
+    bool everyEnvelopeCompleted = true;
+    int observedHandoffs = 0;
+
+    for (int index = 1; index < (int) tracks.size(); ++index)
+    {
+        const int incomingDeck = 1 - activeDeck;
+        auto& outgoing = engine.deck (activeDeck);
+        auto& incoming = engine.deck (incomingDeck);
+        const auto& track = tracks[(size_t) index];
+        const double gridOffset = (0.04 + (double) (index % 5) * 0.005) * track->sampleRate;
+
+        incoming.loadTrack (track);
+        incoming.gridBpm.store (120.0);
+        incoming.gridOffsetFrames.store (gridOffset);
+        engine.renderOffline (output); // the load mailbox is consumed by the audio thread
+        incoming.collectGarbage();
+
+        everyDeckLoadActivated = everyDeckLoadActivated && incoming.loadSettled()
+            && incoming.status.loaded.load() && incoming.getTrack() == track;
+        everyTrackWasCorrect = everyTrackWasCorrect && incoming.getTrack() == track;
+
+        // Match the production order: tempo sync during priming, then at the
+        // transition seek to the first grid beat, request beat alignment, play,
+        // and schedule the paired OUT/IN envelopes.
+        incoming.post (Cmd::SyncBeat);
+        engine.renderOffline (output);
+        incoming.post (Cmd::Seek, 0, gridOffset);
+        incoming.post (Cmd::SyncBeat);
+        incoming.post (Cmd::Play);
+        const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, 0, 512, 512);
+        engine.renderOffline (output);
+        engine.renderOffline (output);
+
+        const double outgoingPhase = outgoing.beatPhase();
+        const double incomingPhase = incoming.beatPhase();
+        double phaseError = outgoingPhase - incomingPhase;
+        phaseError -= std::round (phaseError);
+
+        everyIncomingDeckStarted = everyIncomingDeckStarted
+            && incoming.status.playing.load() && incoming.status.loaded.load();
+        everyBeatWasAligned = everyBeatWasAligned && outgoingPhase >= 0.0 && incomingPhase >= 0.0
+            && std::abs (phaseError * 60.0 / 120.0) < 0.012;
+        everyEnvelopeCompleted = everyEnvelopeCompleted && scheduled
+            && engine.autoMixFadeFinished (activeDeck) && engine.autoMixFadeFinished (incomingDeck)
+            && std::abs (engine.autoMixCurrentGain (activeDeck)) < 1.0e-9
+            && std::abs (engine.autoMixCurrentGain (incomingDeck) - 1.0) < 1.0e-9;
+
+        outgoing.post (Cmd::Pause);
+        engine.renderOffline (output);
+        activeDeck = incomingDeck;
+        ++observedHandoffs;
+    }
+
+    const auto& finalTrack = tracks.back();
+    engine.deck (activeDeck).collectGarbage();
+    everyTrackWasCorrect = everyTrackWasCorrect
+        && engine.deck (activeDeck).getTrack() == finalTrack
+        && engine.deck (activeDeck).status.playing.load();
+
+    check (observedHandoffs == 49 && everyDeckLoadActivated && everyTrackWasCorrect,
+           "AutoMix deck integration: 50 distinct tracks activate through 49 real alternating deck loads",
+           "handoffs=" + juce::String (observedHandoffs));
+    check (everyIncomingDeckStarted,
+           "AutoMix deck integration: every incoming deck receives the production Seek/SyncBeat/Play command sequence");
+    check (everyBeatWasAligned,
+           "AutoMix deck integration: each incoming track is phase-aligned to the outgoing programme",
+           "phase tolerance=12 ms");
+    check (everyEnvelopeCompleted,
+           "AutoMix deck integration: each deck handoff completes both real AudioEngine envelopes at the correct endpoints");
+    engine.clearAutoMixAutomation();
+}
+
 void testSync()
 {
     {
@@ -1905,7 +2008,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
