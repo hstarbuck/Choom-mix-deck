@@ -204,38 +204,34 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     autoMixControlSnapshotValid = false;
     engine.clearAutoMixAutomation();
 
-    autoMixActiveDeck = 0;
-    bool foundCurrent = false;
+    int deckIndices[kNumDecks] = { -1, -1 };
+    bool deckLoaded[kNumDecks] = { false, false };
+    bool deckPlaying[kNumDecks] = { false, false };
     for (int d = 0; d < kNumDecks; ++d)
     {
         const auto track = decks[d]->track();
-        if (track != nullptr && decks[d]->engine.status.loaded.load (std::memory_order_acquire)
-            && decks[d]->engine.status.playing.load (std::memory_order_acquire))
-        {
-            autoMixActiveDeck = d;
-            autoMixTrackIndex = autoMixSequence.indexOf (track->path);
-            foundCurrent = true;
-            break;
-        }
+        deckLoaded[d] = track != nullptr
+            && decks[d]->engine.status.loaded.load (std::memory_order_acquire);
+        deckPlaying[d] = decks[d]->engine.status.playing.load (std::memory_order_acquire);
+        if (deckLoaded[d]) deckIndices[d] = autoMixSequence.indexOf (track->path);
     }
+
+    const auto startup = chooseAutoMixStartupPlan (deckIndices, deckLoaded, deckPlaying, autoMixSequence.size());
+    autoMixActiveDeck = startup.activeDeck;
+    autoMixTrackIndex = startup.activeIndex;
+    bool foundCurrent = startup.activeIndex >= 0;
+
+    // Preserve a playing non-crate track as an intro; the crate begins on the
+    // opposite deck at item zero. It must not be mistaken for a crate position.
     if (! foundCurrent)
-    {
         for (int d = 0; d < kNumDecks; ++d)
-        {
-            const auto track = decks[d]->track();
-            if (track != nullptr && decks[d]->engine.status.loaded.load (std::memory_order_acquire))
+            if (deckLoaded[d] && deckPlaying[d] && deckIndices[d] < 0)
             {
-                const int queueIndex = autoMixSequence.indexOf (track->path);
-                if (queueIndex >= 0)
-                {
-                    autoMixActiveDeck = d;
-                    autoMixTrackIndex = queueIndex;
-                    foundCurrent = true;
-                    break;
-                }
+                autoMixActiveDeck = d;
+                autoMixTrackIndex = -1;
+                foundCurrent = true;
+                break;
             }
-        }
-    }
 
     // AutoMix owns the crossfader while running. Put the selected starting deck
     // on programme and leave the other deck ready for the first primed track.
@@ -295,7 +291,15 @@ void MainComponent::autoMixPrimeNext()
         autoMixPanel->setStatus ("FAULT  /  playlist file missing", false, false);
         return;
     }
-    decks[autoMixIncomingDeck]->loadFile (next);
+
+    // The user may have loaded the next crate item onto the spare deck before
+    // pressing START. Adopt it; never reload/replace a correct preloaded track.
+    const auto incomingTrack = decks[autoMixIncomingDeck]->track();
+    const bool alreadyLoaded = incomingTrack != nullptr
+        && incomingTrack->path == next.getFullPathName()
+        && decks[autoMixIncomingDeck]->engine.status.loaded.load (std::memory_order_acquire);
+    if (! alreadyLoaded)
+        decks[autoMixIncomingDeck]->loadFile (next);
     autoMixPanel->setStatus ("PRIMING  /  " + next.getFileNameWithoutExtension(), true, false);
 }
 
