@@ -55,14 +55,18 @@ void LivingFieldView::drawTrack (juce::Graphics& g, juce::Rectangle<float> area,
 
     g.setColour (Col::text);
     g.setFont (choom::mkFont (choom::FO (17.0f, juce::Font::bold)));
-    g.drawText (title, juce::Rectangle<float> (area.getX() + 18.0f, area.getY() + 10.0f, area.getWidth() * 0.62f, 25.0f), juce::Justification::centredLeft, true);
+    g.drawText (title, juce::Rectangle<int> ((int) area.getX() + 18, (int) area.getY() + 10,
+                                             (int) (area.getWidth() * 0.62f), 25),
+                juce::Justification::centredLeft, true);
     g.setColour (Col::dim);
     g.setFont (choom::mkFont (choom::FO (11.5f)));
     juce::String meta = artist + "    ";
     if (bpm > 1.0) meta << juce::String (bpm, 1) << " BPM";
     if (track->analysis.key >= 0) meta << "    KEY " << track->analysis.key;
     meta << "    " << juce::String (duration / 60.0, 1) << " MIN";
-    g.drawText (meta, juce::Rectangle<float> (area.getX() + 18.0f, area.getY() + 36.0f, area.getWidth() * 0.72f, 18.0f), juce::Justification::centredLeft, true);
+    g.drawText (meta, juce::Rectangle<int> ((int) area.getX() + 18, (int) area.getY() + 36,
+                                            (int) (area.getWidth() * 0.72f), 18),
+                juce::Justification::centredLeft, true);
 
     if (! track->peaksReady.load (std::memory_order_acquire))
     {
@@ -138,7 +142,8 @@ void LivingFieldView::drawTrack (juce::Graphics& g, juce::Rectangle<float> area,
         g.drawVerticalLine ((int) x, top - 2.0f, bottom);
         g.fillRect (x - 5.0f, bottom - 5.0f, 10.0f, 3.0f);
         g.setFont (choom::mkFont (choom::FO (9.0f, juce::Font::bold)));
-        g.drawText (label, (int) x - 9, (int) bottom - 20, 18, 12, juce::Justification::centred);
+        g.drawText (label, juce::Rectangle<int> ((int) x - 9, (int) bottom - 20, 18, 12),
+                    juce::Justification::centred);
     };
     cueMark (deck.status.cue.load(), juce::Colour (0xffffb04a), "C");
     for (int i = 0; i < kNumHotCues; ++i)
@@ -181,7 +186,8 @@ void LivingFieldView::paint (juce::Graphics& g)
     g.drawLine (pad + 12.0f, seamY, bounds.getWidth() - pad - 12.0f, seamY, 1.0f);
     g.setColour (Col::text.withAlpha (0.68f));
     g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
-    g.drawText ("CROSSFADE RELATION", (int) pad + 12, (int) seamY - 8, 170, 16, juce::Justification::centredLeft);
+    g.drawText ("CROSSFADE RELATION", juce::Rectangle<int> ((int) pad + 12, (int) seamY - 8, 170, 16),
+                juce::Justification::centredLeft);
     g.setColour (Col::deckA.withAlpha (0.9f));
     g.fillEllipse (seamX - 6.0f, seamY - 6.0f, 12.0f, 12.0f);
     g.setColour (Col::deckB.withAlpha (0.9f));
@@ -189,16 +195,19 @@ void LivingFieldView::paint (juce::Graphics& g)
 
     g.setColour (Col::text.withAlpha (0.92f));
     g.setFont (choom::mkFont (choom::FO (18.0f, juce::Font::bold)));
-    g.drawText ("CHOOM  /  LIVING FIELD", (int) pad, 10, 360, 28, juce::Justification::centredLeft);
+    g.drawText ("CHOOM  /  LIVING FIELD", juce::Rectangle<int> ((int) pad, 10, 360, 28),
+                juce::Justification::centredLeft);
     g.setColour (Col::dim);
     g.setFont (choom::mkFont (choom::FO (10.5f)));
     g.drawText ("TRACK IDENTITY  •  LIVE POSITION  •  BEAT PHASE  •  CUES  •  MIX RELATION",
-                (int) pad + 360, 13, juce::jmax (120, getWidth() - 2 * (int) pad - 360), 22,
+                juce::Rectangle<int> ((int) pad + 360, 13,
+                                      juce::jmax (120, (int) bounds.getWidth() - 2 * (int) pad - 360), 22),
                 juce::Justification::centredLeft);
     g.setColour (Col::dim.withAlpha (0.7f));
     g.setFont (choom::mkFont (choom::FO (10.0f)));
     g.drawText ("EXPERIMENTAL VIEW  /  ESC OR RETURN TO RESTORE THE DECK",
-                (int) pad, getHeight() - 25, getWidth() - 2 * (int) pad, 16,
+                juce::Rectangle<int> ((int) pad, (int) bounds.getHeight() - 25,
+                                      (int) bounds.getWidth() - 2 * (int) pad, 16),
                 juce::Justification::centredRight);
 }
 }
