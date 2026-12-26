@@ -26,6 +26,8 @@ public:
     void refresh();
     juce::String selectedPath() const { const int r = wallMode ? wallSelected : table.getSelectedRow(); return (r >= 0 && r < (int) view.size()) ? view[(size_t) r]->path : juce::String(); }
     std::function<void (int, const juce::File&)> onLoad;
+    // Notifies sibling views when crate names or membership change.
+    std::function<void()> onCratesChanged;
 
     // TableListBoxModel
     int getNumRows() override { return (int) view.size(); }
