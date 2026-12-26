@@ -1940,8 +1940,11 @@ void testAutoMixDeckHandoffSequence()
         const auto delaySamples = (std::uint64_t) std::llround (
             autoMixSecondsToNextBar (outgoing.beatPosition(), 120.0, 4) * SR);
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
+        const int blocksToStart = (int) (delaySamples / 512);
         const int blocksToComplete = (int) ((delaySamples + 511) / 512) + 2;
-        for (int block = 0; block < blocksToComplete; ++block) engine.renderOffline (output);
+        for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
+        const bool heldThroughDelay = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
+        for (int block = blocksToStart; block < blocksToComplete; ++block) engine.renderOffline (output);
 
         const double outgoingBeat = outgoing.beatPosition();
         const double incomingBeat = incoming.beatPosition();
@@ -1950,7 +1953,7 @@ void testAutoMixDeckHandoffSequence()
 
         everyIncomingDeckStarted = everyIncomingDeckStarted
             && incoming.status.playing.load() && incoming.status.loaded.load();
-        everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint;
+        everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint && heldThroughDelay;
         const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
         worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
         everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
@@ -2102,11 +2105,15 @@ void testAutoMixAsyncDeckLoadingSequence()
         const auto delaySamples = (std::uint64_t) std::llround (
             autoMixSecondsToNextBar (outgoing.beatPosition(), masterBpm, 4) * SR);
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
+        const int blocksToStart = (int) (delaySamples / 512);
         const int blocksToComplete = (int) ((delaySamples + 511) / 512) + 2;
-        for (int block = 0; block < blocksToComplete; ++block) engine.renderOffline (output);
+        for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
+        const bool heldThroughDelay = std::abs (incoming.status.pos.load()
+            - offsets[(size_t) index] * 44100.0) <= 1.0;
+        for (int block = blocksToStart; block < blocksToComplete; ++block) engine.renderOffline (output);
 
         everyIncomingTrackPlayed = everyIncomingTrackPlayed && incoming.status.playing.load()
-            && incoming.status.loaded.load() && prerollMuted && prerollAtINPoint;
+            && incoming.status.loaded.load() && prerollMuted && prerollAtINPoint && heldThroughDelay;
         const double outgoingPhase = outgoing.beatPhase();
         const double incomingPhase = incoming.beatPhase();
         const double outgoingBeat = outgoing.beatPosition();
