@@ -50,6 +50,8 @@ public:
     // by the audio thread. Deck playback remains owned by DeckEngine.
     bool scheduleAutoMixFade (int deckIndex, bool fadeIn, std::uint64_t delaySamples,
                               std::uint64_t durationSamples) noexcept;
+    bool scheduleAutoMixTransition (int outgoingDeck, int incomingDeck, std::uint64_t delaySamples,
+                                    std::uint64_t outgoingDuration, std::uint64_t incomingDuration) noexcept;
     void setAutoMixHeld (bool held) noexcept { autoMixHeld.store (held, std::memory_order_release); }
     void clearAutoMixAutomation() noexcept;
     bool autoMixAutomationEnabled() const noexcept { return autoMixEnabled.load (std::memory_order_acquire); }
