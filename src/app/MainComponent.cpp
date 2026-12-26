@@ -416,8 +416,8 @@ void MainComponent::autoMixBeginTransition()
     if (outgoingSeconds <= 0.0)
         delaySeconds = 0.0;
     const auto delaySamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
-    const auto outSamples = (std::uint64_t) std::max (1.0, std::llround (outgoingSeconds * engine.getSampleRate()));
-    const auto inSamples = (std::uint64_t) std::max (1.0, std::llround (timing.incomingSeconds * engine.getSampleRate()));
+    const auto outSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (outgoingSeconds * engine.getSampleRate()));
+    const auto inSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (timing.incomingSeconds * engine.getSampleRate()));
     if (! engine.scheduleAutoMixTransition (autoMixOutgoingDeck, autoMixIncomingDeck,
                                              delaySamples, outSamples, inSamples))
     {
