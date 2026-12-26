@@ -1731,6 +1731,13 @@ void testAutoMixStartupReconciliation()
     check (! invalidBeforeStart.valid,
            "AutoMix sequence: indices before the intro sentinel are rejected");
 
+    const bool queuedPlayWaits = ! autoMixStoppedDeckIsManualPause (true, false, false, false)
+        && autoMixStoppedDeckIsManualPause (true, false, false, true)
+        && ! autoMixStoppedDeckIsManualPause (true, false, true, true)
+        && ! autoMixStoppedDeckIsManualPause (false, false, false, true);
+    check (queuedPlayWaits,
+           "AutoMix startup: queued Play is not mistaken for an immediate manual pause");
+
     const int reversedIndices[2] = { 2, 1 };
     const bool bothPlaying[2] = { true, true };
     const auto ordered = chooseAutoMixStartupPlan (reversedIndices, bothLoaded, bothPlaying, 4);
