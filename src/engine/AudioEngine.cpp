@@ -118,17 +118,6 @@ void AudioEngine::alignBeat (int d)
     decks[(size_t) d]->jumpBy (diff * decks[(size_t) d]->framesPerBeat());
 }
 
-void AudioEngine::alignPhrase (int d)
-{
-    const int o = 1 - d;
-    const double outgoingBeat = decks[(size_t) o]->beatPosition();
-    const double incomingBeat = decks[(size_t) d]->beatPosition();
-    if (outgoingBeat < 0.0 || incomingBeat < 0.0) return;
-    double correction = outgoingBeat - incomingBeat;
-    correction -= std::round (correction / 4.0) * 4.0;
-    decks[(size_t) d]->jumpBy (correction * decks[(size_t) d]->framesPerBeat());
-}
-
 void AudioEngine::processBlock (float* const* outs, int numOuts, int n)
 {
     const auto t0 = juce::Time::getHighResolutionTicks();
@@ -172,10 +161,7 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
 
     for (auto& d : decks) d->drainCommands();
     for (int d = 0; d < kNumDecks; ++d)
-    {
-        if (decks[(size_t) d]->takePhraseSyncRequest()) alignPhrase (d);
-        else if (decks[(size_t) d]->takeSyncRequest()) alignBeat (d);
-    }
+        if (decks[(size_t) d]->takeSyncRequest()) alignBeat (d);
 
     const float loHz = pEqLoHz->get(), hiHz = pEqHiHz->get(), res = pFilterRes->get();
     float gA, gB;
@@ -189,7 +175,7 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         auto& dk = *decks[(size_t) d];
         dk.pitch.store (q.pitch->get() * pitchRangeFor (q.range->get()));
         float* L = buf[d].getWritePointer (0); float* R = buf[d].getWritePointer (1);
-        dk.render (L, R, n);
+        dk.render (L, R, n, autoMixBlockStart);
         if (tempoMaster <= 0.0 && dk.status.playing.load() && dk.effectiveBpm() > 20.0) tempoMaster = dk.effectiveBpm();
 
         auto& s = strips[d];
@@ -368,6 +354,7 @@ bool AudioEngine::scheduleAutoMixTransition (int outgoingDeck, int incomingDeck,
     incoming.fadeIn.store (true, std::memory_order_relaxed);
     outgoing.startSample.store (start, std::memory_order_relaxed);
     incoming.startSample.store (start, std::memory_order_relaxed);
+    decks[(size_t) incomingDeck]->scheduleAutoMixRelease (start);
     outgoing.durationSamples.store (outgoingDuration, std::memory_order_relaxed);
     incoming.durationSamples.store (incomingDuration, std::memory_order_relaxed);
     outgoing.phase.store (1, std::memory_order_release);
