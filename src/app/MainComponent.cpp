@@ -584,7 +584,6 @@ void MainComponent::autoMixStartIncoming()
     const bool primeQueued = seekQueued && incoming.engine.post (Cmd::AutoMixPrime);
     if (! primeQueued)
     {
-        incoming.engine.post (Cmd::Pause);
         autoMixIncomingStarted = true;
         autoMixReleaseToManual (autoMixActiveDeck, false);
         const auto prefix = "deck" + juce::String (autoMixIncomingDeck + 1) + ".";
