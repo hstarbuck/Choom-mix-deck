@@ -89,6 +89,8 @@ private:
     int autoMixTrackIndex = -1, autoMixTargetIndex = -1;
     int autoMixActiveDeck = 0, autoMixOutgoingDeck = 0, autoMixIncomingDeck = 1;
     bool autoMixInitialLoad = false, autoMixHeld = false, autoMixTransitionStarted = false;
+    bool autoMixControlSnapshotValid = false;
+    std::vector<float> autoMixControlSnapshot;
     juce::Label statusLabel, recTime, midiLabel, toast;
     juce::TextButton fieldBtn { "FIELD" }, recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
     juce::StringArray midiDevices;
