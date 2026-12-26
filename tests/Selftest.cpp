@@ -1911,6 +1911,9 @@ void testAutoMixDeckHandoffSequence()
     bool everyTrackWasCorrect = true;
     bool everyBeatWasAligned = true;
     double worstPhaseErrorMs = 0.0;
+    int worstPhaseHandoff = -1;
+    double worstOutgoingBeat = 0.0, worstIncomingBeat = 0.0;
+    double worstOutgoingSpeed = 0.0, worstIncomingSpeed = 0.0;
     bool everyEnvelopeCompleted = true;
     int observedHandoffs = 0;
 
@@ -1968,7 +1971,15 @@ void testAutoMixDeckHandoffSequence()
         everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint
             && heldThroughDelay && releasedAtTransition;
         const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
-        worstPhaseErrorMs = std::max (worstPhaseErrorMs, phaseErrorMs);
+        if (phaseErrorMs > worstPhaseErrorMs)
+        {
+            worstPhaseErrorMs = phaseErrorMs;
+            worstPhaseHandoff = index;
+            worstOutgoingBeat = outgoingBeat;
+            worstIncomingBeat = incomingBeat;
+            worstOutgoingSpeed = outgoing.status.speed.load();
+            worstIncomingSpeed = incoming.status.speed.load();
+        }
         everyBeatWasAligned = everyBeatWasAligned && outgoingBeat >= 0.0 && incomingBeat >= 0.0
             && phaseErrorMs < 12.0
             && std::abs (incoming.status.speed.load() - 1.0) < 0.001;
@@ -1996,7 +2007,10 @@ void testAutoMixDeckHandoffSequence()
            "AutoMix deck integration: every incoming deck receives the production Seek/AutoMixPrime/scheduled-release command sequence");
     check (everyBeatWasAligned,
            "AutoMix deck integration: each incoming track is phase-aligned to the outgoing programme",
-           "phase tolerance=12 ms; worst=" + juce::String (worstPhaseErrorMs, 3) + " ms");
+           "phase tolerance=12 ms; worst=" + juce::String (worstPhaseErrorMs, 3)
+                + " ms at handoff " + juce::String (worstPhaseHandoff + 1)
+                + "; beats=" + juce::String (worstOutgoingBeat, 6) + "/" + juce::String (worstIncomingBeat, 6)
+                + "; speeds=" + juce::String (worstOutgoingSpeed, 6) + "/" + juce::String (worstIncomingSpeed, 6));
     check (everyEnvelopeCompleted,
            "AutoMix deck integration: each deck handoff completes both real AudioEngine envelopes at the correct endpoints");
     engine.clearAutoMixAutomation();
