@@ -616,10 +616,19 @@ void MainComponent::autoMixBeginTransition()
         delaySeconds = autoMixSecondsToNextBar (outgoing.engine.beatPosition(), outBpm,
                                                 autoMixDefinition.beatsPerBar);
     double outgoingSeconds = outgoingEnded ? 0.05 : timing.outgoingSeconds;
-    if (! outgoingEnded && remaining <= outgoingSeconds + delaySeconds)
+    if (! outgoingEnded)
     {
-        delaySeconds = std::min (delaySeconds, std::max (0.0, remaining - 0.05));
-        outgoingSeconds = std::max (0.05, remaining - delaySeconds);
+        const double availableOutWindow = remaining - delaySeconds;
+        // Only tolerate the small message-timer scheduling error. Never move
+        // the start off the next bar just to squeeze in a late/shortened fade.
+        if (availableOutWindow < 0.05 || availableOutWindow < timing.outgoingSeconds - 0.05)
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixPanel->setStatus ("FAULT  /  OUT window missed the next bar boundary; programme retained", false, false);
+            return;
+        }
+        outgoingSeconds = std::min (timing.outgoingSeconds, availableOutWindow);
     }
     const auto delaySamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
     const auto outSamples = (std::uint64_t) std::max<long long> (1LL, std::llround (outgoingSeconds * engine.getSampleRate()));
