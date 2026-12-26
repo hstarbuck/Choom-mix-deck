@@ -354,10 +354,11 @@ void MainComponent::tickAutoMix()
     if (state == AutoMixState::Held) return;
 
     if (state == AutoMixState::Priming && ! autoMixInitialLoad
-        && decks[autoMixActiveDeck]->engine.status.loaded.load (std::memory_order_acquire)
-        && ! decks[autoMixActiveDeck]->engine.status.playing.load (std::memory_order_acquire)
-        && autoMixPlaybackObserved[autoMixActiveDeck]
-        && ! decks[autoMixActiveDeck]->engine.status.ended.load (std::memory_order_acquire))
+        && autoMixStoppedDeckIsManualPause (
+            decks[autoMixActiveDeck]->engine.status.loaded.load (std::memory_order_acquire),
+            decks[autoMixActiveDeck]->engine.status.playing.load (std::memory_order_acquire),
+            decks[autoMixActiveDeck]->engine.status.ended.load (std::memory_order_acquire),
+            autoMixPlaybackObserved[autoMixActiveDeck]))
     {
         autoMixTakeover();
         return;
@@ -365,9 +366,11 @@ void MainComponent::tickAutoMix()
     if (state == AutoMixState::Mixing && autoMixTransitionStarted)
     {
         for (int d : { autoMixOutgoingDeck, autoMixIncomingDeck })
-            if (! decks[d]->engine.status.playing.load (std::memory_order_acquire)
-                && autoMixPlaybackObserved[d]
-                && ! decks[d]->engine.status.ended.load (std::memory_order_acquire))
+            if (autoMixStoppedDeckIsManualPause (
+                    decks[d]->engine.status.loaded.load (std::memory_order_acquire),
+                    decks[d]->engine.status.playing.load (std::memory_order_acquire),
+                    decks[d]->engine.status.ended.load (std::memory_order_acquire),
+                    autoMixPlaybackObserved[d]))
             {
                 autoMixTakeover();
                 return;
