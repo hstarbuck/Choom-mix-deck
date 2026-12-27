@@ -690,7 +690,7 @@ void MainComponent::autoMixBeginTransition()
         const double availableOutWindow = remaining - delaySeconds;
         // Only tolerate the small message-timer scheduling error. Never move
         // the start off the next bar just to squeeze in a late/shortened fade.
-        if (availableOutWindow < 0.05 || availableOutWindow < timing.outgoingSeconds - 0.05)
+        if (! autoMixOutWindowCanBeScheduled (remaining, timing.outgoingSeconds, delaySeconds))
         {
             autoMixReleaseToManual (autoMixActiveDeck, false);
             autoMixState.apply (AutoMixEvent::Fail);
