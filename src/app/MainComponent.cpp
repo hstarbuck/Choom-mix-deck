@@ -203,6 +203,7 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     autoMixTransitionStarted = false;
     autoMixIncomingStarted = false;
     autoMixNextRequested = false;
+    autoMixTempoMatched = false;
     autoMixPrerollStartMs = 0;
     autoMixAlignmentStableTicks = 0;
     autoMixControlSnapshotValid = false;
@@ -302,6 +303,7 @@ void MainComponent::autoMixPrimeNext()
     autoMixTransitionStarted = false;
     autoMixIncomingStarted = false;
     autoMixNextRequested = false;
+    autoMixTempoMatched = false;
     autoMixPrerollStartMs = 0;
     autoMixAlignmentStableTicks = 0;
     if (! handoff.hasNext)
@@ -444,22 +446,11 @@ void MainComponent::tickAutoMix()
                     autoMixPanel->setStatus ("FAULT  /  incoming IN grid is outside the track", false, false);
                     return;
                 }
-                auto& outgoingEngine = decks[autoMixOutgoingDeck]->engine;
-                double masterBpm = outgoingEngine.effectiveBpm();
-                if (masterBpm < 20.0)
-                    masterBpm = outgoingEngine.gridBpm.load (std::memory_order_acquire)
-                              * (1.0 + outgoingEngine.pitch.load (std::memory_order_acquire));
-                if (! incoming.syncTempoForAutoMix (masterBpm))
-                {
-                    autoMixReleaseToManual (autoMixActiveDeck, false);
-                    autoMixState.apply (AutoMixEvent::Fail);
-                    autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range", false, false);
-                    return;
-                }
-                for (int i = 0; i < engine.params.size(); ++i)
-                    autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
+                // Claim the exact crate item before doing any tempo work. A loaded,
+                // validated track is now the scheduled incoming item; tempo matching
+                // belongs to its playback/preroll lifecycle, not queue admission.
                 autoMixState.apply (AutoMixEvent::IncomingReady);
-                autoMixPanel->setStatus ("READY  /  " + track->title, true, false);
+                autoMixPanel->setStatus ("QUEUED  /  " + track->title + "  /  waiting for programme cue", true, false);
             }
             else if (incoming.statusText == "ERROR")
             {
@@ -549,9 +540,36 @@ void MainComponent::tickAutoMix()
                 return;
             }
             const bool sourceReadyAtIN = incoming.engine.status.autoMixSourceReady.load (std::memory_order_acquire);
+
+            // Only attempt beat matching after the scheduled track has been
+            // loaded, assigned, spun up and its exact IN-point source read has
+            // succeeded. This prevents tempo analysis from blocking queue
+            // admission or changing pitch on a deck that has not entered
+            // AutoMix's playback lifecycle.
+            if (heldAtIN && sourceReadyAtIN && ! autoMixTempoMatched)
+            {
+                auto& outgoingEngine = decks[autoMixOutgoingDeck]->engine;
+                double masterBpm = outgoingEngine.effectiveBpm();
+                if (masterBpm < 20.0)
+                    masterBpm = outgoingEngine.gridBpm.load (std::memory_order_acquire)
+                              * (1.0 + outgoingEngine.pitch.load (std::memory_order_acquire));
+                if (! incoming.syncTempoForAutoMix (masterBpm))
+                {
+                    autoMixReleaseToManual (autoMixActiveDeck, false);
+                    autoMixState.apply (AutoMixEvent::Fail);
+                    autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range; scheduled track retained", false, false);
+                    return;
+                }
+                for (int i = 0; i < engine.params.size(); ++i)
+                    autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
+                autoMixTempoMatched = true;
+                autoMixAlignmentStableTicks = 0;
+            }
+
+            const double matchedTargetSpeed = 1.0 + incoming.engine.pitch.load (std::memory_order_acquire);
             const bool aligned = heldAtIN && sourceReadyAtIN
                 && incoming.engine.status.playing.load (std::memory_order_acquire)
-                && std::abs (actualSpeed - targetSpeed) <= 0.001
+                && std::abs (actualSpeed - matchedTargetSpeed) <= 0.001
                 && std::abs (currentPosition - firstBeat) <= 1.0;
             if (aligned)
             {
