@@ -610,8 +610,11 @@ void MainComponent::tickAutoMix()
             const double advancedFrames = incoming.engine.status.autoMixAdvancedFrames.load (std::memory_order_acquire);
             const bool releaseConsumed = incoming.engine.status.autoMixReleaseConsumed.load (std::memory_order_acquire)
                 && ! incoming.engine.status.autoMixPositionHeld.load (std::memory_order_acquire);
-            const bool sourceBackedPlayback = std::isfinite (incomingSampleRate) && incomingSampleRate > 0.0
-                && advancedFrames >= incomingSampleRate * 0.05; // require 50 ms of real source-backed movement
+            const bool sourceBackedPlayback = incoming.engine.status.loaded.load (std::memory_order_acquire)
+                && incoming.engine.status.playing.load (std::memory_order_acquire)
+                && ! incoming.engine.status.ended.load (std::memory_order_acquire)
+                && std::isfinite (incomingSampleRate) && incomingSampleRate > 0.0
+                && advancedFrames >= incomingSampleRate * 0.05; // require 50 ms of live, source-backed movement
             if (! releaseConsumed || ! sourceBackedPlayback)
             {
                 // Do not hand programme ownership to a motor-only / stationary / unreadable platter.
