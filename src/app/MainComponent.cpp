@@ -528,7 +528,6 @@ void MainComponent::tickAutoMix()
         }
         if (autoMixIncomingStarted)
         {
-            const double targetSpeed = 1.0 + incoming.engine.pitch.load (std::memory_order_acquire);
             const double actualSpeed = incoming.engine.status.speed.load (std::memory_order_acquire);
             const double firstBeat = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
             const double currentPosition = incoming.engine.status.pos.load (std::memory_order_acquire);
