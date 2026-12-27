@@ -689,8 +689,9 @@ void MainComponent::autoMixBeginTransition()
     if (! outgoingEnded)
     {
         const double availableOutWindow = remaining - delaySeconds;
-        // Only tolerate the small message-timer scheduling error. Never move
-        // the start off the next bar just to squeeze in a late/shortened fade.
+        // Preserve the full OUT window whenever possible. If the message timer
+        // wakes just after a downbeat, the boundary helper permits only a bounded
+        // late catch-up; any resulting OUT shortening is capped by that same window.
         if (! autoMixOutWindowCanBeScheduled (remaining, timing.outgoingSeconds, delaySeconds))
         {
             autoMixReleaseToManual (autoMixActiveDeck, false);
