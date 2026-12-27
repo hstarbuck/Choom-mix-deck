@@ -253,7 +253,10 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     }
 
     // AutoMix mixes its two decks with independent sample-accurate envelopes.
-    // Do not seize or reposition the user's physical crossfader or channel routing.
+    // Keep the channel strips open, but do not seize or reposition the user's
+    // physical crossfader or deck assignments.
+    for (int d = 0; d < kNumDecks; ++d)
+        engine.params["deck" + juce::String (d + 1) + ".fader"].setActual (1.0f);
     autoMixControlSnapshot.resize ((size_t) engine.params.size());
     for (int i = 0; i < engine.params.size(); ++i)
         autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
@@ -749,6 +752,8 @@ void MainComponent::autoMixHoldOrResume()
 
 void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransition, const juce::String& changedParam)
 {
+    (void) activeDeck;
+    (void) preserveTransition;
     autoMixControlSnapshotValid = false;
     const bool stoppingUnreleasedIncoming = autoMixIncomingStarted
         && (! autoMixTransitionStarted
@@ -774,10 +779,6 @@ void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransit
             engine.params[prefix + "range"].setActual (autoMixOriginalRange[d]);
         }
     }
-    double position = activeDeck == 0 ? 0.0 : 1.0;
-    if (preserveTransition && engine.autoMixAutomationEnabled())
-        position = engine.autoMixCrossfadePosition (autoMixOutgoingDeck, autoMixIncomingDeck);
-
     // The crossfader and deck assignments were never ours to take over.
     // AutoMix's internal per-deck envelopes have already completed or are being
     // preserved, so leave the user's physical mixer configuration untouched.
