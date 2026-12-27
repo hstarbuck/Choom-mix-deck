@@ -593,9 +593,35 @@ void MainComponent::tickAutoMix()
             autoMixPanel->setStatus ("FAULT  /  audio device changed; manual control restored", false, false);
             return;
         }
+        if (incoming.engine.status.sourceFailure.load (std::memory_order_acquire))
+        {
+            incoming.engine.post (Cmd::Pause);
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixTransitionStarted = false;
+            autoMixPanel->setStatus ("FAULT  /  incoming source failed during fade; programme retained", false, false);
+            return;
+        }
         if (engine.autoMixFadeFinished (autoMixOutgoingDeck)
             && engine.autoMixFadeFinished (autoMixIncomingDeck))
         {
+            const double incomingSampleRate = incoming.engine.status.trackSR.load (std::memory_order_acquire);
+            const double advancedFrames = incoming.engine.status.autoMixAdvancedFrames.load (std::memory_order_acquire);
+            const bool releaseConsumed = incoming.engine.status.autoMixReleaseConsumed.load (std::memory_order_acquire)
+                && ! incoming.engine.status.autoMixPositionHeld.load (std::memory_order_acquire);
+            const bool sourceBackedPlayback = std::isfinite (incomingSampleRate) && incomingSampleRate > 0.0
+                && advancedFrames >= incomingSampleRate * 0.05; // require 50 ms of real source-backed movement
+            if (! releaseConsumed || ! sourceBackedPlayback)
+            {
+                // Do not hand programme ownership to a motor-only / stationary / unreadable platter.
+                // Clearing the envelopes restores the outgoing deck's full programme gain.
+                incoming.engine.post (Cmd::Pause);
+                autoMixReleaseToManual (autoMixActiveDeck, false);
+                autoMixState.apply (AutoMixEvent::Fail);
+                autoMixTransitionStarted = false;
+                autoMixPanel->setStatus ("FAULT  /  incoming deck never proved playback; outgoing programme retained", false, false);
+                return;
+            }
             decks[autoMixOutgoingDeck]->engine.post (Cmd::Pause);
             autoMixActiveDeck = autoMixIncomingDeck;
             autoMixTrackIndex = autoMixTargetIndex;

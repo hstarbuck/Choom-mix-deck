@@ -2017,8 +2017,11 @@ void testAutoMixDeckHandoffSequence()
         phaseError -= std::round (phaseError / 4.0) * 4.0;
 
         const bool releasedAtTransition = ! incoming.status.autoMixPositionHeld.load();
+        const bool releaseAcknowledged = incoming.status.autoMixReleaseConsumed.load();
+        const bool sourceBackedMovement = incoming.status.autoMixAdvancedFrames.load() >= SR * 0.05;
         everyIncomingDeckStarted = everyIncomingDeckStarted
-            && incoming.status.playing.load() && incoming.status.loaded.load();
+            && incoming.status.playing.load() && incoming.status.loaded.load()
+            && releaseAcknowledged && sourceBackedMovement;
         everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint
             && heldThroughDelay && releasedAtTransition;
         const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;

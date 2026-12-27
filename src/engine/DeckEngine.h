@@ -68,7 +68,8 @@ public:
     {
         std::atomic<double> pos { 0 }, speed { 0 }, loopIn { -1 }, loopOut { -1 }, cue { 0 }, effBpm { 0 };
         std::atomic<double> trackFrames { 0 }, trackSR { 44100 };
-        std::atomic<bool> playing { false }, loopActive { false }, touched { false }, loaded { false }, cuePreview { false }, reverse { false }, ended { false }, autoMixPositionHeld { false };
+        std::atomic<bool> playing { false }, loopActive { false }, touched { false }, loaded { false }, cuePreview { false }, reverse { false }, ended { false }, autoMixPositionHeld { false }, autoMixReleaseConsumed { false };
+        std::atomic<double> autoMixAdvancedFrames { 0.0 };
         std::atomic<float> peakL { 0 }, peakR { 0 };
         std::atomic<double> hot[kNumHotCues];
         std::atomic<int>  loadSerial { 0 };

@@ -108,6 +108,8 @@ void DeckEngine::drainCommands()
         syncRequested.store (false, std::memory_order_release);
         autoMixPositionHeld = false;
         status.autoMixPositionHeld.store (false, std::memory_order_release);
+        status.autoMixReleaseConsumed.store (false, std::memory_order_release);
+        status.autoMixAdvancedFrames.store (0.0, std::memory_order_release);
         autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
         pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
@@ -214,6 +216,8 @@ void DeckEngine::applyCommand (const Command& c)
             status.loopActive.store (false, std::memory_order_release);
             autoMixPositionHeld = true;
             status.autoMixPositionHeld.store (true, std::memory_order_release);
+            status.autoMixReleaseConsumed.store (false, std::memory_order_release);
+            status.autoMixAdvancedFrames.store (0.0, std::memory_order_release);
             autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
             status.ended.store (false);
             break;
@@ -292,6 +296,7 @@ void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockSta
         }
     }
     float pkL = 0, pkR = 0;
+    double autoMixAdvancedFrames = status.autoMixAdvancedFrames.load (std::memory_order_relaxed);
 
     for (int i = 0; i < n; ++i)
     {
@@ -300,6 +305,7 @@ void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockSta
         {
             autoMixPositionHeld = false;
             status.autoMixPositionHeld.store (false, std::memory_order_release);
+            status.autoMixReleaseConsumed.store (true, std::memory_order_release);
             autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
         }
         const double frameStartPos = pos;
@@ -364,6 +370,10 @@ void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockSta
         }
         else
         {
+            // Count only source-backed movement after AutoMix has released the held IN point.
+            // Motor spin-up and nonblocking page misses are deliberately not playback evidence.
+            if (! autoMixPositionHeld && motorOn && std::abs (pos - frameStartPos) > 1.0e-9)
+                autoMixAdvancedFrames += std::abs (pos - frameStartPos);
             const float gate = (float) std::min (1.0, std::abs (speed) * 20.0);   // no DC when the platter is stationary
             l *= gate; r *= gate;
             if (ghostLeft > 0)
@@ -384,6 +394,7 @@ void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockSta
     }
 
     status.pos.store (pos, std::memory_order_relaxed);
+    status.autoMixAdvancedFrames.store (autoMixAdvancedFrames, std::memory_order_release);
     status.speed.store (speed, std::memory_order_relaxed);
     status.playing.store (motorOn, std::memory_order_relaxed);
     status.touched.store (touched, std::memory_order_relaxed);
