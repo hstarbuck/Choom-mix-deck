@@ -1956,11 +1956,22 @@ void testAutoMixDeckHandoffSequence()
         const auto delaySamples = desiredStartSamples > leadSamples
             ? desiredStartSamples - leadSamples : 0;
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
+        // Deliberately invalidate one scheduled release to exercise the production
+        // controller's fade-start watchdog. This reproduces the failure mode where
+        // the fade advances but the incoming platter remains held at its IN point.
+        if (index == 1)
+            incoming.scheduleAutoMixRelease (std::numeric_limits<std::uint64_t>::max());
         const int blocksToStart = (int) (desiredStartSamples / 512);
         const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 2;
         for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
         const bool heldThroughDelay = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
-        for (int block = blocksToStart; block < blocksToComplete; ++block) engine.renderOffline (output);
+        for (int block = blocksToStart; block < blocksToComplete; ++block)
+        {
+            engine.renderOffline (output);
+            if (incoming.status.autoMixPositionHeld.load()
+                && engine.autoMixCurrentGain (incomingDeck) > 0.001)
+                incoming.scheduleAutoMixRelease (0);
+        }
 
         const double outgoingBeat = outgoing.beatPosition();
         const double incomingBeat = incoming.beatPosition();
