@@ -1999,6 +1999,7 @@ void testAutoMixDeckHandoffSequence()
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
         const bool prerollAtINPoint = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0
             && incoming.status.autoMixPositionHeld.load();
+        const bool prerollSourceReady = incoming.status.autoMixSourceReady.load();
         const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / SR;
         const double barDelay = autoMixEffectiveScheduleDelay (
             autoMixSecondsToNextOrJustCrossedBar (outgoing.beatPosition(), 120.0, 4),
@@ -2047,7 +2048,7 @@ void testAutoMixDeckHandoffSequence()
             && incoming.status.playing.load() && incoming.status.loaded.load()
             && releaseAcknowledged && sourceBackedMovement;
         everyIncomingDeckStarted = everyIncomingDeckStarted && prerollMuted && prerollAtINPoint
-            && heldThroughDelay && releasedAtTransition;
+            && prerollSourceReady && heldThroughDelay && releasedAtTransition;
         const double phaseErrorMs = std::abs (phaseError * 60.0 / 120.0) * 1000.0;
         if (phaseErrorMs > worstPhaseErrorMs)
         {

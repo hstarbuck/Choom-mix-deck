@@ -109,6 +109,7 @@ void DeckEngine::drainCommands()
         autoMixPositionHeld = false;
         status.autoMixPositionHeld.store (false, std::memory_order_release);
         status.autoMixReleaseConsumed.store (false, std::memory_order_release);
+        status.autoMixSourceReady.store (false, std::memory_order_release);
         status.autoMixAdvancedFrames.store (0.0, std::memory_order_release);
         autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
         pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
@@ -217,6 +218,7 @@ void DeckEngine::applyCommand (const Command& c)
             autoMixPositionHeld = true;
             status.autoMixPositionHeld.store (true, std::memory_order_release);
             status.autoMixReleaseConsumed.store (false, std::memory_order_release);
+            status.autoMixSourceReady.store (false, std::memory_order_release);
             status.autoMixAdvancedFrames.store (0.0, std::memory_order_release);
             autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
             status.ended.store (false);
@@ -370,6 +372,11 @@ void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockSta
         }
         else
         {
+            // A successful read at the held IN point proves that the exact source
+            // page is available before AutoMix is allowed to fade the programme.
+            if (autoMixPositionHeld && motorOn)
+                status.autoMixSourceReady.store (true, std::memory_order_release);
+
             // Count only source-backed movement after AutoMix has released the held IN point.
             // Motor spin-up and nonblocking page misses are deliberately not playback evidence.
             if (! autoMixPositionHeld && motorOn && std::abs (pos - frameStartPos) > 1.0e-9)

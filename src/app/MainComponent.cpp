@@ -548,7 +548,8 @@ void MainComponent::tickAutoMix()
                 autoMixTakeover();
                 return;
             }
-            const bool aligned = heldAtIN
+            const bool sourceReadyAtIN = incoming.engine.status.autoMixSourceReady.load (std::memory_order_acquire);
+            const bool aligned = heldAtIN && sourceReadyAtIN
                 && incoming.engine.status.playing.load (std::memory_order_acquire)
                 && std::abs (actualSpeed - targetSpeed) <= 0.001
                 && std::abs (currentPosition - firstBeat) <= 1.0;
@@ -662,7 +663,7 @@ void MainComponent::autoMixStartIncoming()
     autoMixPrerollStartMs = juce::Time::getMillisecondCounter();
     if (autoMixPrerollStartMs == 0) autoMixPrerollStartMs = 1;
     autoMixAlignmentStableTicks = 0;
-    autoMixPanel->setStatus ("SPIN-UP  /  incoming deck held at IN point", true, false);
+    autoMixPanel->setStatus ("SPIN-UP  /  incoming deck held at IN point; verifying source audio", true, false);
 }
 
 void MainComponent::autoMixBeginTransition()
