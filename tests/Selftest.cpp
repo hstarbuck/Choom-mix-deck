@@ -1999,13 +1999,14 @@ void testAutoMixDeckHandoffSequence()
         const auto delaySamples = desiredStartSamples > leadSamples
             ? desiredStartSamples - leadSamples : 0;
         const bool scheduled = engine.scheduleAutoMixTransition (activeDeck, incomingDeck, delaySamples, 512, 512);
-        // Deliberately invalidate one scheduled release to exercise the production
-        // controller's fade-start watchdog. This reproduces the failure mode where
-        // the fade advances but the incoming platter remains held at its IN point.
+        // Deliberately invalidate one scheduled release. AudioEngine must reassert
+        // the authoritative sample from its envelope snapshot after deck commands drain.
         if (index == 1)
             incoming.scheduleAutoMixRelease (std::numeric_limits<std::uint64_t>::max());
         const int blocksToStart = (int) (desiredStartSamples / 512);
-        const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 2;
+        // Render beyond the short test fade so the lifecycle assertion proves at least
+        // 50 ms of source-backed playhead movement, not merely release acknowledgement.
+        const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 8;
         for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
         const bool heldThroughDelay = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
         for (int block = blocksToStart; block < blocksToComplete; ++block)
