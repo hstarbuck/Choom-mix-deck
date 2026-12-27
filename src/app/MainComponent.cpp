@@ -252,16 +252,8 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
         return;
     }
 
-    // AutoMix owns the crossfader while running. Put the selected starting deck
-    // on programme and leave the other deck ready for the first primed track.
-    for (int d = 0; d < kNumDecks; ++d)
-    {
-        engine.params["deck" + juce::String (d + 1) + ".fader"].setActual (1.0f);
-        engine.params["deck" + juce::String (d + 1) + ".xassign"].setActual (d == 0 ? 0.0f : 2.0f);
-    }
-    engine.params["xf.curve"].setActual (0.0f);
-    engine.params["xf.reverse"].setActual (0.0f);
-    engine.params["xf.pos"].setActual (autoMixActiveDeck == 0 ? 0.0f : 1.0f);
+    // AutoMix mixes its two decks with independent sample-accurate envelopes.
+    // Do not seize or reposition the user's physical crossfader or channel routing.
     autoMixControlSnapshot.resize ((size_t) engine.params.size());
     for (int i = 0; i < engine.params.size(); ++i)
         autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
@@ -591,6 +583,16 @@ void MainComponent::tickAutoMix()
 
     if (state == AutoMixState::Mixing && autoMixTransitionStarted)
     {
+        // The incoming platter is already spinning at its IN point. Its scheduled
+        // sample release normally happens alongside the fade start. If an audio
+        // callback/device boundary misses that release, the incoming envelope
+        // proves the transition has begun; release on the next audio block rather
+        // than leaving the programme silently fading to a held deck forever.
+        auto& incoming = *decks[autoMixIncomingDeck];
+        if (incoming.engine.status.autoMixPositionHeld.load (std::memory_order_acquire)
+            && engine.autoMixCurrentGain (autoMixIncomingDeck) > 0.001)
+            incoming.engine.scheduleAutoMixRelease (0);
+
         if (! engine.autoMixAutomationEnabled())
         {
             autoMixReleaseToManual (autoMixActiveDeck, false);
@@ -776,22 +778,11 @@ void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransit
     if (preserveTransition && engine.autoMixAutomationEnabled())
         position = engine.autoMixCrossfadePosition (autoMixOutgoingDeck, autoMixIncomingDeck);
 
-    const bool preserveXfPosition = changedParam == "xf.pos";
-    const bool preserveXfShape = changedParam == "xf.curve" || changedParam == "xf.reverse";
-    const bool preserveAssignments = changedParam == "deck1.xassign" || changedParam == "deck2.xassign";
-    if (! preserveXfShape)
-    {
-        engine.params["xf.curve"].setActual (0.0f);
-        engine.params["xf.reverse"].setActual (0.0f);
-    }
-    if (! preserveAssignments)
-    {
-        engine.params["deck1.xassign"].setActual (0.0f);
-        engine.params["deck2.xassign"].setActual (2.0f);
-    }
+    // The crossfader and deck assignments were never ours to take over.
+    // AutoMix's internal per-deck envelopes have already completed or are being
+    // preserved, so leave the user's physical mixer configuration untouched.
     if (changedParam != "deck1.fader") engine.params["deck1.fader"].setActual (1.0f);
     if (changedParam != "deck2.fader") engine.params["deck2.fader"].setActual (1.0f);
-    if (! preserveXfPosition) engine.params["xf.pos"].setActual ((float) position);
     engine.clearAutoMixAutomation();
 }
 
