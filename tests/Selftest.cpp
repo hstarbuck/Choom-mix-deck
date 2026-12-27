@@ -1809,6 +1809,16 @@ void testAutoMixCore()
            && shortLookaheadWindowAllowed && excessiveShorteningRejected && unusableWindowRejected,
            "AutoMix controller: timer lookahead and OUT-window tolerance agree; only bounded shortening is allowed");
 
+    const double justAfterDownbeat = autoMixSecondsToNextOrJustCrossedBar (0.20, 120.0, 4, 0.15);
+    const double outsideLateWindow = autoMixSecondsToNextOrJustCrossedBar (0.40, 120.0, 4, 0.15);
+    const double justBeforeDownbeat = autoMixSecondsToNextOrJustCrossedBar (3.98, 120.0, 4, 0.15);
+    const bool rolloverStillSchedulable = autoMixOutWindowCanBeScheduled (16.10, 16.0, justAfterDownbeat);
+    check (std::abs (justAfterDownbeat) < 1.0e-9
+           && std::abs (outsideLateWindow - 1.8) < 1.0e-9
+           && std::abs (justBeforeDownbeat - 0.01) < 1.0e-9
+           && rolloverStillSchedulable,
+           "AutoMix controller: timer tick just after downbeat keeps the crossed boundary instead of skipping a bar");
+
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
     const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
     const auto halfTimeRejected = calculateAutoMixTempoMatch (120.0, 60.0);
