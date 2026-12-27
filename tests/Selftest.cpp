@@ -2059,7 +2059,7 @@ void testAutoMixDeckHandoffSequence()
            "AutoMix deck integration: 50 distinct tracks activate through 49 real alternating deck loads",
            "handoffs=" + juce::String (observedHandoffs));
     check (everyIncomingDeckStarted,
-           "AutoMix deck integration: every incoming deck receives the production Seek/AutoMixPrime/scheduled-release command sequence");
+           "AutoMix deck integration: every incoming deck consumes its release and proves 50 ms of source-backed playhead movement");
     check (everyBeatWasAligned,
            "AutoMix deck integration: each incoming track is phase-aligned to the outgoing programme",
            "phase tolerance=12 ms; worst=" + juce::String (worstPhaseErrorMs, 3)
