@@ -217,16 +217,35 @@ inline double autoMixEffectiveScheduleDelay (double delayToNextBarSeconds,
     threshold so it can arm the sample-accurate fade at the intended downbeat.
     Without this lookahead, a tick just after a downbeat sees the *following*
     bar and incorrectly declares the OUT window missed. */
+constexpr double kAutoMixControllerLookaheadSeconds = 0.15;
+
 inline bool autoMixTransitionWindowReached (double remainingSeconds,
                                             double outgoingSeconds,
                                             double delayToBarSeconds,
-                                            double controllerLookaheadSeconds = 0.15) noexcept
+                                            double controllerLookaheadSeconds = kAutoMixControllerLookaheadSeconds) noexcept
 {
     if (! std::isfinite (remainingSeconds) || ! std::isfinite (outgoingSeconds)
         || ! std::isfinite (delayToBarSeconds) || ! std::isfinite (controllerLookaheadSeconds)
         || outgoingSeconds < 0.0 || delayToBarSeconds < 0.0 || controllerLookaheadSeconds < 0.0)
         return false;
     return remainingSeconds <= outgoingSeconds + delayToBarSeconds + controllerLookaheadSeconds;
+}
+
+/** The controller deliberately wakes up before the phrase boundary. That lookahead
+    can leave the OUT window a few milliseconds short when the timer fires; permit
+    only that bounded shortening, rather than faulting after the lookahead fired. */
+inline bool autoMixOutWindowCanBeScheduled (double remainingSeconds,
+                                            double outgoingSeconds,
+                                            double delayToBarSeconds,
+                                            double allowedShorteningSeconds = kAutoMixControllerLookaheadSeconds) noexcept
+{
+    if (! std::isfinite (remainingSeconds) || ! std::isfinite (outgoingSeconds)
+        || ! std::isfinite (delayToBarSeconds) || ! std::isfinite (allowedShorteningSeconds)
+        || remainingSeconds < 0.0 || outgoingSeconds <= 0.0
+        || delayToBarSeconds < 0.0 || allowedShorteningSeconds < 0.0)
+        return false;
+    const double available = remainingSeconds - delayToBarSeconds;
+    return available >= 0.05 && available >= outgoingSeconds - allowedShorteningSeconds;
 }
 
 struct AutoMixTempoMatch
