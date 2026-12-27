@@ -1959,6 +1959,7 @@ void testAutoMixDeckHandoffSequence()
     double worstOutgoingBeat = 0.0, worstIncomingBeat = 0.0;
     double worstOutgoingSpeed = 0.0, worstIncomingSpeed = 0.0;
     bool everyEnvelopeCompleted = true;
+    bool holdLifecyclePreserved = true;
     int observedHandoffs = 0;
 
     for (int index = 1; index < (int) tracks.size(); ++index)
@@ -2008,6 +2009,20 @@ void testAutoMixDeckHandoffSequence()
         // 50 ms of source-backed playhead movement, not merely release acknowledgement.
         const int blocksToComplete = (int) ((desiredStartSamples + 511) / 512) + 8;
         for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
+        if (index == 2)
+        {
+            // HOLD freezes the AutoMix sample clock and must not let the platter's
+            // per-block sample offset consume a pending release. The programme deck
+            // continues playing while the incoming platter remains parked at IN.
+            const double outgoingBeforeHold = outgoing.status.pos.load();
+            engine.setAutoMixHeld (true);
+            engine.renderOffline (output);
+            const bool outgoingContinued = outgoing.status.pos.load() > outgoingBeforeHold;
+            const bool incomingStayedHeld = incoming.status.autoMixPositionHeld.load()
+                && incoming.status.autoMixAdvancedFrames.load() == 0.0;
+            engine.setAutoMixHeld (false);
+            holdLifecyclePreserved = holdLifecyclePreserved && outgoingContinued && incomingStayedHeld;
+        }
         const bool heldThroughDelay = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
         for (int block = blocksToStart; block < blocksToComplete; ++block)
             engine.renderOffline (output);
@@ -2060,6 +2075,8 @@ void testAutoMixDeckHandoffSequence()
            "handoffs=" + juce::String (observedHandoffs));
     check (everyIncomingDeckStarted,
            "AutoMix deck integration: every incoming deck consumes its release and proves 50 ms of source-backed playhead movement");
+    check (holdLifecyclePreserved,
+           "AutoMix deck integration: HOLD freezes a pending platter release while outgoing programme playback continues");
     check (everyBeatWasAligned,
            "AutoMix deck integration: each incoming track is phase-aligned to the outgoing programme",
            "phase tolerance=12 ms; worst=" + juce::String (worstPhaseErrorMs, 3)
