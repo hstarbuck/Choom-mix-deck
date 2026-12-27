@@ -201,6 +201,8 @@ inline double autoMixSecondsToNextBar (double beatPosition, double bpm, int beat
     return beats * 60.0 / bpm;
 }
 
+constexpr double kAutoMixControllerLookaheadSeconds = 0.15;
+
 /** The audio scheduler guarantees one block of lead itself. If the next
     bar is closer than that lead, schedule at the earliest safe block rather
     than skipping an entire bar and potentially losing the OUT window. */
@@ -237,7 +239,6 @@ inline double autoMixSecondsToNextOrJustCrossedBar (double beatPosition,
     threshold so it can arm the sample-accurate fade at the intended downbeat.
     Without this lookahead, a tick just after a downbeat sees the *following*
     bar and incorrectly declares the OUT window missed. */
-constexpr double kAutoMixControllerLookaheadSeconds = 0.15;
 
 inline bool autoMixTransitionWindowReached (double remainingSeconds,
                                             double outgoingSeconds,
