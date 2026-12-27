@@ -213,6 +213,26 @@ inline double autoMixEffectiveScheduleDelay (double delayToNextBarSeconds,
     return std::max (delayToNextBarSeconds, scheduleLeadSeconds);
 }
 
+/** A UI timer can wake just after a downbeat. Treat that boundary as the
+    target while it is still inside the controller's bounded lateness window;
+    otherwise the modulo-based next-bar calculation jumps an entire phrase. */
+inline double autoMixSecondsToNextOrJustCrossedBar (double beatPosition,
+                                                    double bpm,
+                                                    int beatsPerBar = 4,
+                                                    double lateToleranceSeconds = kAutoMixControllerLookaheadSeconds) noexcept
+{
+    if (! std::isfinite (beatPosition) || ! std::isfinite (bpm)
+        || ! std::isfinite (lateToleranceSeconds) || bpm < 20.0 || bpm > 400.0
+        || beatsPerBar < 1 || lateToleranceSeconds < 0.0)
+        return 0.0;
+    double withinBar = std::fmod (beatPosition, (double) beatsPerBar);
+    if (withinBar < 0.0) withinBar += beatsPerBar;
+    const double sinceBar = withinBar * 60.0 / bpm;
+    if (sinceBar <= lateToleranceSeconds)
+        return 0.0;
+    return autoMixSecondsToNextBar (beatPosition, bpm, beatsPerBar);
+}
+
 /** The message-thread controller must decide one timer tick before the OUT
     threshold so it can arm the sample-accurate fade at the intended downbeat.
     Without this lookahead, a tick just after a downbeat sees the *following*
