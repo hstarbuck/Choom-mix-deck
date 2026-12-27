@@ -201,6 +201,18 @@ inline double autoMixSecondsToNextBar (double beatPosition, double bpm, int beat
     return beats * 60.0 / bpm;
 }
 
+/** The audio scheduler guarantees one block of lead itself. If the next
+    bar is closer than that lead, schedule at the earliest safe block rather
+    than skipping an entire bar and potentially losing the OUT window. */
+inline double autoMixEffectiveScheduleDelay (double delayToNextBarSeconds,
+                                             double scheduleLeadSeconds) noexcept
+{
+    if (! std::isfinite (delayToNextBarSeconds) || ! std::isfinite (scheduleLeadSeconds)
+        || delayToNextBarSeconds < 0.0 || scheduleLeadSeconds < 0.0)
+        return 0.0;
+    return std::max (delayToNextBarSeconds, scheduleLeadSeconds);
+}
+
 struct AutoMixTempoMatch
 {
     int rangeIndex = 0;
