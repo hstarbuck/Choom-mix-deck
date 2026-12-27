@@ -586,16 +586,6 @@ void MainComponent::tickAutoMix()
 
     if (state == AutoMixState::Mixing && autoMixTransitionStarted)
     {
-        // The incoming platter is already spinning at its IN point. Its scheduled
-        // sample release normally happens alongside the fade start. If an audio
-        // callback/device boundary misses that release, the incoming envelope
-        // proves the transition has begun; release on the next audio block rather
-        // than leaving the programme silently fading to a held deck forever.
-        auto& incoming = *decks[autoMixIncomingDeck];
-        if (incoming.engine.status.autoMixPositionHeld.load (std::memory_order_acquire)
-            && engine.autoMixCurrentGain (autoMixIncomingDeck) > 0.001)
-            incoming.engine.scheduleAutoMixRelease (0);
-
         if (! engine.autoMixAutomationEnabled())
         {
             autoMixReleaseToManual (autoMixActiveDeck, false);
