@@ -574,7 +574,8 @@ void MainComponent::tickAutoMix()
             {
                 const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
                 const double delaySeconds = autoMixEffectiveScheduleDelay (
-                    autoMixSecondsToNextBar (outgoing.beatPosition(), bpm, autoMixDefinition.beatsPerBar),
+                    autoMixSecondsToNextOrJustCrossedBar (outgoing.beatPosition(), bpm,
+                                                     autoMixDefinition.beatsPerBar),
                     scheduleLead);
                 if (autoMixNextRequested
                     || autoMixTransitionWindowReached (remaining, timing.outgoingSeconds, delaySeconds))
@@ -680,8 +681,8 @@ void MainComponent::autoMixBeginTransition()
     {
         const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
         delaySeconds = autoMixEffectiveScheduleDelay (
-            autoMixSecondsToNextBar (outgoing.engine.beatPosition(), outBpm,
-                                     autoMixDefinition.beatsPerBar),
+            autoMixSecondsToNextOrJustCrossedBar (outgoing.engine.beatPosition(), outBpm,
+                                                    autoMixDefinition.beatsPerBar),
             scheduleLead);
     }
     double outgoingSeconds = outgoingEnded ? 0.05 : timing.outgoingSeconds;
