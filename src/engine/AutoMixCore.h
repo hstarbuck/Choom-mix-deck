@@ -269,6 +269,40 @@ inline bool autoMixOutWindowCanBeScheduled (double remainingSeconds,
     return available >= 0.05 && available >= outgoingSeconds - allowedShorteningSeconds;
 }
 
+struct AutoMixTransitionWindowDecision
+{
+    double delaySeconds = 0.0;
+    double availableOutSeconds = 0.0;
+    double scheduledOutSeconds = 0.0;
+    bool shouldBegin = false;
+    bool canSchedule = false;
+};
+
+/** Shared production decision for both the READY trigger and transition commit.
+    Keeping the boundary, lookahead, and OUT-window validation together prevents
+    the controller and commit path from choosing different bars on adjacent ticks. */
+inline AutoMixTransitionWindowDecision evaluateAutoMixTransitionWindow (
+    double remainingSeconds, double beatPosition, double bpm, int beatsPerBar,
+    double scheduleLeadSeconds, double requestedOutSeconds) noexcept
+{
+    AutoMixTransitionWindowDecision result;
+    if (! std::isfinite (remainingSeconds) || remainingSeconds < 0.0
+        || ! std::isfinite (requestedOutSeconds) || requestedOutSeconds <= 0.0)
+        return result;
+
+    result.delaySeconds = autoMixEffectiveScheduleDelay (
+        autoMixSecondsToNextOrJustCrossedBar (beatPosition, bpm, beatsPerBar),
+        scheduleLeadSeconds);
+    result.availableOutSeconds = remainingSeconds - result.delaySeconds;
+    result.shouldBegin = autoMixTransitionWindowReached (
+        remainingSeconds, requestedOutSeconds, result.delaySeconds);
+    result.canSchedule = autoMixOutWindowCanBeScheduled (
+        remainingSeconds, requestedOutSeconds, result.delaySeconds);
+    if (result.canSchedule)
+        result.scheduledOutSeconds = std::min (requestedOutSeconds, result.availableOutSeconds);
+    return result;
+}
+
 struct AutoMixTempoMatch
 {
     int rangeIndex = 0;
