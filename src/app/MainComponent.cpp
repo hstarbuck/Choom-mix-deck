@@ -573,12 +573,10 @@ void MainComponent::tickAutoMix()
             if (autoMixAlignmentStableTicks >= 2)
             {
                 const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
-                const double delaySeconds = autoMixEffectiveScheduleDelay (
-                    autoMixSecondsToNextOrJustCrossedBar (outgoing.beatPosition(), bpm,
-                                                     autoMixDefinition.beatsPerBar),
-                    scheduleLead);
-                if (autoMixNextRequested
-                    || autoMixTransitionWindowReached (remaining, timing.outgoingSeconds, delaySeconds))
+                const auto window = evaluateAutoMixTransitionWindow (
+                    remaining, outgoing.beatPosition(), bpm, autoMixDefinition.beatsPerBar,
+                    scheduleLead, timing.outgoingSeconds);
+                if (autoMixNextRequested || window.shouldBegin)
                     autoMixBeginTransition();
             }
         }
@@ -677,22 +675,20 @@ void MainComponent::autoMixBeginTransition()
 
     const bool outgoingEnded = outgoing.engine.status.ended.load (std::memory_order_acquire);
     double delaySeconds = 0.0;
+    double outgoingSeconds = 0.05;
     if (! outgoingEnded)
     {
         const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
-        delaySeconds = autoMixEffectiveScheduleDelay (
-            autoMixSecondsToNextOrJustCrossedBar (outgoing.engine.beatPosition(), outBpm,
-                                                    autoMixDefinition.beatsPerBar),
-            scheduleLead);
-    }
-    double outgoingSeconds = outgoingEnded ? 0.05 : timing.outgoingSeconds;
-    if (! outgoingEnded)
-    {
-        const double availableOutWindow = remaining - delaySeconds;
+        const auto window = evaluateAutoMixTransitionWindow (
+            remaining, outgoing.engine.beatPosition(), outBpm, autoMixDefinition.beatsPerBar,
+            scheduleLead, timing.outgoingSeconds);
+        delaySeconds = window.delaySeconds;
+        outgoingSeconds = window.scheduledOutSeconds;
+        const double availableOutWindow = window.availableOutSeconds;
         // Preserve the full OUT window whenever possible. If the message timer
-        // wakes just after a downbeat, the boundary helper permits only a bounded
+        // wakes just after a downbeat, the shared decision permits only a bounded
         // late catch-up; any resulting OUT shortening is capped by that same window.
-        if (! autoMixOutWindowCanBeScheduled (remaining, timing.outgoingSeconds, delaySeconds))
+        if (! window.canSchedule)
         {
             autoMixReleaseToManual (autoMixActiveDeck, false);
             autoMixState.apply (AutoMixEvent::Fail);
@@ -716,7 +712,6 @@ void MainComponent::autoMixBeginTransition()
                                      false, false, diagnostic);
             return;
         }
-        outgoingSeconds = std::min (timing.outgoingSeconds, availableOutWindow);
     }
     const auto desiredStartSamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
     const auto scheduleLeadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
