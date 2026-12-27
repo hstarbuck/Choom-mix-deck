@@ -162,7 +162,17 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
     }
     for (int c = 0; c < numOuts; ++c) juce::FloatVectorOperations::clear (outs[c], n);
 
-    for (auto& d : decks) d->drainCommands();
+    for (int d = 0; d < kNumDecks; ++d)
+    {
+        auto& deck = *decks[(size_t) d];
+        deck.drainCommands();
+        // The envelope snapshot is the audio thread's authoritative transition
+        // schedule. Reassert its release sample after draining deck commands so
+        // a queued command cannot strand a primed incoming platter at IN.
+        const auto& envelope = autoMixCached[d];
+        if (autoMix && envelope.phase == 1 && envelope.fadeIn)
+            deck.scheduleAutoMixRelease (envelope.startSample);
+    }
     for (int d = 0; d < kNumDecks; ++d)
         if (decks[(size_t) d]->takeSyncRequest()) alignBeat (d);
 
