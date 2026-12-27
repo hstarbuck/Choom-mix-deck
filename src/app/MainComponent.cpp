@@ -907,6 +907,18 @@ void MainComponent::timerCallback()
     {
         juce::String s; s << (juce::int64) juce::Time::getMillisecondCounter();
         for (auto& d : decks) s << " | pos=" << juce::String (d->engine.status.pos.load() / std::max (1.0, d->engine.status.trackSR.load()), 4) << " spd=" << juce::String (d->engine.status.speed.load(), 3) << " play=" << (int) d->engine.status.playing.load() << " touch=" << (int) d->engine.status.touched.load() << " bpm=" << juce::String (d->engine.gridBpm.load(), 2) << " loop=" << (int) d->engine.status.loopActive.load() << " hot0=" << juce::String (d->engine.status.hot[0].load() / std::max (1.0, d->engine.status.trackSR.load()), 3);
+        s << " | automixState=" << (int) autoMixState.state()
+          << " index=" << autoMixTrackIndex << " target=" << autoMixTargetIndex
+          << " active=" << autoMixActiveDeck << " out=" << autoMixOutgoingDeck << " in=" << autoMixIncomingDeck
+          << " initialLoad=" << (int) autoMixInitialLoad << " incomingStarted=" << (int) autoMixIncomingStarted
+          << " alignedTicks=" << autoMixAlignmentStableTicks
+          << " transition=" << (int) autoMixTransitionStarted
+          << " autoGainA=" << juce::String (engine.autoMixCurrentGain (0), 4)
+          << " autoGainB=" << juce::String (engine.autoMixCurrentGain (1), 4)
+          << " inHeld=" << (int) decks[autoMixIncomingDeck]->engine.status.autoMixPositionHeld.load()
+          << " inSourceReady=" << (int) decks[autoMixIncomingDeck]->engine.status.autoMixSourceReady.load()
+          << " inReleased=" << (int) decks[autoMixIncomingDeck]->engine.status.autoMixReleaseConsumed.load()
+          << " inAdvanced=" << juce::String (decks[autoMixIncomingDeck]->engine.status.autoMixAdvancedFrames.load(), 0);
         s << " | xf=" << juce::String (engine.params["xf.pos"].get(), 3) << " fx1=" << (int) (engine.fx[0].on->get() > 0.5f) << " rec=" << (int) engine.isRecording() << "\n"; debugLog->writeText (s, false, false, nullptr); debugLog->flush();
     }
 }
