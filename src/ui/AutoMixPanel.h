@@ -92,9 +92,11 @@ public:
         }
     }
 
-    void setStatus (const juce::String& text, bool running = false, bool held = false)
+    void setStatus (const juce::String& text, bool running = false, bool held = false,
+                    const juce::String& diagnosticTooltip = {})
     {
         status.setText (text, juce::dontSendNotification);
+        status.setTooltip (diagnosticTooltip.isEmpty() ? text : diagnosticTooltip);
         holdButton.setButtonText (held ? "RESUME" : "HOLD");
         startButton.setEnabled (! running && sequence.size() >= 2);
         crateBox.setEnabled (! running);
