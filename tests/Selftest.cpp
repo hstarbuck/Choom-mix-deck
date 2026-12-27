@@ -1966,12 +1966,7 @@ void testAutoMixDeckHandoffSequence()
         for (int block = 0; block < blocksToStart; ++block) engine.renderOffline (output);
         const bool heldThroughDelay = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0;
         for (int block = blocksToStart; block < blocksToComplete; ++block)
-        {
             engine.renderOffline (output);
-            if (incoming.status.autoMixPositionHeld.load()
-                && engine.autoMixCurrentGain (incomingDeck) > 0.001)
-                incoming.scheduleAutoMixRelease (0);
-        }
 
         const double outgoingBeat = outgoing.beatPosition();
         const double incomingBeat = incoming.beatPosition();
