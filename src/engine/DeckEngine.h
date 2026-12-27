@@ -40,7 +40,7 @@ public:
 
     // ---- audio thread
     void drainCommands();
-    void render (float* outL, float* outR, int n, std::uint64_t blockStartSample = 0);
+    void render (float* outL, float* outR, int n, std::uint64_t blockStartSample = 0, bool autoMixClockPaused = false);
     void scheduleAutoMixRelease (std::uint64_t sample) noexcept
         { autoMixReleaseSample.store (sample, std::memory_order_release); }
     bool takeSyncRequest()

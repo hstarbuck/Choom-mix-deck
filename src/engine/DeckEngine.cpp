@@ -254,7 +254,7 @@ bool DeckEngine::readFrame (double p, double frameVelocity, bool primaryDemand, 
     return true;
 }
 
-void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockStartSample)
+void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockStartSample, bool autoMixClockPaused)
 {
     if (track == nullptr || track->numFrames == 0)
     {
@@ -300,7 +300,7 @@ void DeckEngine::render (float* outL, float* outR, int n, std::uint64_t blockSta
 
     for (int i = 0; i < n; ++i)
     {
-        if (autoMixPositionHeld
+        if (! autoMixClockPaused && autoMixPositionHeld
             && blockStartSample + (std::uint64_t) i >= autoMixReleaseSample.load (std::memory_order_acquire))
         {
             autoMixPositionHeld = false;

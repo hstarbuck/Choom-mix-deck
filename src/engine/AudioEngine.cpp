@@ -188,7 +188,7 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         auto& dk = *decks[(size_t) d];
         dk.pitch.store (q.pitch->get() * pitchRangeFor (q.range->get()));
         float* L = buf[d].getWritePointer (0); float* R = buf[d].getWritePointer (1);
-        dk.render (L, R, n, autoMixBlockStart);
+        dk.render (L, R, n, autoMixBlockStart, autoMixPaused);
         if (tempoMaster <= 0.0 && dk.status.playing.load() && dk.effectiveBpm() > 20.0) tempoMaster = dk.effectiveBpm();
 
         auto& s = strips[d];
