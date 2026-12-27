@@ -1980,9 +1980,10 @@ void testAutoMixDeckHandoffSequence()
         const bool prerollMuted = engine.autoMixCurrentGain (incomingDeck) == 0.0;
         const bool prerollAtINPoint = std::abs (incoming.status.pos.load() - gridOffset) <= 1.0
             && incoming.status.autoMixPositionHeld.load();
-        double barDelay = autoMixSecondsToNextBar (outgoing.beatPosition(), 120.0, 4);
         const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / SR;
-        if (barDelay < scheduleLead) barDelay += 4.0 * 60.0 / 120.0;
+        const double barDelay = autoMixEffectiveScheduleDelay (
+            autoMixSecondsToNextOrJustCrossedBar (outgoing.beatPosition(), 120.0, 4),
+            scheduleLead);
         const auto desiredStartSamples = (std::uint64_t) std::llround (barDelay * SR);
         const auto leadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
         const auto delaySamples = desiredStartSamples > leadSamples
