@@ -1799,6 +1799,12 @@ void testAutoMixCore()
            "lead=" + juce::String (audioLead * 1000.0, 3) + " ms effective=" +
            juce::String (atBarEffective * 1000.0, 3) + " ms");
 
+    const bool triggerBeforeBoundary = autoMixTransitionWindowReached (17.90, 16.0, 2.0, 0.15);
+    const bool triggerAtGuard = autoMixTransitionWindowReached (18.14, 16.0, 2.0, 0.15);
+    const bool doNotTriggerTooEarly = autoMixTransitionWindowReached (18.16, 16.0, 2.0, 0.15);
+    check (triggerBeforeBoundary && triggerAtGuard && ! doNotTriggerTooEarly,
+           "AutoMix controller: timer lookahead arms the transition before the next bar can roll over");
+
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
     const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
     const auto halfTimeRejected = calculateAutoMixTempoMatch (120.0, 60.0);
