@@ -674,20 +674,20 @@ void MainComponent::autoMixBeginTransition()
     if (outBpm < 20.0)
         outBpm = outgoing.engine.gridBpm.load (std::memory_order_acquire)
                * (1.0 + outgoing.engine.pitch.load (std::memory_order_acquire));
-    double inBpm = incoming.engine.effectiveBpm();
-    if (inBpm < 20.0)
+    // Recompute from the incoming grid, not status.effBpm: the latter is
+    // the raw grid BPM multiplied by physical pitch and cannot represent a
+    // half/double-time beat interpretation. The same matcher was applied when
+    // the deck became READY; repeat it here as a final scheduling invariant.
+    const double incomingGridBpm = incoming.engine.gridBpm.load (std::memory_order_acquire);
+    const auto tempoMatch = calculateAutoMixTempoMatch (outBpm, incomingGridBpm);
+    if (! tempoMatch.valid)
     {
-        const double base = incoming.engine.gridBpm.load (std::memory_order_acquire);
-        const auto match = calculateAutoMixTempoMatch (outBpm, base);
-        if (! match.valid)
-        {
-            autoMixReleaseToManual (autoMixActiveDeck, false);
-            autoMixState.apply (AutoMixEvent::Fail);
-            autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range", false, false);
-            return;
-        }
-        inBpm = match.effectiveBpm;
+        autoMixReleaseToManual (autoMixActiveDeck, false);
+        autoMixState.apply (AutoMixEvent::Fail);
+        autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range", false, false);
+        return;
     }
+    const double inBpm = tempoMatch.effectiveBpm;
     const auto timing = calculateAutoMixTiming (autoMixDefinition, outBpm, inBpm);
     if (! timing.valid || engine.getSampleRate() <= 0.0)
     {

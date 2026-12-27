@@ -1831,10 +1831,18 @@ void testAutoMixCore()
 
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
     const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
-    const auto halfTimeRejected = calculateAutoMixTempoMatch (120.0, 60.0);
+    const auto halfTimeMatch = calculateAutoMixTempoMatch (120.0, 60.0);
+    const auto doubleTimeMatch = calculateAutoMixTempoMatch (70.0, 140.0);
+    const auto nearLimitMatch = calculateAutoMixTempoMatch (116.0, 100.0);
+    const auto beyondLimitRejected = calculateAutoMixTempoMatch (116.1, 100.0);
     check (pitchMatch.valid && std::abs (pitchMatch.effectiveBpm - 120.0) < 1.0e-8
-           && std::abs (pitchMatch.pitch) <= 1.0 && ! pitchRejected.valid && ! halfTimeRejected.valid,
-           "AutoMix tempo: matches within +/-16% and rejects extreme pitch correction");
+           && std::abs (pitchMatch.pitch) <= 1.0
+           && halfTimeMatch.valid && std::abs (halfTimeMatch.pitch) < 1.0e-9
+           && std::abs (halfTimeMatch.effectiveBpm - 120.0) < 1.0e-8
+           && doubleTimeMatch.valid && std::abs (doubleTimeMatch.pitch) < 1.0e-9
+           && std::abs (doubleTimeMatch.effectiveBpm - 70.0) < 1.0e-8
+           && nearLimitMatch.valid && ! beyondLimitRejected.valid && ! pitchRejected.valid,
+           "AutoMix tempo: folds half/double-time grids, preserves +/-16% residual limit, and rejects unsafe matches");
 
     const bool invalidGrid = ! calculateAutoMixTiming (definition, 0.0, 128.0).valid
                           && ! calculateAutoMixTiming (definition, 120.0, std::numeric_limits<double>::quiet_NaN()).valid;

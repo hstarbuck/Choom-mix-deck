@@ -311,9 +311,9 @@ struct AutoMixTempoMatch
     bool valid = false;
 };
 
-/** AutoMix deliberately caps automatic tempo correction at +/-16%.
-    It does not fold half/double-time grids: a misidentified grid must be corrected
-    rather than hidden by a misleading pitch match. */
+/** AutoMix accepts musically equivalent half/double-time grids, then applies
+    its strict +/-16% limit to the residual physical pitch correction. The
+    multiplier changes the interpreted beat rate, never the deck's playback rate. */
 inline AutoMixTempoMatch calculateAutoMixTempoMatch (double masterBpm, double trackBpm) noexcept
 {
     AutoMixTempoMatch result;
@@ -322,9 +322,31 @@ inline AutoMixTempoMatch calculateAutoMixTempoMatch (double masterBpm, double tr
         || trackBpm < 20.0 || trackBpm > 400.0)
         return result;
 
-    const double ratio = masterBpm / trackBpm;
-    if (ratio < 0.84 || ratio > 1.16) return result;
-    const double correction = ratio - 1.0;
+    const double rawRatio = masterBpm / trackBpm;
+    if (! std::isfinite (rawRatio) || rawRatio <= 0.0) return result;
+
+    // Only octave-equivalent beat interpretations are folded. Do not let
+    // arbitrary BPM errors escape the +/-16% pitch-correction ceiling.
+    const int octave = (int) std::floor (std::log2 (rawRatio));
+    double foldedRatio = 0.0;
+    double bestDistance = std::numeric_limits<double>::max();
+    double beatRateMultiplier = 1.0;
+    for (int k = octave - 2; k <= octave + 2; ++k)
+    {
+        const double multiplier = std::ldexp (1.0, k);
+        const double candidate = rawRatio / multiplier;
+        if (candidate < 0.84 || candidate > 1.16) continue;
+        const double distance = std::abs (candidate - 1.0);
+        if (distance < bestDistance)
+        {
+            bestDistance = distance;
+            foldedRatio = candidate;
+            beatRateMultiplier = multiplier;
+        }
+    }
+    if (bestDistance == std::numeric_limits<double>::max()) return result;
+
+    const double correction = foldedRatio - 1.0;
     static constexpr double ranges[] = { 0.06, 0.10, 0.16 };
     int rangeIndex = 2;
     for (int i = 0; i < 2; ++i)
@@ -335,8 +357,10 @@ inline AutoMixTempoMatch calculateAutoMixTempoMatch (double masterBpm, double tr
         }
     result.rangeIndex = rangeIndex;
     result.pitch = correction / ranges[rangeIndex];
-    result.effectiveBpm = trackBpm * (1.0 + correction);
-    result.valid = std::isfinite (result.pitch) && std::abs (result.pitch) <= 1.0 + 1.0e-9;
+    result.effectiveBpm = trackBpm * beatRateMultiplier * (1.0 + correction);
+    result.valid = std::isfinite (result.pitch) && std::abs (result.pitch) <= 1.0 + 1.0e-9
+        && std::isfinite (result.effectiveBpm)
+        && std::abs (result.effectiveBpm - masterBpm) <= 1.0e-7 * std::max (1.0, masterBpm);
     return result;
 }
 
