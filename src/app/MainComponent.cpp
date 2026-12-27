@@ -572,11 +572,10 @@ void MainComponent::tickAutoMix()
             }
             if (autoMixAlignmentStableTicks >= 2)
             {
-                double delaySeconds = autoMixSecondsToNextBar (
-                    outgoing.beatPosition(), bpm, autoMixDefinition.beatsPerBar);
                 const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
-                if (delaySeconds < scheduleLead)
-                    delaySeconds += 60.0 * autoMixDefinition.beatsPerBar / bpm;
+                const double delaySeconds = autoMixEffectiveScheduleDelay (
+                    autoMixSecondsToNextBar (outgoing.beatPosition(), bpm, autoMixDefinition.beatsPerBar),
+                    scheduleLead);
                 if (autoMixNextRequested || remaining <= timing.outgoingSeconds + delaySeconds)
                     autoMixBeginTransition();
             }
@@ -678,11 +677,11 @@ void MainComponent::autoMixBeginTransition()
     double delaySeconds = 0.0;
     if (! outgoingEnded)
     {
-        delaySeconds = autoMixSecondsToNextBar (outgoing.engine.beatPosition(), outBpm,
-                                                autoMixDefinition.beatsPerBar);
         const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
-        if (delaySeconds < scheduleLead)
-            delaySeconds += 60.0 * autoMixDefinition.beatsPerBar / outBpm;
+        delaySeconds = autoMixEffectiveScheduleDelay (
+            autoMixSecondsToNextBar (outgoing.engine.beatPosition(), outBpm,
+                                     autoMixDefinition.beatsPerBar),
+            scheduleLead);
     }
     double outgoingSeconds = outgoingEnded ? 0.05 : timing.outgoingSeconds;
     if (! outgoingEnded)
