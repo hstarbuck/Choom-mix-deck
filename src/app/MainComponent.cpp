@@ -585,6 +585,7 @@ void MainComponent::tickAutoMix()
 
     if (state == AutoMixState::Mixing && autoMixTransitionStarted)
     {
+        auto& incoming = *decks[autoMixIncomingDeck];
         if (! engine.autoMixAutomationEnabled())
         {
             autoMixReleaseToManual (autoMixActiveDeck, false);
