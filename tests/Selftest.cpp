@@ -1819,6 +1819,16 @@ void testAutoMixCore()
            && rolloverStillSchedulable,
            "AutoMix controller: timer tick just after downbeat keeps the crossed boundary instead of skipping a bar");
 
+    const auto justAfterDecision = evaluateAutoMixTransitionWindow (
+        16.10, 0.20, 120.0, 4, audioLead, 16.0);
+    const auto missedBoundaryDecision = evaluateAutoMixTransitionWindow (
+        16.10, 0.40, 120.0, 4, audioLead, 16.0);
+    check (justAfterDecision.shouldBegin && justAfterDecision.canSchedule
+           && std::abs (justAfterDecision.delaySeconds - audioLead) < 1.0e-9
+           && std::abs (justAfterDecision.scheduledOutSeconds - 16.0) < 1.0e-9
+           && missedBoundaryDecision.shouldBegin && ! missedBoundaryDecision.canSchedule,
+           "AutoMix controller: shared trigger/commit decision accepts a just-crossed bar and rejects a genuinely missed phrase");
+
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
     const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
     const auto halfTimeRejected = calculateAutoMixTempoMatch (120.0, 60.0);
