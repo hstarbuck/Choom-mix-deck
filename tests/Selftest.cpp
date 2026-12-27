@@ -1787,6 +1787,18 @@ void testAutoMixCore()
            && std::abs (beforeGrid - 0.25) < 1.0e-9,
            "AutoMix phrase timing: transition start resolves to the next 4/4 bar downbeat");
 
+    const double audioLead = 512.0 / 44100.0;
+    const double atBarEffective = autoMixEffectiveScheduleDelay (0.0, audioLead);
+    const double insideLeadEffective = autoMixEffectiveScheduleDelay (audioLead * 0.5, audioLead);
+    const double outsideLeadEffective = autoMixEffectiveScheduleDelay (0.05, audioLead);
+    check (std::abs (atBarEffective - audioLead) < 1.0e-9
+           && std::abs (insideLeadEffective - audioLead) < 1.0e-9
+           && std::abs (outsideLeadEffective - 0.05) < 1.0e-9
+           && atBarEffective < 0.02,
+           "AutoMix phrase timing: a bar inside the audio safety lead schedules at the next safe block, not one full bar late",
+           "lead=" + juce::String (audioLead * 1000.0, 3) + " ms effective=" +
+           juce::String (atBarEffective * 1000.0, 3) + " ms");
+
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
     const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
     const auto halfTimeRejected = calculateAutoMixTempoMatch (120.0, 60.0);
