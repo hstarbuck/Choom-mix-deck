@@ -213,6 +213,22 @@ inline double autoMixEffectiveScheduleDelay (double delayToNextBarSeconds,
     return std::max (delayToNextBarSeconds, scheduleLeadSeconds);
 }
 
+/** The message-thread controller must decide one timer tick before the OUT
+    threshold so it can arm the sample-accurate fade at the intended downbeat.
+    Without this lookahead, a tick just after a downbeat sees the *following*
+    bar and incorrectly declares the OUT window missed. */
+inline bool autoMixTransitionWindowReached (double remainingSeconds,
+                                            double outgoingSeconds,
+                                            double delayToBarSeconds,
+                                            double controllerLookaheadSeconds = 0.15) noexcept
+{
+    if (! std::isfinite (remainingSeconds) || ! std::isfinite (outgoingSeconds)
+        || ! std::isfinite (delayToBarSeconds) || ! std::isfinite (controllerLookaheadSeconds)
+        || outgoingSeconds < 0.0 || delayToBarSeconds < 0.0 || controllerLookaheadSeconds < 0.0)
+        return false;
+    return remainingSeconds <= outgoingSeconds + delayToBarSeconds + controllerLookaheadSeconds;
+}
+
 struct AutoMixTempoMatch
 {
     int rangeIndex = 0;
