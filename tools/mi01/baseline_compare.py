@@ -26,7 +26,6 @@ class StrategyResult:
     abstentions: dict[str, bool]
     coverage: dict[str, float]
     confidence: float
-    score_deltas_vs_b1: dict[str, float | None]
 
 
 def compare_strategies(candidates: Iterable[TransitionCandidate]) -> list[StrategyResult]:
@@ -56,11 +55,6 @@ def compare_strategies(candidates: Iterable[TransitionCandidate]) -> list[Strate
     for candidate in sorted(items, key=lambda item: item.candidate_id):
         evaluations = {name: by_strategy[name][candidate.candidate_id] for name in STRATEGIES}
         scores = {name: evaluations[name].score for name in STRATEGIES}
-        baseline = scores["B1_mechanical_phrase"]
-        deltas = {
-            name: (score - baseline if score is not None and baseline is not None else None)
-            for name, score in scores.items()
-        }
         output.append(StrategyResult(
             candidate_id=candidate.candidate_id,
             scores=scores,
@@ -68,6 +62,5 @@ def compare_strategies(candidates: Iterable[TransitionCandidate]) -> list[Strate
             abstentions={name: evaluations[name].abstain for name in STRATEGIES},
             coverage={name: evaluations[name].coverage for name in STRATEGIES},
             confidence=candidate.evidence.confidence,
-            score_deltas_vs_b1=deltas,
         ))
     return output
