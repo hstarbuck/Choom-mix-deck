@@ -523,16 +523,6 @@ void MainComponent::tickAutoMix()
             return;
         }
 
-        // Spin the incoming platter to target speed while holding its playhead
-        // exactly at the configured IN point. The audio callback releases that
-        // hold on the same sample that starts both transition envelopes.
-        const double startTime = std::max (0.05, (double) incoming.engine.settings.startTime.load());
-        // Allow the full worst-case wait to the next bar plus platter spin-up.
-        // Otherwise the UI tick can discover readiness after the OUT window
-        // has already begun and silently shorten the requested OUT duration.
-        const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
-        const double prerollLead = 60.0 * autoMixDefinition.beatsPerBar / bpm
-                                 + scheduleLead + startTime * 2.0 + 0.25;
         if (autoMixIncomingStarted)
         {
             const double actualSpeed = incoming.engine.status.speed.load (std::memory_order_acquire);
