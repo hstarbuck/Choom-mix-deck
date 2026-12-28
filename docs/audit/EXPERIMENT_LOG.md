@@ -120,3 +120,15 @@ The Rust reference now also implements the production `AutoMixStateMachine`, sta
 **Result:** 7,458 cases passed on each platform within the numerical tolerance. State-machine acceptance traces are compared as exact string tokens. Windows and Ubuntu passed C++/Rust builds, Rust unit tests, differential tests and the per-primitive benchmark workflow. See [RUST_STATE_MACHINE_PARITY.md](RUST_STATE_MACHINE_PARITY.md) and [RUST-04.json](results/RUST-04.json).
 
 **Boundary:** This verifies pure AutoMixCore behaviour only. It does not verify MainComponent orchestration, message-thread timers, asynchronous deck loading, real playback, audio callback deadlines, device I/O or interop. No Rust runtime is linked into CHOOM.
+
+## RUST-05 — linked C++ / Rust static-library ABI
+
+**Labels:** AUDIT-RUST, AUDIT-INTEROP, AUDIT-REALTIME, AUDIT-QUALITY  
+**Status:** Implemented; awaiting hosted CI.  
+**Scope:** Isolated audit executable; no Rust code linked into CHOOM.
+
+A new Rust static library exposes a narrow versioned C ABI for state-machine events, startup deck reconciliation, handoff planning and transition-window evaluation. A C++ executable includes the real production `src/engine/AutoMixCore.h` and links the Rust library. The harness compares outputs and exercises null pointers, invalid event values, fixed-layout structures and ABI version negotiation. It also runs seven paired trials of one million calls for startup and transition-window operations, alternating implementation order and retaining raw timings.
+
+The Rust API uses fixed-width scalar types, caller-owned output structures and no allocation, I/O, locks or callbacks in exported routines. Rust release panics abort rather than unwind across the C ABI. This is an isolated integration experiment, not a CHOOM application dependency.
+
+**Evidence status:** Source and workflow are committed; Windows/Ubuntu CI execution and benchmark results are not yet verified. See [RUST_FFI_BOUNDARY.md](RUST_FFI_BOUNDARY.md).
