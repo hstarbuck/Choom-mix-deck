@@ -438,6 +438,34 @@ inline AutoMixTransitionTiming calculateAutoMixTiming (const AutoMixTransitionDe
     return t;
 }
 
+/** Fit both fade envelopes inside the incoming track's playable runway.
+    A short track cannot prove a completed handoff if either envelope outlives it.
+    Preserve the requested bar timing whenever it fits; only shorten both fades
+    when the remaining source audio makes the requested duration impossible. */
+inline AutoMixTransitionTiming fitAutoMixTimingToIncomingRunway (
+    const AutoMixTransitionTiming& requested, double incomingRunwaySeconds,
+    double safetyTailSeconds = 0.25) noexcept
+{
+    if (! requested.valid || ! std::isfinite (requested.outgoingSeconds)
+        || ! std::isfinite (requested.incomingSeconds)
+        || ! std::isfinite (incomingRunwaySeconds)
+        || ! std::isfinite (safetyTailSeconds)
+        || requested.outgoingSeconds <= 0.0 || requested.incomingSeconds <= 0.0
+        || incomingRunwaySeconds <= 0.0 || safetyTailSeconds < 0.0)
+        return {};
+
+    const double maximumFadeSeconds = incomingRunwaySeconds - safetyTailSeconds;
+    if (! std::isfinite (maximumFadeSeconds) || maximumFadeSeconds < 0.05)
+        return {};
+
+    AutoMixTransitionTiming fitted = requested;
+    fitted.outgoingSeconds = std::min (fitted.outgoingSeconds, maximumFadeSeconds);
+    fitted.incomingSeconds = std::min (fitted.incomingSeconds, maximumFadeSeconds);
+    fitted.overlapSeconds = std::min (fitted.outgoingSeconds, fitted.incomingSeconds);
+    fitted.valid = fitted.outgoingSeconds > 0.0 && fitted.incomingSeconds > 0.0;
+    return fitted;
+}
+
 inline double autoMixOutgoingGain (double progress) noexcept
 {
     const double p = std::max (0.0, std::min (1.0, progress));
