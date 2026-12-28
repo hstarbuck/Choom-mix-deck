@@ -4,6 +4,7 @@ import math
 import random
 import subprocess
 import sys
+from itertools import product
 
 def token(value):
     if math.isnan(value): return "nan"
@@ -35,6 +36,22 @@ def build_cases():
         remaining, beat, bpm = rng.uniform(0,80), rng.uniform(-8,32), rng.uniform(20,400)
         lead, out = rng.uniform(0,0.5), rng.uniform(0.1,32)
         cases.append(f"window {token(remaining)} {token(beat)} {token(bpm)} 4 {token(lead)} {token(out)}")
+    # Startup reconciliation: all deck ownership/loading/playing combinations.
+    indices = [-1, 0, 1, 2, 49, 50, 60]
+    for ia, ib in product(indices, repeat=2):
+        for la, lb, pa, pb in product([0, 1], repeat=4):
+            for size in [0, 1, 2, 50]:
+                cases.append(f"startup {ia} {ib} {la} {lb} {pa} {pb} {size}")
+    for loaded, playing, ended, observed in product([0, 1], repeat=4):
+        cases.append(f"pause {loaded} {playing} {ended} {observed}")
+    # Exhaustive short state sequences plus longer seeded transition sequences.
+    for length in [1, 2, 3]:
+        for events in product(range(11), repeat=length):
+            cases.append(f"state {length} " + " ".join(map(str, events)))
+    for _ in range(1200):
+        length = rng.randint(1, 12)
+        events = [rng.randrange(11) for _ in range(length)]
+        cases.append(f"state {length} " + " ".join(map(str, events)))
     return cases
 
 def run(exe, cases):
