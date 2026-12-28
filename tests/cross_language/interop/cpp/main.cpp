@@ -82,7 +82,7 @@ static int verifyStartup()
         const int idx[]={a,b}; const bool loaded[]={la!=0,lb!=0}; const bool playing[]={pa!=0,pb!=0};
         const auto expected=chooseAutoMixStartupPlan(idx,loaded,playing,size);
         ChoomStartupPlan actual{};
-        if(choom_automix_startup_plan(a,b,la,lb,pa,pb,size,&actual)!=0) return 20;
+        if(choom_automix_startup_plan(a,b,std::uint8_t(la),std::uint8_t(lb),std::uint8_t(pa),std::uint8_t(pb),size,&actual)!=0) return 20;
         if(actual.active_deck!=expected.activeDeck || actual.active_index!=expected.activeIndex
             || actual.incoming_deck!=expected.incomingDeck || actual.incoming_index!=expected.incomingIndex
             || (actual.valid!=0)!=expected.valid || (actual.incoming_already_loaded!=0)!=expected.incomingAlreadyLoaded) return 21;
