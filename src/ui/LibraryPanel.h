@@ -73,6 +73,7 @@ private:
     void selectAllVisibleRows();
     void clearTableSelection();
     void removeSelectedRows();
+    void confirmAndRemovePaths (const juce::StringArray& paths);
     void crateMenu (int row);
     void addToCrate (const juce::String& crate, int row);
     void newCrate (const juce::StringArray& paths = {});
