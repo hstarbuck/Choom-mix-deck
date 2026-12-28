@@ -1493,14 +1493,26 @@ void testSurface()
 
     eng.deck (0).setGrid (124.0, 0.3);
     eng.deck (1).status.effBpm.store (128.0);
-    if (const auto* tempoOnly = reg.find ("deck1.sync.tempo")) tempoOnly->fn (1.0f);
+    const auto* tempoOnly = reg.find ("deck1.sync.tempo");
+    const auto* fullSync = reg.find ("deck1.sync");
+    if (tempoOnly != nullptr) tempoOnly->fn (1.0f);
     eng.deck (0).drainCommands();
     const bool tempoOnlyDidNotQueueBeat = ! eng.deck (0).takeSyncRequest();
-    if (const auto* fullSync = reg.find ("deck1.sync")) fullSync->fn (1.0f);
+    // Keep this test isolated from the subsequent MIDI jog playback-speed assertion.
+    eng.params["deck1.pitch"].setActual (0.0f);
+    eng.params["deck1.range"].setActual (0.0f);
+    if (fullSync != nullptr) fullSync->fn (1.0f);
     eng.deck (0).drainCommands();
     const bool fullSyncQueuedBeat = eng.deck (0).takeSyncRequest();
-    check (tempoOnlyDidNotQueueBeat && fullSyncQueuedBeat,
-           "Control surface: tempo-only sync changes tempo without beat alignment; full sync still requests beat alignment");
+    check (tempoOnly != nullptr && fullSync != nullptr && tempoOnlyDidNotQueueBeat && fullSyncQueuedBeat,
+           "Control surface: tempo-only sync changes tempo without beat alignment; full sync still requests beat alignment",
+           "tempo action=" + juce::String (tempoOnly != nullptr ? "found" : "missing")
+               + ", full action=" + juce::String (fullSync != nullptr ? "found" : "missing")
+               + ", grid=" + juce::String (eng.deck (0).gridBpm.load(), 2)
+               + ", other BPM=" + juce::String (eng.deck (1).effectiveBpm(), 2)
+               + ", deck loaded=" + juce::String (eng.deck (0).status.loaded.load() ? "yes" : "no"));
+    eng.params["deck1.pitch"].setActual (0.0f);
+    eng.params["deck1.range"].setActual (0.0f);
     auto* info = lib->find (dir.getChildFile ("t124.wav").getFullPathName());
     check (info != nullptr && info->analysed && info->cacheValid() && std::abs (info->bpm - 124.0) < 0.06, "Library: analysis cached against file size + mtime (no re-analysis needed)");
 
