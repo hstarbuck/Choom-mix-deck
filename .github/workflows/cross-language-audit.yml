@@ -134,6 +134,12 @@ jobs:
       - name: Checkout exact audit commit
         uses: actions/checkout@v4
 
+      - name: Install JUCE Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxinerama-dev libxrandr-dev libxcursor-dev libgl1-mesa-dev
+
       - name: Configure production analyzer harness
         run: cmake -S tests/mi01/synthetic -B build/mi01-synthetic -DCMAKE_BUILD_TYPE=Release
 
