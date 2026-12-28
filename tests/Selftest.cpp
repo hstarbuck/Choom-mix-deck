@@ -808,6 +808,39 @@ void testLibrarySaveIntegrity()
     dir.deleteRecursively();
 }
 
+void testLibraryBulkRemove()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_bulk_remove_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    const auto first = dir.getChildFile ("first.wav");
+    const auto second = dir.getChildFile ("second.wav");
+    first.replaceWithText ("audio-one"); second.replaceWithText ("audio-two");
+
+    Library lib (dir);
+    PreparedTrackInfo a; a.path = first.getFullPathName(); a.title = "First";
+    a.size = first.getSize(); a.mtime = first.getLastModificationTime().toMilliseconds();
+    PreparedTrackInfo b; b.path = second.getFullPathName(); b.title = "Second";
+    b.size = second.getSize(); b.mtime = second.getLastModificationTime().toMilliseconds();
+    lib.importPrepared ({ a, b });
+    Crate crate; crate.name = "Test crate"; crate.paths.add (a.path); crate.paths.add (b.path);
+    lib.crates.push_back (crate);
+    lib.noteLoaded (a.path); lib.noteLoaded (b.path);
+    lib.remove (a.path); lib.remove (b.path);
+
+    const bool libraryEmpty = lib.tracks().empty();
+    const bool crateClean = lib.crates[0].paths.isEmpty();
+    const bool recentClean = lib.recent.isEmpty();
+    const bool sourceFilesPreserved = first.existsAsFile() && second.existsAsFile();
+    check (libraryEmpty && crateClean && recentClean && sourceFilesPreserved,
+           "Library remove: bulk removals clear track, crate and recent references without deleting source audio");
+    lib.saveIfDirty();
+    Library reloaded (dir); reloaded.load();
+    check (reloaded.tracks().empty() && reloaded.crates.size() == 1
+               && reloaded.crates[0].paths.isEmpty() && reloaded.recent.isEmpty(),
+           "Library remove: bulk-removal state persists cleanly after reload");
+    dir.deleteRecursively();
+}
+
 void testLibraryPreparedImport()
 {
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_import_test");
@@ -2457,7 +2490,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);

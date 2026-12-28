@@ -36,7 +36,19 @@ public:
     void sortOrderChanged (int col, bool fwd) override { sortCol = col; sortFwd = fwd; refresh(); }
     juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
     void cellDoubleClicked (int row, int, const juce::MouseEvent&) override { loadRow (row, -1); }
-    void cellClicked (int row, int, const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { table.selectRow (row); rowMenu (row); } }
+    void cellClicked (int row, int, const juce::MouseEvent& e) override
+    {
+        if (! e.mods.isPopupMenu()) return;
+        // Right-clicking an already-selected row opens its menu without collapsing
+        // the multi-selection. Right-clicking an unselected row makes that row
+        // the sole selection before opening the menu.
+        if (! table.isRowSelected (row))
+        {
+            table.deselectAllRows();
+            table.selectRow (row, false, false);
+        }
+        rowMenu (row);
+    }
     void selectedRowsChanged (int) override { updateArtwork(); }
     // files from the OS
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
@@ -58,6 +70,9 @@ private:
     void timerCallback() override { if (dirtyTick) { dirtyTick = false; refresh(); } if (wallMode) requestVisibleArtwork(); }
     void loadRow (int row, int deck);
     void rowMenu (int row);
+    void selectAllVisibleRows();
+    void clearTableSelection();
+    void removeSelectedRows();
     void crateMenu (int row);
     void addToCrate (const juce::String& crate, int row);
     void newCrate (const juce::StringArray& paths = {});
@@ -82,6 +97,7 @@ private:
     int wallContentHeight = 0;
     bool wallMode = true;
     juce::TextButton addFiles { "+ FILES" }, addFolder { "+ FOLDER" }, loadA { "LOAD A" }, loadB { "LOAD B" }, newCrateBtn { "+ CRATE" };
+    juce::TextButton selectAllBtn { "SELECT ALL" }, clearSelectionBtn { "CLEAR" }, removeSelectedBtn { "REMOVE SELECTED" };
     std::vector<TrackInfo*> view;
     std::vector<int> wallOrder;
     juce::StringArray wallPositive, wallNegative;

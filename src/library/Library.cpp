@@ -84,6 +84,7 @@ void Library::remove (const juce::String& path)
 {
     items.erase (std::remove_if (items.begin(), items.end(), [&] (auto& t) { return t->path == path; }), items.end());
     for (auto& c : crates) c.paths.removeString (path);
+    recent.removeString (path);
     dirty = true;
 }
 
