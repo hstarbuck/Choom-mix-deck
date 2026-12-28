@@ -92,8 +92,21 @@ void Library::storeAnalysis (const juce::String& path, const Analysis& a, const 
 {
     if (auto* t = find (path))
     {
-        t->analysed = a.valid; t->bpm = a.bpm; t->gridOffset = a.gridOffsetSec; t->key = a.key;
-        t->size = f.getSize(); t->mtime = f.getLastModificationTime().toMilliseconds();
+        // An unsuccessful BPM estimate must never erase a manually entered or previously
+        // verified tempo/grid. A valid key estimate may still be useful independently.
+        if (a.valid)
+        {
+            t->analysed = true;
+            t->bpm = a.bpm;
+            t->gridOffset = a.gridOffsetSec;
+        }
+        if (a.key >= 0) t->key = a.key;
+        // Only a valid BPM analysis certifies this file fingerprint for the analysis cache.
+        if (a.valid)
+        {
+            t->size = f.getSize();
+            t->mtime = f.getLastModificationTime().toMilliseconds();
+        }
         dirty = true;
     }
 }

@@ -112,7 +112,7 @@ void DeckEngine::drainCommands()
         status.autoMixSourceReady.store (false, std::memory_order_release);
         status.autoMixAdvancedFrames.store (0.0, std::memory_order_release);
         autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
-        pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
+        pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; brakeWasMotorOn = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
         status.trackFrames.store ((double) p->numFrames); status.trackSR.store (p->sampleRate);
         status.loaded.store (p->numFrames > 0); status.ended.store (false); status.sourceMisses.store (0); status.sourceFailure.store (false);
@@ -134,9 +134,9 @@ void DeckEngine::applyCommand (const Command& c)
     auto q = [&] (double f) { return quant ? nearestBeat (f) : f; };
     switch (c.type)
     {
-        case Cmd::Play:       motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); braking = false; cuePreview = false; hotPreview = -1; status.ended.store (false); break;
-        case Cmd::Pause:      motorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); cuePreview = false; hotPreview = -1; break;
-        case Cmd::TogglePlay: if (motorOn) { motorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); } else { motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); status.ended.store (false); } cuePreview = false; hotPreview = -1; break;
+        case Cmd::Play:       motorOn = true; braking = false; brakeWasMotorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); cuePreview = false; hotPreview = -1; status.ended.store (false); break;
+        case Cmd::Pause:      motorOn = false; braking = false; brakeWasMotorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); cuePreview = false; hotPreview = -1; break;
+        case Cmd::TogglePlay: braking = false; brakeWasMotorOn = false; if (motorOn) { motorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); } else { motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); status.ended.store (false); } cuePreview = false; hotPreview = -1; break;
         case Cmd::CueDown:
         {
             const double cue = status.cue.load();
@@ -174,7 +174,20 @@ void DeckEngine::applyCommand (const Command& c)
             if (c.i && ! touched) { touched = true; anchor = pos; sv = speed * (sr / devSR); handFrom = handTo = handSmooth = 0; handRampLen = handRampPos = 1; samplesSinceHand = 0; lastJogSerial = jogSerial.load(); }
             else if (! c.i && touched) { touched = false; }
             break;
-        case Cmd::Brake:      braking = (c.i != 0); if (braking) motorOn = false; else if (! cuePreview) motorOn = true; break;
+        case Cmd::Brake:
+            if (c.i != 0)
+            {
+                if (! braking) brakeWasMotorOn = motorOn;
+                braking = true;
+                if (brakeWasMotorOn) motorOn = false;
+            }
+            else if (braking)
+            {
+                braking = false;
+                if (! cuePreview) motorOn = brakeWasMotorOn;
+                brakeWasMotorOn = false;
+            }
+            break;
         case Cmd::ReverseHold: reverseHeld = (c.i != 0); break;
         case Cmd::Seek:       jumpTo (c.d); break;
         case Cmd::SeekNormalised: jumpTo (c.d * len); break;

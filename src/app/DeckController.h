@@ -28,6 +28,7 @@ public:
     void tapTempo();
     // sync
     void syncTempo();
+    bool syncTempoOnly();
     bool syncTempoForAutoMix (double masterBpm);
     static void drainBackgroundJobs(); // call before the shared AudioFormatManager is destroyed
     void cancelBackgroundJobs(); // invalidate this deck's workers before the shared pool is drained

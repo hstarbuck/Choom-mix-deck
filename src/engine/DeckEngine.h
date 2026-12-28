@@ -115,7 +115,7 @@ private:
     // platter
     double pos = 0.0, speed = 0.0, sv = 0.0, anchor = 0.0;
     double handFrom = 0, handTo = 0, handSmooth = 0; int handRampLen = 1, handRampPos = 1, samplesSinceHand = 0; unsigned lastJogSerial = 0;
-    bool motorOn = false, braking = false, touched = false, reverseHeld = false;
+    bool motorOn = false, braking = false, brakeWasMotorOn = false, touched = false, reverseHeld = false;
     float bendCur = 0.0f, bendTarget = 0.0f; unsigned lastBendSerial = 0; int bendHold = 0;
     // loops / cues
     double loopIn = -1, loopOut = -1; bool loopOn = false;

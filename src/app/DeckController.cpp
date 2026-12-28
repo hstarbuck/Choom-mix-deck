@@ -76,10 +76,8 @@ void DeckController::loadFile (const juce::File& f)
         if (! paged && ! haveCache)
         {
             state->status.store (2, std::memory_order_release);
-            auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
+            BpmAnalyzer::analyseTrack (*t, *fm, a, cancelled);
             if (cancelled()) return;
-            a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec; a.confidence = r.confidence;
-            a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
         }
         if (cancelled()) return;
 
@@ -155,40 +153,8 @@ void DeckController::loadFile (const juce::File& f)
                             || t->backgroundCancel.load (std::memory_order_acquire);
                     };
                     if (cancelled()) return;
-                    std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (decoderFile));
-                    if (reader == nullptr || reader->sampleRate <= 0.0 || cancelled()) return;
-
-                    const auto analysisFrames = std::min<juce::int64> (t->numFrames, (juce::int64) std::ceil (reader->sampleRate * 240.0));
-                    if (analysisFrames <= 0 || analysisFrames > std::numeric_limits<int>::max()) return;
-                    const auto scratchBytes = DecodeBudget::safeBytes ((std::uint64_t) analysisFrames, 2, sizeof (float), 65536ull * 2ull * sizeof (float));
-                    auto scratch = TrackData::budget().acquire (scratchBytes, cancelled, std::chrono::milliseconds (60000));
-                    if (scratch.status != DecodeBudget::Status::Granted) return;
-
-                    juce::AudioBuffer<float> window (2, (int) analysisFrames);
-                    juce::AudioBuffer<float> chunk (2, 65536);
-                    bool readOk = true;
-                    for (juce::int64 pos = 0; pos < analysisFrames; pos += 65536)
-                    {
-                        if (cancelled()) return;
-                        const int count = (int) std::min<juce::int64> (65536, analysisFrames - pos);
-                        chunk.clear();
-                        if (! reader->read (&chunk, 0, count, pos, true, reader->numChannels > 1)) { readOk = false; break; }
-                        if (reader->numChannels == 1) chunk.copyFrom (1, 0, chunk, 0, 0, count);
-                        window.copyFrom (0, (int) pos, chunk, 0, 0, count);
-                        window.copyFrom (1, (int) pos, chunk, 1, 0, count);
-                    }
-                    if (! readOk || cancelled())
-                    {
-                        if (! cancelled()) juce::Logger::writeToLog ("[analysis] paged-track analysis read failed: " + decoderFile.getFileName());
-                        return;
-                    }
-
                     Analysis analysed;
-                    const auto bpm = BpmAnalyzer::analyse (window.getReadPointer (0), window.getReadPointer (1), analysisFrames, reader->sampleRate, cancelled);
-                    if (cancelled()) return;
-                    analysed.valid = bpm.valid; analysed.bpm = bpm.bpm; analysed.gridOffsetSec = bpm.gridOffsetSec; analysed.confidence = bpm.confidence;
-                    analysed.key = KeyAnalyzer::analyse (window.getReadPointer (0), window.getReadPointer (1), analysisFrames, reader->sampleRate);
-                    if (cancelled() || (! analysed.valid && analysed.key < 0)) return;
+                    if (! BpmAnalyzer::analyseTrack (*t, *fm, analysed, cancelled) || cancelled()) return;
 
                     juce::MessageManager::callAsync ([state, self, t, analysed, originalPath]
                     {
@@ -306,17 +272,17 @@ bool DeckController::syncTempoForAutoMix (double masterBpm)
     return true;
 }
 
-void DeckController::syncTempo()
+bool DeckController::syncTempoOnly()
 {
     auto& other = audio.deck (1 - index);
     const double ob = other.effectiveBpm(), mb = engine.gridBpm.load();
-    if (! std::isfinite (ob) || ! std::isfinite (mb) || ob < 20 || mb < 20) return;
+    if (! std::isfinite (ob) || ! std::isfinite (mb) || ob < 20 || mb < 20) return false;
 
     // DJs commonly treat half/double-time grids as equivalent. Fold the raw
     // ratio by powers of two before calculating pitch, choosing the equivalent
     // inside the supported 0.5x..1.5x playback interval with the least movement.
     const double ratio = ob / mb;
-    if (! std::isfinite (ratio) || ratio <= 0.0) return;
+    if (! std::isfinite (ratio) || ratio <= 0.0) return false;
     const int octave = (int) std::floor (std::log2 (ratio));
     double folded = 0.0, bestDistance = std::numeric_limits<double>::max();
     for (int k = octave - 2; k <= octave + 2; ++k)
@@ -326,17 +292,23 @@ void DeckController::syncTempo()
         const double distance = std::abs (candidate - 1.0);
         if (distance < bestDistance) { bestDistance = distance; folded = candidate; }
     }
-    if (bestDistance == std::numeric_limits<double>::max()) return;
+    if (bestDistance == std::numeric_limits<double>::max()) return false;
 
     const double needed = folded - 1.0;
     static const double ranges[4] = { 0.06, 0.10, 0.16, 0.50 };
-    if (std::abs (needed) > ranges[3] + 1.0e-9) return;
+    if (std::abs (needed) > ranges[3] + 1.0e-9) return false;
     int ri = 3;
     for (int i = 0; i < 3; ++i)
         if (std::abs (needed) <= ranges[i] * 0.995) { ri = i; break; }
     P ("range").setActual ((float) ri);
     P ("pitch").setActual ((float) clampv (needed / ranges[ri], -1.0, 1.0));
-    engine.post (Cmd::SyncBeat);
+    return true;
+}
+
+
+void DeckController::syncTempo()
+{
+    if (syncTempoOnly()) engine.post (Cmd::SyncBeat);
 }
 
 void DeckController::setHotCueLabel (int i, const juce::String& s) { if (auto* t = info()) { t->hotLabel[i] = s; lib.markDirty(); } }

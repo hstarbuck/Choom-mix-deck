@@ -1,6 +1,10 @@
 #include "BpmAnalyzer.h"
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <new>
 
 namespace choom
 {
@@ -284,4 +288,72 @@ juce::String KeyAnalyzer::camelot (int key)
     const int num = ((fifths + 7) % 12) + 1;
     return juce::String (num) + (key >= 12 ? "A" : "B");
 }
+
+bool BpmAnalyzer::analyseTrack (const TrackData& track, juce::AudioFormatManager& formats, Analysis& result,
+                                std::function<bool()> shouldExit)
+{
+    try
+    {
+    result = {};
+    if (shouldExit && shouldExit()) return false;
+
+    if (track.audio.getNumSamples() > 0)
+    {
+        const auto bpm = analyse (track.audio.getReadPointer (0), track.audio.getReadPointer (1),
+                                  track.numFrames, track.sampleRate, shouldExit);
+        if (shouldExit && shouldExit()) return false;
+        result.valid = bpm.valid;
+        result.bpm = bpm.bpm;
+        result.gridOffsetSec = bpm.gridOffsetSec;
+        result.confidence = bpm.confidence;
+        result.key = KeyAnalyzer::analyse (track.audio.getReadPointer (0), track.audio.getReadPointer (1),
+                                           track.numFrames, track.sampleRate);
+        return result.valid || result.key >= 0;
+    }
+
+    // Paged tracks deliberately have no resident PCM. Reopen the exact decoded backing
+    // file (which may be an FFmpeg recovery WAV) and analyse a bounded 240-second window.
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (track.decodedAudioFile()));
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->numChannels < 1) return false;
+    const auto frames = std::min<juce::int64> (track.numFrames,
+        (juce::int64) std::ceil (reader->sampleRate * 240.0));
+    if (frames <= 0 || frames > std::numeric_limits<int>::max()) return false;
+
+    const auto scratchBytes = DecodeBudget::safeBytes ((std::uint64_t) frames, 2, sizeof (float),
+                                                        65536ull * 2ull * sizeof (float));
+    auto scratch = TrackData::budget().acquire (scratchBytes, shouldExit, std::chrono::milliseconds (60000));
+    if (scratch.status != DecodeBudget::Status::Granted) return false;
+
+    juce::AudioBuffer<float> window (2, (int) frames);
+    juce::AudioBuffer<float> chunk (2, 65536);
+    for (juce::int64 pos = 0; pos < frames; pos += 65536)
+    {
+        if (shouldExit && shouldExit()) return false;
+        const int count = (int) std::min<juce::int64> (65536, frames - pos);
+        chunk.clear();
+        if (! reader->read (&chunk, 0, count, pos, true, reader->numChannels > 1)) return false;
+        if (reader->numChannels == 1) chunk.copyFrom (1, 0, chunk, 0, 0, count);
+        window.copyFrom (0, (int) pos, chunk, 0, 0, count);
+        window.copyFrom (1, (int) pos, chunk, 1, 0, count);
+    }
+
+    const auto bpm = analyse (window.getReadPointer (0), window.getReadPointer (1), frames,
+                              reader->sampleRate, shouldExit);
+    if (shouldExit && shouldExit()) return false;
+    result.valid = bpm.valid;
+    result.bpm = bpm.bpm;
+    result.gridOffsetSec = bpm.gridOffsetSec;
+    result.confidence = bpm.confidence;
+    result.key = KeyAnalyzer::analyse (window.getReadPointer (0), window.getReadPointer (1),
+                                       frames, reader->sampleRate);
+    return result.valid || result.key >= 0;
+}
+
+    catch (const std::bad_alloc&)
+    {
+        result = {};
+        return false;
+    }
+}
+
 }

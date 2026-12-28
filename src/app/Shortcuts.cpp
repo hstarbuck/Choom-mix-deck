@@ -19,7 +19,7 @@ void ShortcutMap::loadDefaults()
     // crossfader / fx / global
     map["xf.toA"] = k (','); map["xf.toB"] = k ('.'); map["xf.center"] = k ('/');
     map["xf.nudgeLeft"] = sk (juce::KeyPress::leftKey); map["xf.nudgeRight"] = sk (juce::KeyPress::rightKey);
-    map["fx1.toggle"] = k ('t'); map["fx2.toggle"] = k ('r' + 0 ? 'r' : 'r');
+    map["fx1.toggle"] = k ('t'); map["fx2.toggle"] = k ('r');
     map["rec.toggle"] = sk (juce::KeyPress::F9Key); map["load.selected.1"] = sk (juce::KeyPress::F1Key); map["load.selected.2"] = sk (juce::KeyPress::F2Key);
     map["app.settings"] = sk (juce::KeyPress::F5Key); map["app.shortcuts"] = sk (juce::KeyPress::F1Key, juce::ModifierKeys::shiftModifier);
 }

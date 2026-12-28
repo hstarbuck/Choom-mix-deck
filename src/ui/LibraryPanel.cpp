@@ -341,8 +341,6 @@ void LibraryPanel::removeSelectedRows()
 {
     if (wallMode) return;
     const auto selected = table.getSelectedRows();
-    if (selected.size() == 0) return;
-
     juce::StringArray paths;
     for (int i = 0; i < selected.size(); ++i)
     {
@@ -350,8 +348,12 @@ void LibraryPanel::removeSelectedRows()
         if (row >= 0 && row < (int) view.size())
             paths.addIfNotAlreadyThere (view[(size_t) row]->path);
     }
-    if (paths.isEmpty()) return;
+    confirmAndRemovePaths (paths);
+}
 
+void LibraryPanel::confirmAndRemovePaths (const juce::StringArray& paths)
+{
+    if (paths.isEmpty()) return;
     auto* alert = new juce::AlertWindow ("Remove tracks from CHOOM?",
         "Remove " + juce::String (paths.size()) + " selected track(s) from the library?\n\n"
         "Your audio files will NOT be deleted from your computer.",
@@ -374,20 +376,66 @@ void LibraryPanel::rowMenu (int row)
     if (row < 0 || row >= (int) view.size()) return;
     juce::PopupMenu m, crates;
     m.addItem (1, "Load to Deck A"); m.addItem (2, "Load to Deck B"); m.addSeparator();
-    for (int i = 0; i < (int) lib.crates.size(); ++i) crates.addItem (100 + i, lib.crates[(size_t) i].name);
+    juce::StringArray crateNames;
+    for (int i = 0; i < (int) lib.crates.size(); ++i)
+    {
+        const auto name = lib.crates[(size_t) i].name;
+        crateNames.add (name);
+        crates.addItem (100 + i, name);
+    }
     crates.addSeparator(); crates.addItem (99, "New crate...");
     m.addSubMenu ("Add to crate", crates);
     if (crateSel >= 2) m.addItem (3, "Remove from this crate");
-    m.addItem (4, "Analyse BPM / key"); m.addItem (5, "Remove from library");
+    m.addItem (4, "Analyse BPM / key");
+
     const auto path = view[(size_t) row]->path;
-    m.showMenuAsync (juce::PopupMenu::Options(), [this, row, path] (int r)
+    juce::StringArray removalPaths;
+    const auto selected = table.getSelectedRows();
+    if (! wallMode && table.isRowSelected (row) && selected.size() > 1)
     {
-        if (r == 1) loadRow (row, 0); else if (r == 2) loadRow (row, 1);
-        else if (r == 3 && crateSel >= 2) { lib.crates[(size_t) crateSel - 2].paths.removeString (path); lib.markDirty(); lib.save(); refresh(); if (onCratesChanged) onCratesChanged(); }
-        else if (r == 4) analyseRow (row);
-        else if (r == 5) { lib.remove (path); lib.saveIfDirty(); refresh(); if (onCratesChanged) onCratesChanged(); }
-        else if (r == 99) newCrate ({ path });
-        else if (r >= 100) addToCrate (lib.crates[(size_t) r - 100].name, row);
+        for (int i = 0; i < selected.size(); ++i)
+        {
+            const int selectedRow = selected[i];
+            if (selectedRow >= 0 && selectedRow < (int) view.size())
+                removalPaths.addIfNotAlreadyThere (view[(size_t) selectedRow]->path);
+        }
+        m.addItem (5, "Remove " + juce::String (removalPaths.size()) + " selected tracks...");
+    }
+    else
+    {
+        removalPaths.add (path);
+        m.addItem (5, "Remove from library...");
+    }
+
+    const int capturedCrate = crateSel;
+    const juce::String capturedCrateName = capturedCrate >= 2 && capturedCrate - 2 < (int) lib.crates.size()
+        ? lib.crates[(size_t) capturedCrate - 2].name : juce::String();
+    juce::Component::SafePointer<LibraryPanel> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe, row, path, removalPaths, crateNames, capturedCrate, capturedCrateName] (int r)
+    {
+        if (safe == nullptr) return;
+        auto currentRow = [&]() -> int
+        {
+            for (int i = 0; i < (int) safe->view.size(); ++i)
+                if (safe->view[(size_t) i]->path == path) return i;
+            return -1;
+        };
+        const int liveRow = currentRow();
+        if (r == 1 && liveRow >= 0) safe->loadRow (liveRow, 0);
+        else if (r == 2 && liveRow >= 0) safe->loadRow (liveRow, 1);
+        else if (r == 3 && capturedCrateName.isNotEmpty())
+        {
+            if (auto* crate = safe->lib.findCrate (capturedCrateName))
+            {
+                crate->paths.removeString (path); safe->lib.markDirty(); safe->lib.saveIfDirty();
+                safe->refresh(); if (safe->onCratesChanged) safe->onCratesChanged();
+            }
+        }
+        else if (r == 4 && liveRow >= 0) safe->analyseRow (liveRow);
+        else if (r == 5) safe->confirmAndRemovePaths (removalPaths);
+        else if (r == 99 && liveRow >= 0) safe->newCrate ({ path });
+        else if (r >= 100 && r - 100 < crateNames.size() && liveRow >= 0)
+            safe->addToCrate (crateNames[r - 100], liveRow);
     });
 }
 
@@ -429,10 +477,8 @@ void LibraryPanel::analyseRow (int row)
         juce::String err;
         auto t = TrackData::decode (f, *fm, err, cancelled);     // reserves from the shared decode budget; failure is logged by decode()
         if (! t || cancelled()) return;
-        auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
-        if (cancelled()) return;
-        Analysis a; a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec;
-        a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+        Analysis a;
+        if (! BpmAnalyzer::analyseTrack (*t, *fm, a, cancelled) || cancelled()) return;
         t.reset();   // free the decoded audio and its budget reservation before queuing UI work
         juce::MessageManager::callAsync ([=] { if (cancelled()) return; self->lib.storeAnalysis (f.getFullPathName(), a, f); self->lib.save(); self->dirtyTick = true; });
     });
