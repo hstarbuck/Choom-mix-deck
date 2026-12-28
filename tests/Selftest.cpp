@@ -1444,6 +1444,26 @@ void pumpUi (AudioEngine& e, int ms)
     for (int t = 0; t < ms; t += 20) { juce::MessageManager::getInstance()->runDispatchLoopUntil (10); e.renderOffline (b); }
 }
 
+void testMonoOutput()
+{
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    auto track = clickTrack (120.0, 0.04, 8.0);
+    engine.deck (0).loadTrack (track);
+    float mono[512] {};
+    float* outputs[1] = { mono };
+    engine.processBlock (outputs, 1, 512);
+    engine.deck (0).post (Cmd::Play);
+    bool audible = false;
+    for (int block = 0; block < 160; ++block)
+    {
+        std::fill (std::begin (mono), std::end (mono), 0.0f);
+        engine.processBlock (outputs, 1, 512);
+        for (float sample : mono) if (std::abs (sample) > 1.0e-5f) { audible = true; break; }
+    }
+    check (audible, "Audio output: mono-only device receives a downmixed master programme");
+}
+
 void testSurface()
 {
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_surface_test"); dir.deleteRecursively(); dir.createDirectory();
@@ -2553,7 +2573,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "mono-output", testMonoOutput }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
