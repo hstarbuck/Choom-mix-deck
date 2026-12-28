@@ -72,6 +72,7 @@ void AudioEngine::prepare (double sr, int blockSize)
         recordingRateChanged.store (true, std::memory_order_release);
     }
     sampleRate = sr;
+    surroundLfeState = 0.0f;
     for (auto& d : decks) d->prepare (sr);
     for (auto& s : strips)
     {
@@ -288,15 +289,41 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
 
     // ---- headphones
     const int routing = hpRouting.load();
-    const int mp = masterPair.load() * 2, hpp = hpPair.load() * 2;
-    if (mp + 1 < numOuts) { juce::FloatVectorOperations::copy (outs[mp], mL, n); juce::FloatVectorOperations::copy (outs[mp + 1], mR, n); }
+    const auto layout = masterOutputLayout.load (std::memory_order_acquire);
+    const int surroundChannels = masterOutputChannelCount (layout);
+    const int mp = layout == MasterOutputLayout::Stereo ? masterPair.load() * 2 : 0;
+    const int hpp = hpPair.load() * 2;
+    if (layout != MasterOutputLayout::Stereo && numOuts >= surroundChannels)
+    {
+        float* speakerOut[8] {};
+        for (int ch = 0; ch < surroundChannels; ++ch) speakerOut[ch] = outs[ch];
+        const float lfeAlpha = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 120.0f
+                                                / (float) juce::jmax (1.0, sampleRate));
+        float frame[8] {};
+        for (int i = 0; i < n; ++i)
+        {
+            encodeStereoSpeakerFill (mL[i], mR[i], layout, surroundLfeState, lfeAlpha, frame);
+            for (int ch = 0; ch < surroundChannels; ++ch)
+                speakerOut[ch][i] = clampv (frame[ch], -1.0f, 1.0f);
+        }
+    }
+    else if (mp + 1 < numOuts)
+    {
+        // If a multichannel layout was requested but the device has too few
+        // active outputs, fail safely to the configured stereo pair.
+        juce::FloatVectorOperations::copy (outs[mp], mL, n);
+        juce::FloatVectorOperations::copy (outs[mp + 1], mR, n);
+    }
+
     if (routing != 0)
     {
         hpGain.setTargetValue (dbToGain (pHpVol->get()));
         const float mix = pHpMix->get();
         float* cL = cueBus.getWritePointer (0); float* cR = cueBus.getWritePointer (1);
         float hpk = 0;
-        if (routing == 1 && hpp + 1 < numOuts && hpp != mp)
+        const bool headphonePairIsOutsideMaster = layout == MasterOutputLayout::Stereo
+            || hpp >= surroundChannels;
+        if (routing == 1 && hpp + 1 < numOuts && hpp != mp && headphonePairIsOutsideMaster)
         {
             for (int i = 0; i < n; ++i)
             {
@@ -305,7 +332,7 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
                 outs[hpp][i] = clampv (a, -1.0f, 1.0f); outs[hpp + 1][i] = clampv (b, -1.0f, 1.0f); hpk = std::max (hpk, std::max (std::abs (a), std::abs (b)));
             }
         }
-        else if (routing == 2 && mp + 1 < numOuts)
+        else if (routing == 2 && layout == MasterOutputLayout::Stereo && mp + 1 < numOuts)
         {   // single stereo output: L = headphone (cue/master blend, mono), R = master (mono)
             for (int i = 0; i < n; ++i)
             {

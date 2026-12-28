@@ -3,6 +3,7 @@
 // output is known independently of the implementation. Nothing here opens an audio device.
 #include "Selftest.h"
 #include "engine/AudioEngine.h"
+#include "engine/SurroundRouting.h"
 #include "engine/AutoMixCore.h"
 #include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
@@ -881,6 +882,52 @@ void testLoops()
 }
 
 // ============================================================================================ MIXER
+void testSurroundRouting()
+{
+    float lfe = 0.0f, frame[8] {};
+    encodeStereoSpeakerFill (0.4f, -0.2f, MasterOutputLayout::Surround71, lfe, 1.0f, frame);
+    const bool map71 = std::abs (frame[0] - 0.4f) < 1.0e-6f
+        && std::abs (frame[1] + 0.2f) < 1.0e-6f
+        && std::abs (frame[2] - 0.1f) < 1.0e-6f
+        && std::abs (frame[3] - 0.05f) < 1.0e-6f
+        && std::abs (frame[4] - 0.14f) < 1.0e-6f
+        && std::abs (frame[5] + 0.07f) < 1.0e-6f
+        && std::abs (frame[6] - 0.14f) < 1.0e-6f
+        && std::abs (frame[7] + 0.07f) < 1.0e-6f;
+    check (map71 && masterOutputChannelCount (MasterOutputLayout::Surround71) == 8,
+           "Surround routing: 7.1 uses Windows home-theatre order FL/FR/FC/LFE/BL/BR/SL/SR");
+    lfe = 0.0f;
+    encodeStereoSpeakerFill (0.4f, -0.2f, MasterOutputLayout::Surround51, lfe, 1.0f, frame);
+    check (masterOutputChannelCount (MasterOutputLayout::Surround51) == 6
+               && std::abs (frame[2] - 0.1f) < 1.0e-6f
+               && std::abs (frame[4] - 0.14f) < 1.0e-6f
+               && std::abs (frame[5] + 0.07f) < 1.0e-6f,
+           "Surround routing: 5.1 maps front, centre, LFE and back channels");
+
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    engine.masterOutputLayout.store (MasterOutputLayout::Surround71);
+    auto tone = makeTrack ([] (double t, float& left, float& right)
+    {
+        const float s = 0.18f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 80.0 * t);
+        left = s; right = 0.8f * s;
+    }, 20.0);
+    settle (engine, 0, tone);
+    engine.params["master.gain"].setActual (0.0f);
+    engine.post (Cmd::Play, 0);
+    juce::AudioBuffer<float> out (8, (int) (SR * 2));
+    engine.renderOffline (out);
+    bool allChannelsActive = true;
+    juce::String levels;
+    for (int ch = 0; ch < 8; ++ch)
+    {
+        const float rms = out.getRMSLevel (ch, (int) SR, (int) SR / 2);
+        allChannelsActive = allChannelsActive && rms > 0.001f;
+        levels << (ch == 0 ? "" : " / ") << juce::String (rms, 4);
+    }
+    check (allChannelsActive, "Surround routing: real AudioEngine emits signal on all eight 7.1 outputs", levels);
+}
+
 void testMixerFlat()
 {
     AudioEngine e; e.prepare (SR, 512);
@@ -2372,7 +2419,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "surround", testSurroundRouting }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
