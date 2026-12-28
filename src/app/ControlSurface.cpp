@@ -23,7 +23,7 @@ ControlSurface::ControlSurface (ActionRegistry& reg, AudioEngine& e, DeckControl
         add (p + "play", n + "Play/Pause", g, true, [en] (float v) { if (v > 0.5f) en->post (Cmd::TogglePlay); });
         add (p + "cue", n + "Cue (hold)", g, true, [en] (float v) { en->post (v > 0.5f ? Cmd::CueDown : Cmd::CueUp); });
         add (p + "sync", n + "Sync (tempo + beat)", g, false, [dc] (float v) { if (v > 0.5f) dc->syncTempo(); });
-        add (p + "sync.tempo", n + "Sync tempo only", g, false, [dc] (float v) { if (v > 0.5f) { dc->syncTempo(); } });
+        add (p + "sync.tempo", n + "Sync tempo only", g, false, [dc] (float v) { if (v > 0.5f) dc->syncTempoOnly(); });
         add (p + "reverse", n + "Reverse (hold)", g, true, [en] (float v) { en->post (Cmd::ReverseHold, v > 0.5f ? 1 : 0); });
         add (p + "brake", n + "Vinyl brake (hold)", g, true, [en] (float v) { en->post (Cmd::Brake, v > 0.5f ? 1 : 0); });
         add (p + "quantise", n + "Quantise toggle", g, true, [en] (float v) { if (v > 0.5f) en->settings.quantize = ! en->settings.quantize.load(); });
