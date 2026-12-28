@@ -114,6 +114,10 @@ This shows platform/toolchain-dependent results, not a general Rust advantage. K
 
 | Hypothesis | Status | Evidence | Open question |
 |---|---|---|---|
-| A narrow Rust C ABI can preserve selected AutoMixCore behaviour when called from C++ | Implemented; awaiting CI | `tests/cross_language/interop` builds a Rust static library and a C++ harness linked against it; harness compares state, startup, handoff and transition-window decisions to the production header | Does the linked boundary pass both platforms, and what is its measured call overhead and binary footprint? |
+| A narrow Rust C ABI can preserve selected AutoMixCore behaviour when called from C++ | **Verified; no production adoption** | Workflow #52266230724: both platforms passed four Rust unit tests and 29,499 linked differential cases; seven paired benchmark trials with checksum agreement | Performance varies by platform/compiler; no consistent benefit. Production integration remains unjustified. |
 
 No production adoption decision is made before CI results and benchmark review.
+
+### RUST-05 verified linked ABI result
+
+The C ABI passes on Windows Server 2022 and Ubuntu 24.04. Seven paired one-million-call trials per operation showed Rust/C++ median ratios of 1.423x (startup) and 1.073x (transition window) on Ubuntu, versus 0.976x and 0.618x on Windows. The linked audit harness was 5.61 MB on Ubuntu versus 36.8 KB for the C++ reference; Windows was 40.96 KB versus 40.45 KB. These are audit harness sizes, not CHOOM application package deltas. The platform split and packaging uncertainty mean C++ remains the production baseline.
