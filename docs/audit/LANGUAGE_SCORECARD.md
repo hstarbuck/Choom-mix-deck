@@ -1,0 +1,85 @@
+# Language Evaluation Scorecard
+
+**Status:** Initial source-inspection only. No candidate-language benchmark has been run.
+
+Scores are deliberately blank until experiments are executed. A language is not ranked by popularity or familiarity.
+
+## Candidate assessment matrix
+
+| Dimension | C++ / JUCE baseline | Rust | Python | TypeScript |
+|---|---|---|---|---|
+| Real-time callback suitability | Existing owner; source-inspected constraints | Not presumed; must prove bounded native integration | Not suitable for callback execution | Not suitable for callback execution |
+| Offline musical analysis | Current BPM/key analyzers | Candidate for deterministic native analysis | Primary research candidate | Not a current priority |
+| Background orchestration | Existing bounded worker pools | Candidate where safety or deterministic scheduling is demonstrated | Candidate for non-critical analysis services | Candidate only for UI-side work |
+| Native UI fit | Existing JUCE UI | No demonstrated advantage | No demonstrated advantage | Requires a justified browser/runtime layer |
+| Packaging complexity | Existing release path | Additional toolchain/runtime integration to measure | Interpreter and package/dependency strategy to measure | Browser runtime/bundling strategy to measure |
+| Failure isolation | In-process native code | FFI/process boundary design required | Process boundary preferred for containment | Separate renderer/process may add complexity |
+| Development/research velocity | Existing codebase | To measure | Likely useful for research; measure actual workflow | To measure against native JUCE prototypes |
+| Production decision | Baseline | Open | Open | Open |
+
+## Candidate hypotheses
+
+### Rust — AUDIT-RUST
+
+**H-RUST-01:** A Rust implementation of a pure AutoMix schedule/state planner can be made behaviourally equivalent to the C++ reference and can improve memory-safety assurance or testability without introducing runtime risk.
+
+Acceptance:
+- identical outputs for a shared corpus of valid and invalid state transitions;
+- property-based and boundary tests for sequence ownership, handoff timing, invalid BPM/phase, late scheduler wakeups, and crate exhaustion;
+- differential test against C++ reference across generated cases;
+- no change to live engine until a separate integration proposal passes review.
+
+Failure/rejection:
+- semantic drift, additional complexity without measurable quality benefit, or inability to keep one source of truth.
+
+### Python — AUDIT-PYTHON
+
+**H-PY-01:** Python-based offline analysis can identify musical relationships or estimate beat/key information that improves on current CHOOM analysis on a labelled corpus.
+
+Acceptance:
+- documented corpus and annotations;
+- benchmark against current C++ BPM/key implementation;
+- objective metrics and confidence calibration;
+- reproducible environment and dependency lock;
+- no effect on playback when analysis is unavailable.
+
+Failure/rejection:
+- no meaningful accuracy/utility improvement, unacceptable runtime/packaging burden, or recommendations not supported by listening evaluation.
+
+### TypeScript — AUDIT-TYPESCRIPT
+
+**H-TS-01:** A TypeScript-based interaction/visualisation layer can enable a materially better CHOOM interaction than an equivalent native JUCE prototype, with acceptable runtime and packaging cost.
+
+Acceptance:
+- a specific user interaction problem identified from CHOOM, not a generic web demo;
+- equivalent native prototype or baseline for comparison;
+- measurable input latency, frame time, memory, startup, accessibility and offline packaging;
+- no duplicated business logic or unsafe control path into the audio engine.
+
+Failure/rejection:
+- native UI can achieve the same outcome with lower complexity, browser runtime harms responsiveness, or integration weakens application cohesion.
+
+## Decision rubric
+
+For each candidate, assess 1–5 with written evidence:
+
+1. Musical/product value.
+2. Correctness and reliability.
+3. Real-time safety / isolation.
+4. Performance on representative workload.
+5. Developer and maintenance cost.
+6. Windows packaging and offline operation.
+7. Testability and observability.
+8. Long-term dependency and supply-chain risk.
+
+Do not average away a critical failure. A score of 1 in real-time safety or reliability blocks production adoption regardless of total score.
+
+## Current status
+
+| ID | State | Evidence | Next action |
+|---|---|---|---|
+| H-RUST-01 | Hypothesis | Source-inspected C++ AutoMix core exists as a JUCE-free deterministic header | Inspect full primitive set and native test coverage; define differential corpus |
+| H-PY-01 | Hypothesis | Current C++ BPM/key analyzers identified | Inspect implementation and existing fixtures; define labelled corpus |
+| H-TS-01 | Hypothesis | Application is native JUCE; no web UI dependency in CMake | Identify an actual Field/visualisation interaction problem before selecting a runtime |
+
+No candidate has passed an implementation or production gate.
