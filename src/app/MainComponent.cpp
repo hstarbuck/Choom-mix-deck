@@ -503,10 +503,29 @@ void MainComponent::tickAutoMix()
             bpm = outgoing.gridBpm.load (std::memory_order_acquire)
                 * (1.0 + outgoing.pitch.load (std::memory_order_acquire));
         if (frames <= 0.0 || sr <= 0.0 || bpm < 20.0) return;
-        const auto timing = calculateAutoMixTiming (autoMixDefinition, bpm, bpm);
-        if (! timing.valid) return;
-        const double remaining = std::max (0.0, (frames - position) / (sr * speed));
         auto& incoming = *decks[autoMixIncomingDeck];
+        double incomingBpm = incoming.engine.effectiveBpm();
+        if (incomingBpm < 20.0)
+            incomingBpm = incoming.engine.gridBpm.load (std::memory_order_acquire)
+                * (1.0 + incoming.engine.pitch.load (std::memory_order_acquire));
+        const auto requestedTiming = calculateAutoMixTiming (autoMixDefinition, bpm, incomingBpm);
+        const double incomingFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
+        const double incomingCue = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
+        const double incomingSr = incoming.engine.status.trackSR.load (std::memory_order_acquire);
+        const double incomingSpeed = std::max (0.05, std::abs (incoming.engine.status.speed.load (std::memory_order_acquire)));
+        const double incomingRunway = incomingSr > 0.0 && incomingFrames > incomingCue
+            ? (incomingFrames - incomingCue) / (incomingSr * incomingSpeed) : 0.0;
+        const auto timing = fitAutoMixTimingToIncomingRunway (requestedTiming, incomingRunway);
+        if (! timing.valid)
+        {
+            autoMixReleaseToManual (autoMixActiveDeck, false);
+            autoMixState.apply (AutoMixEvent::Fail);
+            autoMixPanel->setStatus ("FAULT  /  incoming track has insufficient playable runway after its IN cue", false, false);
+            return;
+        }
+        const bool shortTrackAdjusted = timing.outgoingSeconds + 1.0e-6 < requestedTiming.outgoingSeconds
+            || timing.incomingSeconds + 1.0e-6 < requestedTiming.incomingSeconds;
+        const double remaining = std::max (0.0, (frames - position) / (sr * speed));
         if (incoming.engine.status.sourceFailure.load (std::memory_order_acquire))
         {
             autoMixReleaseToManual (autoMixActiveDeck, false);
@@ -622,13 +641,28 @@ void MainComponent::tickAutoMix()
                 && advancedFrames >= incomingSampleRate * 0.05; // require 50 ms of live, source-backed movement
             if (! releaseConsumed || ! sourceBackedPlayback)
             {
-                // Do not hand programme ownership to a motor-only / stationary / unreadable platter.
-                // Clearing the envelopes restores the outgoing deck's full programme gain.
+                // Keep the programme-ownership proof strict, but report which
+                // lifecycle condition failed so short-track and source faults
+                // can be distinguished without relying on hidden diagnostics.
+                juce::String reason;
+                if (! releaseConsumed) reason = "scheduled release was not consumed";
+                else if (! incoming.engine.status.loaded.load (std::memory_order_acquire)) reason = "incoming deck is no longer loaded";
+                else if (incoming.engine.status.ended.load (std::memory_order_acquire)) reason = "incoming track ended before handoff";
+                else if (! incoming.engine.status.playing.load (std::memory_order_acquire)) reason = "incoming transport stopped before handoff";
+                else if (! std::isfinite (incomingSampleRate) || incomingSampleRate <= 0.0) reason = "incoming track sample rate is invalid";
+                else reason = "incoming source-backed movement was below 50 ms";
+                const double advancedMs = std::isfinite (incomingSampleRate) && incomingSampleRate > 0.0
+                    ? advancedFrames * 1000.0 / incomingSampleRate : 0.0;
+                const juce::String diagnostic = reason + " / source movement "
+                    + juce::String (advancedMs, 1) + " ms / release="
+                    + (releaseConsumed ? "yes" : "no") + " / held="
+                    + (incoming.engine.status.autoMixPositionHeld.load (std::memory_order_acquire) ? "yes" : "no")
+                    + " / ended=" + (incoming.engine.status.ended.load (std::memory_order_acquire) ? "yes" : "no");
                 incoming.engine.post (Cmd::Pause);
                 autoMixReleaseToManual (autoMixActiveDeck, false);
                 autoMixState.apply (AutoMixEvent::Fail);
                 autoMixTransitionStarted = false;
-                autoMixPanel->setStatus ("FAULT  /  incoming deck never proved playback; outgoing programme retained", false, false);
+                autoMixPanel->setStatus ("FAULT  /  " + reason + "; outgoing programme retained", false, false, diagnostic);
                 return;
             }
             decks[autoMixOutgoingDeck]->engine.post (Cmd::Pause);
@@ -686,14 +720,25 @@ void MainComponent::autoMixBeginTransition()
     if (inBpm < 20.0)
         inBpm = incoming.engine.gridBpm.load (std::memory_order_acquire)
               * (1.0 + incoming.engine.pitch.load (std::memory_order_acquire));
-    const auto timing = calculateAutoMixTiming (autoMixDefinition, outBpm, inBpm);
+    const auto requestedTiming = calculateAutoMixTiming (autoMixDefinition, outBpm, inBpm);
+    const double incomingFrames = incoming.engine.status.trackFrames.load (std::memory_order_acquire);
+    const double incomingCue = incoming.engine.gridOffsetFrames.load (std::memory_order_acquire);
+    const double incomingSr = incoming.engine.status.trackSR.load (std::memory_order_acquire);
+    const double incomingSpeed = std::max (0.05, std::abs (incoming.engine.status.speed.load (std::memory_order_acquire)));
+    const double incomingRunway = incomingSr > 0.0 && incomingFrames > incomingCue
+        ? (incomingFrames - incomingCue) / (incomingSr * incomingSpeed) : 0.0;
+    const auto timing = fitAutoMixTimingToIncomingRunway (requestedTiming, incomingRunway);
     if (! timing.valid || engine.getSampleRate() <= 0.0)
     {
         autoMixReleaseToManual (autoMixActiveDeck, false);
         autoMixState.apply (AutoMixEvent::Fail);
-        autoMixPanel->setStatus ("FAULT  /  BPM grid unavailable", false, false);
+        autoMixPanel->setStatus (requestedTiming.valid
+            ? "FAULT  /  incoming track has insufficient playable runway after its IN cue"
+            : "FAULT  /  BPM grid unavailable", false, false);
         return;
     }
+    const bool shortTrackAdjusted = timing.outgoingSeconds + 1.0e-6 < requestedTiming.outgoingSeconds
+        || timing.incomingSeconds + 1.0e-6 < requestedTiming.incomingSeconds;
 
     const double frames = outgoing.engine.status.trackFrames.load (std::memory_order_relaxed);
     const double position = outgoing.engine.status.pos.load (std::memory_order_relaxed);
@@ -739,11 +784,16 @@ void MainComponent::autoMixBeginTransition()
     autoMixNextRequested = false;
     autoMixTransitionStarted = true;
     autoMixState.apply (AutoMixEvent::BeginMix);
-    autoMixPanel->setStatus (autoMixLateWindowRecovery
-        ? "MIXING  /  phrase catch-up  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
-            + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars"
-        : "MIXING  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
-            + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars", true, false);
+    if (shortTrackAdjusted)
+        autoMixPanel->setStatus ("MIXING  /  SHORT TRACK SAFE FADE  /  OUT "
+            + juce::String (outgoingSeconds, 1) + "s  /  IN "
+            + juce::String (timing.incomingSeconds, 1) + "s", true, false);
+    else
+        autoMixPanel->setStatus (autoMixLateWindowRecovery
+            ? "MIXING  /  phrase catch-up  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
+                + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars"
+            : "MIXING  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
+                + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars", true, false);
 }
 
 void MainComponent::autoMixHoldOrResume()
