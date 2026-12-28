@@ -1,4 +1,4 @@
-""""Offline PCM window measurements for MI-01 pairwise transition research.
+"""Offline PCM window measurements for MI-01 pairwise transition research.
 
 Only integer PCM WAV is accepted. Heuristic outputs are fit proxies, not
 vocal detection, source separation, or validated musical judgements.
@@ -78,11 +78,9 @@ def measure_window(window: TrackWindow) -> WindowMeasurements:
     if len(samples) < 1000:
         raise ValueError("window contains too few usable samples")
 
-    # One-pole low-pass proxy at 150 Hz, measured on the decimated signal.
     effective_rate = rate / stride
     alpha = 1.0 - math.exp(-2.0 * math.pi * 150.0 / effective_rate)
-    low = 0.0
-    sum_sq = low_sq = peak = 0.0
+    low = sum_sq = low_sq = peak = 0.0
     crossings = 0
     envelope: list[float] = []
     bin_size = max(1, len(samples) // 8)
@@ -125,25 +123,21 @@ def _similarity(a: float, b: float, scale: float) -> float:
 
 
 def _phrase_phase(window: TrackWindow) -> float:
-    beat_seconds = 60.0 / window.bpm
-    phrase_seconds = beat_seconds * 4.0 * window.phrase_bars
+    phrase_seconds = (60.0 / window.bpm) * 4.0 * window.phrase_bars
     return ((window.start_seconds - window.grid_offset_seconds) % phrase_seconds) / phrase_seconds
 
 
 def build_pairwise_evidence(outgoing: TrackWindow, incoming: TrackWindow) -> WindowEvidence:
-    """Measure two already-selected, time-aligned windows and form fit proxies.
+    """Measure selected, time-aligned windows and form explicit fit proxies.
 
-    Vocal fit is intentionally None: this module has no vocal detector or
-    source-separation model. Bass, energy and texture values are heuristics.
+    Vocal fit is intentionally None: no vocal detector or source separation
+    model is present. Bass, energy and texture values are heuristic proxies.
     """
     a = measure_window(outgoing)
     b = measure_window(incoming)
-    bpm_delta = abs(outgoing.bpm - incoming.bpm)
-    mechanical = math.exp(-bpm_delta / 18.0)
+    mechanical = math.exp(-abs(outgoing.bpm - incoming.bpm) / 18.0)
 
-    phrase_a = _phrase_phase(outgoing)
-    phrase_b = _phrase_phase(incoming)
-    phase_distance = abs(phrase_a - phrase_b)
+    phase_distance = abs(_phrase_phase(outgoing) - _phrase_phase(incoming))
     phase_distance = min(phase_distance, 1.0 - phase_distance)
     phrase = math.exp(-phase_distance * 8.0)
 
@@ -152,7 +146,6 @@ def build_pairwise_evidence(outgoing: TrackWindow, incoming: TrackWindow) -> Win
     zcr = _similarity(a.zero_crossing_rate, b.zero_crossing_rate, 0.08)
     crest = _similarity(a.crest_factor, b.crest_factor, 2.0)
     texture = 0.5 * zcr + 0.5 * crest
-    confidence = min(a.confidence, b.confidence)
     return WindowEvidence(
         mechanical_fit=mechanical,
         phrase_fit=phrase,
@@ -160,5 +153,5 @@ def build_pairwise_evidence(outgoing: TrackWindow, incoming: TrackWindow) -> Win
         vocal_fit=None,
         energy_fit=energy,
         texture_fit=texture,
-        confidence=confidence,
+        confidence=min(a.confidence, b.confidence),
     )
