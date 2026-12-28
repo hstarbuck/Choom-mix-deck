@@ -92,3 +92,16 @@ Rust has passed isolated parity and screening benchmark experiments. Neither res
 | Windows Server 2022 | 0.164776 s | 0.093572 s | 0.567x |
 
 Corrected run #52261953587 used Release builds with Rust LTO disabled and identical workload checksums. Hosted-runner microbenchmark only; per-primitive profiling and controlled local Windows repetition remain required.
+
+### RUST-03 per-primitive screening
+
+| Primitive | Ubuntu Rust/C++ | Windows Rust/C++ |
+|---|---:|---:|
+| Bar-boundary | 1.301x | 0.857x |
+| Tempo match | 0.845x | 0.569x |
+| OUT/IN timing | 1.119x | 0.417x |
+| Crate handoff | 0.788x | 0.419x |
+| Fade envelope | 0.717x | 0.576x |
+| Transition window | 0.683x | 0.452x |
+
+This shows platform/toolchain-dependent results, not a general Rust advantage. Keep C++ as the production baseline; next investigate the per-primitive differences and repeat on controlled local Windows hardware.
