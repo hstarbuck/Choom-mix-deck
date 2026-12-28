@@ -1,6 +1,6 @@
 # Language Evaluation Scorecard
 
-**Status:** Rust parity experiment verified on Windows and Linux; no comparative performance benchmark or production integration has been approved.
+**Status:** Rust parity verified on Windows/Linux; screening microbenchmark indicates lower median time on the tested runners; no production integration approved.
 
 Scores are deliberately blank until experiments are executed. A language is not ranked by popularity or familiarity.
 
@@ -78,8 +78,17 @@ Do not average away a critical failure. A score of 1 in real-time safety or reli
 
 | ID | State | Evidence | Next action |
 |---|---|---|---|
-| H-RUST-01 | **Verified parity** | Actions run #52261343428: Windows and Ubuntu pass; 1,643 differential cases per platform agree within 1e-10 | Decide whether a separate optimized benchmark is justified; broader orchestration parity remains untested |
-| H-PY-01 | Hypothesis | Current C++ BPM/key analyzers identified | Inspect implementation and existing fixtures; define labelled corpus |
-| H-TS-01 | Hypothesis | Application is native JUCE; no web UI dependency in CMake | Identify an actual Field/visualisation interaction problem before selecting a runtime |
+| H-RUST-01 | **Verified parity** | Actions run #52261343428: Windows and Ubuntu pass; 1,643 differential cases per platform agree within 1e-10 | Broader state-machine/orchestration parity remains untested |
+| H-PY-01 | Hypothesis | Current C++ BPM/key analyzers source-inspected; no labelled music corpus yet | Define corpus and executable baseline comparison before implementing a candidate |
+| H-TS-01 | Hypothesis | Application is native JUCE; web browser and CURL disabled in CMake | Identify a concrete Field interaction gap before selecting any runtime |
 
-Rust has passed one isolated implementation/parity experiment. No alternative language has passed the production integration gate.
+Rust has passed isolated parity and screening benchmark experiments. Neither result passes the production integration gate. No alternative language is approved for production.
+
+### RUST-02 screening benchmark
+
+| Platform | C++ median | Rust median | Rust/C++ ratio |
+|---|---:|---:|---:|
+| Ubuntu 24.04 | 0.043774 s | 0.036480 s | 0.834x |
+| Windows Server 2022 | 0.164776 s | 0.093572 s | 0.567x |
+
+Corrected run #52261953587 used Release builds with Rust LTO disabled and identical workload checksums. Hosted-runner microbenchmark only; per-primitive profiling and controlled local Windows repetition remain required.
