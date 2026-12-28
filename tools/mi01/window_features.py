@@ -66,6 +66,8 @@ def measure_window(window: TrackWindow) -> WindowMeasurements:
                 raise ValueError("requested window extends beyond available audio")
             wav.setpos(first)
             raw = wav.readframes(count)
+            if len(raw) != count * channels * width:
+                raise ValueError("audio file ended before the requested PCM window was complete")
     except (wave.Error, EOFError) as exc:
         raise ValueError(f"invalid or unreadable PCM WAV: {exc}") from exc
 
