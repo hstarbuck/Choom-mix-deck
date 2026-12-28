@@ -126,9 +126,9 @@ def validate_manifest(manifest: dict[str, Any], audio_root: Path) -> dict[str, A
             _require(isinstance(rights.get(field), str) and bool(rights.get(field, "").strip()),
                      f"{prefix}.rights.{field} is required", errors)
         for field in ("commercial_use", "modification", "redistribution"):
-            _require(rights.get(field) in RIGHTS_VALUES and rights.get(field) != "unknown",
+            _require(isinstance(rights.get(field), str) and rights.get(field) in RIGHTS_VALUES and rights.get(field) != "unknown",
                      f"{prefix}.rights.{field} must be explicitly yes or no (unknown is excluded)", errors)
-        _require(rights.get("classification") in CLASSIFICATIONS and
+        _require(isinstance(rights.get("classification"), str) and rights.get("classification") in CLASSIFICATIONS and
                  rights.get("classification") != "excluded",
                  f"{prefix}.rights.classification must be redistributable, research_only or local_only", errors)
         if rights.get("commercial_use") == "no":
@@ -143,7 +143,7 @@ def validate_manifest(manifest: dict[str, Any], audio_root: Path) -> dict[str, A
             warnings.append(f"{asset_id}: no-derivatives licence; treat source audio as read-only and review derived-output publication separately")
 
         split = asset.get("split")
-        _require(split in SPLITS, f"{prefix}.split must be one of {sorted(SPLITS)}", errors)
+        _require(isinstance(split, str) and split in SPLITS, f"{prefix}.split must be one of {sorted(SPLITS)}", errors)
         artist = asset.get("artist_id")
         composition = asset.get("composition_id")
         _require(isinstance(artist, str) and bool(artist.strip()), f"{prefix}.artist_id is required", errors)
