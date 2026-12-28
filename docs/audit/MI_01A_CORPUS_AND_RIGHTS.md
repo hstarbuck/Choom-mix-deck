@@ -21,8 +21,8 @@ There is no single public dataset that supplies all of the evidence MI-01 needs.
 
 | Source | What it contributes | Rights / access finding | MI-01 disposition |
 |---|---|---|---|
-| RWC Music Database 2.0, Zenodo DOI 10.5281/zenodo.17177919 | 315 recordings across popular, classical, jazz, genre and royalty-free subsets; WAV audio. The annotation repository documents a direct ID rule: `RWCID` plus `.wav` yields the released audio filename. Its metadata also carries manually annotated music-start/music-end times and duration. Curated annotations include aligned MIDI, beats and chords; the archive additionally lists beat, tempo, structure, lyrics, vocal/instrumental activity and other annotations by subset. | Zenodo record states CC BY-NC 4.0. Research-only; attribution required; non-commercial restriction applies. | **Approved for isolated non-commercial research evaluation**, subject to preserving attribution and licence metadata. Never bundle audio in CHOOM or imply commercial clearance. |
-| UnmixDB, Zenodo record 1422385 | Automatically generated DJ mixes based on open-licensed electronic tracks, with known mix construction and ground truth: track start/stop, fade-in/fade-out intervals, cutpoints, BPM, speed factors and cue-in/cue-out/join points. The maintainers publish a v1.1 good-mix list excluding broken mixes and excessive-silence cases. | Project description says source tracks are Creative-Commons-licensed and freely redistributable. The Zenodo record explicitly applies CC BY-NC-ND 4.0. This is non-commercial and no-derivatives: treat the supplied excerpts/mixes as read-only research inputs, do not publish remixed/adapted audio, and obtain specialist review before distributing derived audio or a repackaged dataset. Item-level source provenance still needs to be retained. | **Conditional, read-only non-commercial research use**: local analysis only after rights review. Use the v1.1 good-mix subset for technical alignment/transition reconstruction, not human preference labels. |
+| RWC Music Database 2.0, Zenodo DOI 10.5281/zenodo.17177919 | 315 recordings across popular, classical, jazz, genre and royalty-free subsets; WAV audio. The annotation repository documents a direct ID rule: `RWCID` plus `.wav` yields the released audio filename. Its metadata also carries manually annotated music-start/music-end times and duration. Curated annotations include aligned MIDI, beats and chords; the current preprocessed beat tree contains 100 RWC-P files, with filenames such as `RWC_P001.csv`. Beat CSVs are semicolon-separated with beat time in seconds and a downbeat flag. The separate AIST archive contains additional chorus, lyrics, vocal/instrumental activity and MIDI material, but its own README states research-only use and prohibits redistribution without prior permission; those annotations must be rights-reviewed separately and are not covered automatically by the RWC 2.0 audio licence. | Zenodo record states CC BY-NC 4.0. Research-only; attribution required; non-commercial restriction applies. | **Approved for isolated non-commercial research evaluation**, subject to preserving attribution and licence metadata. Never bundle audio in CHOOM or imply commercial clearance. |
+| UnmixDB, Zenodo record 1422385 | Automatically generated DJ mixes based on open-licensed electronic tracks, with known mix construction and ground truth: track start/stop, fade-in/fade-out intervals, cutpoints, BPM, speed factors and cue-in/cue-out/join points. The maintainers publish a v1.1 good-mix list excluding broken mixes and excessive-silence cases. | The Zenodo record explicitly applies CC BY-NC-ND 4.0. This is non-commercial and no-derivatives: treat the supplied excerpts/mixes as read-only research inputs, do not publish remixed/adapted audio, and obtain specialist review before distributing derived audio or a repackaged dataset. Item-level source provenance still needs to be retained. | **Conditional, read-only non-commercial research use**: local analysis only after rights review. Use the v1.1 good-mix subset for technical alignment/transition reconstruction, not human preference labels. |
 | SALAMI annotations | More than 2,200 structural annotations across more than 1,300 tracks, often with two annotators. | Annotation data are offered for free use; underlying audio is not shareable and must be obtained independently under its own rights. | **Annotation-only reference**. Do not download audio from unofficial mirrors or treat title/artist matches as audio permission. |
 | FMA | Large full-length and 30-second music collection; track metadata and per-track licence metadata. | Individual audio files carry artist-selected licences; metadata CC BY 4.0 does not grant blanket audio rights. | **Candidate expansion pool**. Include a track only after checking its exact licence and permitted use. |
 | MTG-Jamendo | More than 55,000 full tracks with uploader tags for genre, instrument and mood/theme. | Tracks are described as Creative Commons; exact item licence and attribution obligations still need to be retained. Tags are not structural ground truth. | **Candidate expansion pool** for coverage and mood descriptors, with per-track licence validation. |
@@ -50,7 +50,7 @@ Purpose: test time-varying features against independently annotated real music.
 
 - Initial source: RWC 2.0 Popular subset (RWC-P) and selected Genre/Jazz material where relevant.
 - Keep audio outside Git; record dataset version, subset, source identifier, file hash, duration, sample rate, channels, exact licence, attribution and local relative path.
-- Use curated beat/chord annotations where available. Consult archived structure/vocal/MIDI annotations only after mapping their identifiers and formats to the audio release.
+- Use the CC BY-NC 4.0 preprocessed beat/chord annotations where available. The beat CSV contract is semicolon-separated — beat time in seconds and a downbeat flag — and the RWCID-to-filename mapping is documented. Treat the AIST archive as a separately restricted source: its own README says research-only and no redistribution without prior permission. Do not copy those archive files into CHOOM or this repository unless permission is documented.
 - Preserve uncertainty and annotation disagreement; never silently convert missing labels into negatives.
 - RWC is non-commercial research material. The research manifest must carry a prominent `NONCOMMERCIAL_ONLY` flag and prohibit reuse in a commercial release without a separate rights review.
 
@@ -75,11 +75,11 @@ Purpose: evaluate whether the proposed windows are musically useful.
 
 ## Rights ledger requirements
 
-Every audio asset must have these fields before it can enter an evaluation run:
+Every audio asset and every separately licensed annotation source must have these fields before it can enter an evaluation run:
 
 - dataset and dataset version;
 - stable source identifier and source URL;
-- exact file SHA-256;
+- exact file SHA-256;\n- annotation source and its separate licence/restriction record where the annotation terms differ from the audio terms;
 - creator/artist and title where supplied;
 - licence identifier and canonical licence URL;
 - attribution text required by the source;
@@ -112,7 +112,7 @@ No audio download or feature-extraction implementation begins until:
 5. the corpus manifest is reproducible from user-provided local paths or permitted public downloads;
 6. annotation identifiers are proven to map to the exact audio version.
 
-## What this evidence cannot establish
+## Annotation-specific rights boundary\n\nRWC 2.0 audio is released under CC BY-NC 4.0. The curated “preprocessed” annotation repository also declares CC BY-NC 4.0. The separate original AIST archive contains README notices stating research-only use and no redistribution without prior permission. These are not interchangeable grants. MI-01 must retain separate rights records for audio, curated annotations and AIST archive annotations; absent explicit permission, AIST files remain local research-only inputs and are not redistributed.\n\n## What this evidence cannot establish
 
 - RWC beat/chord/structure annotations do not establish transition quality.
 - SALAMI section labels do not establish beat-grid accuracy or DJ suitability.
