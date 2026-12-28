@@ -112,7 +112,7 @@ def measure_window(window: TrackWindow) -> WindowMeasurements:
         zero_crossing_rate=crossings / max(1, len(samples) - 1),
         crest_factor=peak / rms,
         rms_envelope=tuple(envelope),
-        confidence=min(0.90, 0.55 + 0.05 * min(window.duration_seconds, 7.0)),
+        confidence=min(0.70, 0.40 + 0.03 * min(window.duration_seconds, 10.0)),
         sample_rate=rate,
         duration_seconds=window.duration_seconds,
     )
@@ -142,7 +142,7 @@ def build_pairwise_evidence(outgoing: TrackWindow, incoming: TrackWindow) -> Win
     phrase = math.exp(-phase_distance * 8.0)
 
     bass = _similarity(a.low_band_share, b.low_band_share, 0.20)
-    energy = _similarity(math.log(max(a.rms, 1e-8)), math.log(max(b.rms, 1e-8)), 0.70)
+    outgoing_tail = a.rms_envelope[-2:]\n    incoming_head = b.rms_envelope[:2]\n    energy = sum(_similarity(math.log(max(x, 1e-8)), math.log(max(y, 1e-8)), 0.70)\n                 for x, y in zip(outgoing_tail, incoming_head)) / min(len(outgoing_tail), len(incoming_head))
     zcr = _similarity(a.zero_crossing_rate, b.zero_crossing_rate, 0.08)
     crest = _similarity(a.crest_factor, b.crest_factor, 2.0)
     texture = 0.5 * zcr + 0.5 * crest
