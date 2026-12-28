@@ -125,7 +125,13 @@ fn transition_window(remaining: f64, beat: f64, bpm: f64, beats: i32, lead: f64,
     let mut r = ChoomTransitionWindow::default();
     if !remaining.is_finite() || remaining < 0.0 || !out.is_finite() || out <= 0.0 { return r; }
     let bar_delay = next_bar(beat, bpm, beats, 0.15);
-    r.delay_seconds = if !lead.is_finite() || lead < 0.0 { bar_delay } else { bar_delay.max(lead) };
+    // Match autoMixEffectiveScheduleDelay exactly: invalid inputs collapse to
+    // zero delay rather than preserving a valid bar delay.
+    r.delay_seconds = if !bar_delay.is_finite() || !lead.is_finite() || bar_delay < 0.0 || lead < 0.0 {
+        0.0
+    } else {
+        bar_delay.max(lead)
+    };
     r.available_out_seconds = remaining - r.delay_seconds;
     r.should_begin = (remaining <= out + r.delay_seconds + 0.15) as u8;
     r.can_schedule = (r.available_out_seconds >= 0.05 && r.available_out_seconds >= out - 0.15) as u8;
@@ -208,6 +214,12 @@ mod tests {
         let mut accepted = 9;
         assert_eq!(unsafe { choom_automix_state_apply(&mut s, 99, &mut accepted) }, 2);
         assert_eq!(s.current, 3); assert_eq!(s.held_from, 4); assert_eq!(accepted, 9);
+    }
+    #[test] fn invalid_schedule_lead_matches_native_zero_delay_fallback() {
+        let p = transition_window(8.0, 1.0, 120.0, 4, f64::NAN, 2.0);
+        assert_eq!(p.delay_seconds, 0.0);
+        let q = transition_window(8.0, 1.0, 120.0, 4, -0.1, 2.0);
+        assert_eq!(q.delay_seconds, 0.0);
     }
     #[test] fn null_pointer_errors_are_reported() {
         assert_eq!(unsafe { choom_automix_state_init(core::ptr::null_mut()) }, 1);
