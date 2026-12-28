@@ -485,6 +485,18 @@ void testBrakeAndStart()
     const double mid = r.d.status.speed.load();
     r.run (0.2);
     check (mid > 0.1 && mid < 0.9 && r.d.status.speed.load() > 0.98, "Vinyl release: platter accelerates up to speed", "mid-ramp speed=" + juce::String (mid, 2));
+
+    Rig stopped (rampTrack());
+    stopped.d.post (Cmd::Brake, 1); stopped.run (0.1);
+    stopped.d.post (Cmd::Brake, 0); stopped.run (0.1);
+    check (! stopped.d.status.playing.load() && std::abs (stopped.d.status.speed.load()) < 0.001,
+           "Vinyl brake: releasing brake on a stopped deck does not start playback");
+
+    stopped.d.post (Cmd::Play); stopped.run (0.4);
+    stopped.d.post (Cmd::Brake, 1); stopped.run (0.1);
+    stopped.d.post (Cmd::Brake, 0); stopped.run (0.2);
+    check (stopped.d.status.playing.load() && stopped.d.status.speed.load() > 0.95,
+           "Vinyl brake: releasing brake restores playback when the motor was running before press");
 }
 
 void testScratch()
