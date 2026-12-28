@@ -7,7 +7,7 @@ import wave
 from tools.mi01.window_features import TrackWindow, build_pairwise_evidence, measure_window
 
 
-def write_tone(path, *, rate=22050, seconds=12, frequency=90, amplitude=0.5, channels=2):
+def write_tone(path, *, rate=22050, seconds=12, frequency=90, amplitude=0.5, channels=2, invert_right=False):
     with wave.open(path, "wb") as wav:
         wav.setnchannels(channels)
         wav.setsampwidth(2)
@@ -16,7 +16,10 @@ def write_tone(path, *, rate=22050, seconds=12, frequency=90, amplitude=0.5, cha
         for i in range(rate * seconds):
             sample = int(max(-1.0, min(1.0, amplitude * math.sin(2 * math.pi * frequency * i / rate))) * 32767)
             packed = sample.to_bytes(2, "little", signed=True)
-            frames.extend(packed * channels)
+            if channels == 2 and invert_right:
+                frames.extend(packed + (-sample).to_bytes(2, "little", signed=True))
+            else:
+                frames.extend(packed * channels)
         wav.writeframes(frames)
 
 
@@ -52,6 +55,20 @@ class WindowFeatureTests(unittest.TestCase):
             self.assertIsNotNone(value)
             self.assertGreaterEqual(value, 0.0)
             self.assertLessEqual(value, 1.0)
+
+    def test_antiphase_stereo_does_not_cancel_to_silence(self):
+        anti = os.path.join(self.temp.name, "anti.wav")
+        write_tone(anti, frequency=70, amplitude=0.5, invert_right=True)
+        result = measure_window(self.spec(anti))
+        self.assertGreater(result.rms, 0.1)
+        self.assertGreater(result.low_band_rms, 0.1)
+
+    def test_low_frequency_proxy_distinguishes_low_and_high_tones(self):
+        low = measure_window(self.spec(self.a))
+        high = measure_window(self.spec(self.b))
+        self.assertGreater(low.low_band_share, high.low_band_share)
+        evidence = build_pairwise_evidence(self.spec(self.a), self.spec(self.b))
+        self.assertLess(evidence.low_frequency_fit, 0.5)
 
     def test_tempo_difference_reduces_mechanical_fit_without_pitch_matching(self):
         close = build_pairwise_evidence(self.spec(self.a, bpm=120), self.spec(self.b, bpm=122))
