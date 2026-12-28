@@ -487,6 +487,7 @@ void testBrakeAndStart()
     check (mid > 0.1 && mid < 0.9 && r.d.status.speed.load() > 0.98, "Vinyl release: platter accelerates up to speed", "mid-ramp speed=" + juce::String (mid, 2));
 
     Rig stopped (rampTrack());
+    stopped.d.settings.inertia = 0.0f; stopped.d.settings.startTime = 0.05f; stopped.d.settings.brakeTime = 0.2f;
     stopped.d.post (Cmd::Brake, 1); stopped.run (0.1);
     stopped.d.post (Cmd::Brake, 0); stopped.run (0.1);
     check (! stopped.d.status.playing.load() && std::abs (stopped.d.status.speed.load()) < 0.001,
