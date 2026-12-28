@@ -190,3 +190,24 @@ Before feature extraction: verify the exact UnmixDB Zenodo record and file-level
 ### MI-01A rights correction — UnmixDB record inspection
 
 Direct inspection of the Zenodo record (DOI 10.5281/zenodo.1422385) confirms its declared licence is **CC BY-NC-ND 4.0**, not a generic unrestricted Creative Commons licence. The record describes automatically generated, beat-synchronous mixes with source-track, cue-point, BPM and speed-factor ground truth. This makes it technically valuable for read-only transition reconstruction, but its non-commercial and no-derivatives terms materially constrain use. MI-01A now treats UnmixDB as a conditional local research input only; no adapted audio, repackaged audio or derivative mixes may be redistributed under this plan. This correction is retained explicitly rather than silently relying on the source repository's shorter description.
+
+
+## MI-01A — local corpus manifest validator
+
+**Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-CORPUS, AUDIT-RIGHTS, AUDIT-QUALITY  
+**Status:** Implemented; initial cross-platform test pass verified; latest hardening run pending.  
+**Production impact:** None. Tool is offline and standard-library-only.
+
+Implemented `tools/mi01/validate_corpus.py` and its usage/manifest contract in `tools/mi01/README.md`. The validator checks:
+
+- required corpus/source/file/rights metadata and explicit rights values (unknown rights are rejected);
+- SHA-256 of each local audio file and unique asset IDs, paths and content hashes;
+- path containment under the declared local audio root;
+- positive duration/sample-rate/channel metadata;
+- RWC CC BY-NC and UnmixDB CC BY-NC-ND restriction declarations;
+- artist and composition disjointness across development, validation and held-out splits;
+- exact annotation-to-audio SHA-256 mapping and verified annotation status.
+
+Seven standard-library unit tests initially passed on Windows Server 2022 and Ubuntu 24.04 in [workflow #52275463513](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52275463513). The tests exercise valid manifests, hash mismatch, artist leakage, unknown rights, path traversal, annotation mismatch and no-derivatives warnings. A subsequent hardening change added malformed-enum type handling and an eighth regression test; that latest commit is being checked by the follow-on workflow. Do not treat the latest hardening as verified until that run completes.
+
+**Boundary:** Test byte fixtures exercise manifest validation only; they are not audio, music-analysis or transition-quality evidence. A passing manifest validator cannot establish that a licence has been interpreted correctly or that annotations are musically accurate. No RWC or UnmixDB audio has been acquired, hashed or mapped yet.
