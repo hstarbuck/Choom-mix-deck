@@ -6,6 +6,8 @@
 
 ## Start here
 
+0. [MI-01 Transition Intelligence Challenge](MI_01_TRANSITION_INTELLIGENCE_CHALLENGE.md) — next product-led research phase: time-varying musical structure, explainable pairwise transition ranking and blinded human evaluation.
+
 1. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
 2. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
 3. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
