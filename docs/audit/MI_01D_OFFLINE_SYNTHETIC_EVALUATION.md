@@ -80,6 +80,31 @@ extract it, and double-click `Run-CHOOM-Analyzer-Prototype.bat`. It generates al
 in memory; it does not open, modify, or upload music files and requires no large corpus
 download. The included README explains every output field.
 
+## First adversarial findings
+
+The first adversarial execution was completed on Ubuntu 24.04 and Windows Server 2022
+using the same production analyzer and generated signals. Both platforms returned
+matching outcomes:
+
+| Diagnostic case | Measured BPM error | Downbeat phase error | Result |
+|---|---:|---:|---|
+| Strong bass on beat two | 0.000 BPM | 502 ms | Fail |
+| Missing downbeat kick | 0.000 BPM | 598 ms | Fail |
+| Syncopated offbeat bass | 0.000 BPM | 945 ms | Fail |
+| Two seconds of leading silence | 0.000 BPM | 2.6 ms | Pass |
+| Drift from 118 to 122 BPM | 0.211 BPM | 174 ms | Fail |
+
+This is a deliberately adversarial synthetic set. It exposes that the current
+low-frequency four-beat selector can be pulled away from the true downbeat when
+the strongest bass energy is not on beat one, and that gradual tempo drift can
+leave a single global grid phase outside the current tolerance. The silence
+padding case remains stable.
+
+The prototype prints each case independently. Its exit code is controlled only by
+the six baseline fixtures; adversarial failures remain visible as diagnostic
+results rather than being suppressed or converted into a false CI failure.
+The summary also reports the true number of adversarial failures.
+
 ## Remaining evidence gate
 
 1. Verify the adversarial prototype builds and runs on Windows and Ubuntu.
