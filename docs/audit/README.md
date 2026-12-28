@@ -14,8 +14,8 @@
 6. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
 7. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
 8. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
-9. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
-10. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
+9. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.\n10. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
+11. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
 
 ## Workstream labels
 
@@ -33,7 +33,7 @@ These are stable audit identifiers in the documents and experiment records.
 ## Current position
 
 - C++17/JUCE 8 remains the production baseline and owns the real-time audio engine.
-- Rust has a verified standalone parity implementation for selected AutoMix primitives; startup reconciliation and full state-machine parity are being extended and checked across Windows and Linux.
+- Rust has a verified standalone parity implementation for selected AutoMix timing primitives, startup reconciliation and state-machine transitions; 7,458 differential cases passed on Windows and Linux. Higher-level application orchestration and live playback remain untested.
 - Rust benchmark results are workload-, compiler- and platform-dependent. No production port is authorised.
 - Python remains an offline research candidate pending a legally redistributable, labelled musical corpus and a callable C++ baseline.
 - TypeScript is rejected for the current Field because CHOOM already has a native JUCE implementation connected to real playback state.
