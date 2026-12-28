@@ -303,6 +303,42 @@ inline AutoMixTransitionWindowDecision evaluateAutoMixTransitionWindow (
     return result;
 }
 
+/** Resolve a transition window without abandoning a prepared incoming deck.
+    If the phrase boundary was missed, start the configured OUT/IN envelopes at
+    the earliest safe audio block. Keep both requested fade durations intact;
+    never pause the incoming deck merely because the UI timer woke late. */
+struct AutoMixSchedulePlan
+{
+    double delaySeconds = 0.0;
+    double outgoingSeconds = 0.0;
+    bool recoveredLateWindow = false;
+    bool valid = false;
+};
+
+inline AutoMixSchedulePlan makeAutoMixSchedulePlan (
+    const AutoMixTransitionWindowDecision& window,
+    double requestedOutSeconds, double remainingSeconds) noexcept
+{
+    AutoMixSchedulePlan plan;
+    if (! std::isfinite (requestedOutSeconds) || requestedOutSeconds <= 0.0
+        || ! std::isfinite (remainingSeconds) || remainingSeconds < 0.0)
+        return plan;
+    if (window.canSchedule && window.scheduledOutSeconds > 0.0)
+    {
+        plan.delaySeconds = window.delaySeconds;
+        plan.outgoingSeconds = window.scheduledOutSeconds;
+        plan.valid = true;
+        return plan;
+    }
+    // Timer missed the phrase window: catch up at the earliest safe audio
+    // block rather than converting scheduling lateness into a terminal FAULT.
+    plan.delaySeconds = 0.0;
+    plan.outgoingSeconds = requestedOutSeconds;
+    plan.recoveredLateWindow = true;
+    plan.valid = true;
+    return plan;
+}
+
 struct AutoMixTempoMatch
 {
     int rangeIndex = 0;
