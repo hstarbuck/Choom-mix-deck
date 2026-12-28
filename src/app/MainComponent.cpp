@@ -539,25 +539,13 @@ void MainComponent::tickAutoMix()
             }
             const bool sourceReadyAtIN = incoming.engine.status.autoMixSourceReady.load (std::memory_order_acquire);
 
-            // Only attempt beat matching after the scheduled track has been
-            // loaded, assigned, spun up and its exact IN-point source read has
-            // succeeded. This prevents tempo analysis from blocking queue
-            // admission or changing pitch on a deck that has not entered
-            // AutoMix's playback lifecycle.
+            // AutoMix does not tempo-sync decks or write pitch/range controls.
+            // Each track keeps its own BPM and the user's existing pitch setting;
+            // only the independent IN/OUT envelope durations follow each grid.
+            // Mark this incoming deck's tempo decision complete once its source
+            // is ready at IN, without changing playback speed.
             if (heldAtIN && sourceReadyAtIN && ! autoMixTempoMatched)
             {
-                auto& outgoingEngine = decks[autoMixOutgoingDeck]->engine;
-                double masterBpm = outgoingEngine.effectiveBpm();
-                if (masterBpm < 20.0)
-                    masterBpm = outgoingEngine.gridBpm.load (std::memory_order_acquire)
-                              * (1.0 + outgoingEngine.pitch.load (std::memory_order_acquire));
-                if (! incoming.syncTempoForAutoMix (masterBpm))
-                {
-                    autoMixReleaseToManual (autoMixActiveDeck, false);
-                    autoMixState.apply (AutoMixEvent::Fail);
-                    autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range; scheduled track retained", false, false);
-                    return;
-                }
                 for (int i = 0; i < engine.params.size(); ++i)
                     autoMixControlSnapshot[(size_t) i] = engine.params.at (i).get();
                 autoMixTempoMatched = true;
@@ -691,20 +679,13 @@ void MainComponent::autoMixBeginTransition()
     if (outBpm < 20.0)
         outBpm = outgoing.engine.gridBpm.load (std::memory_order_acquire)
                * (1.0 + outgoing.engine.pitch.load (std::memory_order_acquire));
-    // Recompute from the incoming grid, not status.effBpm: the latter is
-    // the raw grid BPM multiplied by physical pitch and cannot represent a
-    // half/double-time beat interpretation. The same matcher was applied when
-    // the deck became READY; repeat it here as a final scheduling invariant.
-    const double incomingGridBpm = incoming.engine.gridBpm.load (std::memory_order_acquire);
-    const auto tempoMatch = calculateAutoMixTempoMatch (outBpm, incomingGridBpm);
-    if (! tempoMatch.valid)
-    {
-        autoMixReleaseToManual (autoMixActiveDeck, false);
-        autoMixState.apply (AutoMixEvent::Fail);
-        autoMixPanel->setStatus ("FAULT  /  tempo difference exceeds safe +/-16% range", false, false);
-        return;
-    }
-    const double inBpm = tempoMatch.effectiveBpm;
+    // Keep the incoming track at its own tempo. AutoMix never calculates a
+    // cross-deck pitch correction; IN timing uses the incoming deck's actual
+    // grid BPM and its existing user-selected pitch, if any.
+    double inBpm = incoming.engine.effectiveBpm();
+    if (inBpm < 20.0)
+        inBpm = incoming.engine.gridBpm.load (std::memory_order_acquire)
+              * (1.0 + incoming.engine.pitch.load (std::memory_order_acquire));
     const auto timing = calculateAutoMixTiming (autoMixDefinition, outBpm, inBpm);
     if (! timing.valid || engine.getSampleRate() <= 0.0)
     {
