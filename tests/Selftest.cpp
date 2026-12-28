@@ -1483,6 +1483,17 @@ void testSurface()
     for (int i = 0; i < 300 && ! eng.deck (0).status.loaded.load(); ++i) { pumpUi (eng, 100); }
     const bool loaded = eng.deck (0).status.loaded.load();
     check (loaded && std::abs (eng.deck (0).gridBpm.load() - 124.0) < 0.06, "App pipeline: file -> decode -> BPM/grid analysis -> deck loaded", "grid " + juce::String (eng.deck (0).gridBpm.load(), 2) + " BPM");
+
+    eng.deck (0).setGrid (124.0, 0.3);
+    eng.deck (1).status.effBpm.store (128.0);
+    if (const auto* tempoOnly = reg.find ("deck1.sync.tempo")) tempoOnly->fn (1.0f);
+    eng.deck (0).drainCommands();
+    const bool tempoOnlyDidNotQueueBeat = ! eng.deck (0).takeSyncRequest();
+    if (const auto* fullSync = reg.find ("deck1.sync")) fullSync->fn (1.0f);
+    eng.deck (0).drainCommands();
+    const bool fullSyncQueuedBeat = eng.deck (0).takeSyncRequest();
+    check (tempoOnlyDidNotQueueBeat && fullSyncQueuedBeat,
+           "Control surface: tempo-only sync changes tempo without beat alignment; full sync still requests beat alignment");
     auto* info = lib->find (dir.getChildFile ("t124.wav").getFullPathName());
     check (info != nullptr && info->analysed && info->cacheValid() && std::abs (info->bpm - 124.0) < 0.06, "Library: analysis cached against file size + mtime (no re-analysis needed)");
 
