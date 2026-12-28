@@ -51,6 +51,75 @@ fn handoff(deck: i32, current: i32, size: i32) -> (bool, i32, i32, i32, bool) {
     let next = current + 1;
     (true, deck, 1 - deck, next, next < size)
 }
+struct StateMachine { current: i32, held_from: i32 }
+impl StateMachine {
+    fn new() -> Self { Self { current: 0, held_from: 3 } }
+    fn apply(&mut self, event: i32) -> bool {
+        if event == 7 {
+            if self.current == 0 || self.current == 8 || self.current == 9 { return false; }
+            self.current = 7; return true;
+        }
+        if event == 8 {
+            if self.current == 0 || self.current == 8 { return false; }
+            self.current = 8; return true;
+        }
+        if event == 9 {
+            if self.current == 0 || self.current == 8 || self.current == 7 { return false; }
+            self.current = 9; return true;
+        }
+        if event == 10 {
+            if self.current != 8 && self.current != 9 && self.current != 7 { return false; }
+            self.current = 0; return true;
+        }
+        if event == 5 {
+            if self.current != 4 && self.current != 3 { return false; }
+            self.held_from = self.current; self.current = 6; return true;
+        }
+        if event == 6 {
+            if self.current != 6 { return false; }
+            self.current = self.held_from; return true;
+        }
+        match (self.current, event) {
+            (0,0) => { self.current = 1; true },
+            (1,1) => { self.current = 2; true },
+            (2,2) => { self.current = 3; true },
+            (3,3) => { self.current = 4; true },
+            (4,4) => { self.current = 5; true },
+            (5,1) => { self.current = 2; true },
+            _ => false,
+        }
+    }
+}
+fn startup(indices: [i32;2], loaded: [bool;2], playing: [bool;2], size: i32) -> (i32,i32,i32,i32,bool,bool) {
+    if size < 1 { return (0,-1,1,-1,false,false); }
+    let mut selected = -1_i32;
+    if playing[0] && loaded[0] && indices[0] >= 0 && playing[1] && loaded[1] && indices[1] >= 0 {
+        selected = if indices[0] <= indices[1] { 0 } else { 1 };
+    } else {
+        for d in 0..2 {
+            if playing[d] && loaded[d] && indices[d] >= 0 { selected = d as i32; break; }
+        }
+    }
+    if selected < 0 {
+        for d in 0..2 {
+            if loaded[d] && indices[d] >= 0 && (selected < 0 || indices[d] < indices[selected as usize]) {
+                selected = d as i32;
+            }
+        }
+    }
+    if selected < 0 { return (0,-1,1,-1,true,false); }
+    let active = selected as usize;
+    let incoming = 1 - active;
+    let active_index = indices[active];
+    let incoming_index = active_index + 1;
+    let valid = active_index < size;
+    let already = incoming_index < size && loaded[incoming] && indices[incoming] == incoming_index;
+    (selected,active_index,incoming as i32,incoming_index,valid,already)
+}
+fn stopped_deck_is_manual_pause(loaded: bool, playing: bool, ended: bool, observed: bool) -> bool {
+    loaded && !playing && !ended && observed
+}
+
 fn envelope(elapsed: f64, duration: f64) -> (f64, f64, f64) {
     if !finite(elapsed) || !finite(duration) || duration <= 0.0 { return (0.0, 1.0, 0.0); }
     let p = (elapsed / duration).clamp(0.0, 1.0);
@@ -102,6 +171,9 @@ fn main() {
         let n = |i: usize| -> f64 { p[i].parse::<f64>().expect("invalid numeric input") };
         let i = |j: usize| -> i32 { p[j].parse::<i32>().expect("invalid integer input") };
         let out = match p[0] {
+            "startup" => { let r=startup([i(1),i(2)],[i(3)!=0,i(4)!=0],[i(5)!=0,i(6)!=0],i(7)); format!("{} {} {} {} {} {}",r.0,r.1,r.2,r.3,if r.4 {1}else{0},if r.5 {1}else{0}) },
+            "pause" => format!("{}",if stopped_deck_is_manual_pause(i(1)!=0,i(2)!=0,i(3)!=0,i(4)!=0) {1}else{0}),
+            "state" => { let count=i(1) as usize; if count<1 || count>32 || p.len()!=count+2 { panic!("invalid state event count"); } let mut machine=StateMachine::new(); let mut accepted=String::new(); for n in 0..count { let event=i(2+n); if !(0..=10).contains(&event) { panic!("invalid state event"); } accepted.push(if machine.apply(event) {'1'} else {'0'}); } format!("{} {}",machine.current,accepted) },
             "nextbar" => fmt(next_bar(n(1),n(2),i(3),n(4))),
             "tempo" => { let (v,r,p,e)=tempo(n(1),n(2)); format!("{} {} {} {}",if v {1}else{0},r,fmt(p),fmt(e)) },
             "timing" => { let (v,o,inc,ov)=timing(i(1),i(2),i(3),n(4),n(5)); format!("{} {} {} {}",if v {1}else{0},fmt(o),fmt(inc),fmt(ov)) },
@@ -117,6 +189,20 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn state_machine_holds_and_resumes_previous_state() {
+        let mut m=StateMachine::new();
+        for event in [0,1,2,5,6,3,4,1] { assert!(m.apply(event)); }
+        assert_eq!(m.current,2);
+    }
+    #[test] fn startup_prefers_earlier_crate_item_when_both_decks_play() {
+        let r=startup([7,3],[true,true],[true,true],50);
+        assert_eq!((r.0,r.1,r.2,r.3,r.4,r.5),(1,3,0,4,true,true));
+    }
+    #[test] fn manual_pause_requires_observed_playback() {
+        assert!(!stopped_deck_is_manual_pause(true,false,false,false));
+        assert!(stopped_deck_is_manual_pause(true,false,false,true));
+        assert!(!stopped_deck_is_manual_pause(true,false,true,true));
+    }
     #[test] fn tempo_octave_equivalence_does_not_change_physical_pitch() {
         let (ok,_,_,effective)=tempo(120.0,60.0);
         assert!(ok); assert!((effective-120.0).abs()<1.0e-9);
