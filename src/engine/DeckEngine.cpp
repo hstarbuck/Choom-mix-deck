@@ -134,7 +134,7 @@ void DeckEngine::applyCommand (const Command& c)
     auto q = [&] (double f) { return quant ? nearestBeat (f) : f; };
     switch (c.type)
     {
-        case Cmd::Play:       motorOn = true; braking = false; brakeWasMotorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); braking = false; cuePreview = false; hotPreview = -1; status.ended.store (false); break;
+        case Cmd::Play:       motorOn = true; braking = false; brakeWasMotorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); cuePreview = false; hotPreview = -1; status.ended.store (false); break;
         case Cmd::Pause:      motorOn = false; braking = false; brakeWasMotorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); cuePreview = false; hotPreview = -1; break;
         case Cmd::TogglePlay: braking = false; brakeWasMotorOn = false; if (motorOn) { motorOn = false; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release); } else { motorOn = true; autoMixPositionHeld = false; status.autoMixPositionHeld.store (false, std::memory_order_release); status.ended.store (false); } cuePreview = false; hotPreview = -1; break;
         case Cmd::CueDown:
