@@ -195,7 +195,7 @@ Direct inspection of the Zenodo record (DOI 10.5281/zenodo.1422385) confirms its
 ## MI-01A — local corpus manifest validator
 
 **Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-CORPUS, AUDIT-RIGHTS, AUDIT-QUALITY  
-**Status:** Implemented; initial cross-platform test pass verified; latest hardening run pending.  
+**Status:** Implemented; final cross-platform validator suite passed.  
 **Production impact:** None. Tool is offline and standard-library-only.
 
 Implemented `tools/mi01/validate_corpus.py` and its usage/manifest contract in `tools/mi01/README.md`. The validator checks:
@@ -208,6 +208,6 @@ Implemented `tools/mi01/validate_corpus.py` and its usage/manifest contract in `
 - artist and composition disjointness across development, validation and held-out splits;
 - exact annotation-to-audio SHA-256 mapping and verified annotation status.
 
-Seven standard-library unit tests initially passed on Windows Server 2022 and Ubuntu 24.04 in [workflow #52275463513](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52275463513). The tests exercise valid manifests, hash mismatch, artist leakage, unknown rights, path traversal, annotation mismatch and no-derivatives warnings. A subsequent hardening change added malformed-enum type handling and an eighth regression test; that latest commit is being checked by the follow-on workflow. Do not treat the latest hardening as verified until that run completes.
+The final eight-test standard-library suite passed on Windows Server 2022 and Ubuntu 24.04 in [workflow #52275685251](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52275685251), tested commit `5533f8869a9a18bd05cf872380d09b93898635d2`. The tests exercise valid manifests, hash mismatch, artist leakage, unknown rights, path traversal, annotation mismatch, no-derivatives restrictions and malformed enum types. The first malformed-type run exposed an unguarded split membership check; the validator was corrected to reject malformed split values without crashing, and the follow-up run passed on both platforms. The failed run remains part of the audit trail.
 
 **Boundary:** Test byte fixtures exercise manifest validation only; they are not audio, music-analysis or transition-quality evidence. A passing manifest validator cannot establish that a licence has been interpreted correctly or that annotations are musically accurate. No RWC or UnmixDB audio has been acquired, hashed or mapped yet.
