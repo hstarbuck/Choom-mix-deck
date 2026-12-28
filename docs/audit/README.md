@@ -34,7 +34,7 @@ These are stable audit identifiers in the documents and experiment records.
 ## Current position
 
 - C++17/JUCE 8 remains the production baseline and owns the real-time audio engine.
-- Rust has a verified standalone parity implementation for selected AutoMix timing primitives, startup reconciliation and state-machine transitions; 7,458 differential cases passed on Windows and Linux. Higher-level application orchestration and live playback remain untested.
+- Rust has verified standalone parity for selected AutoMix timing primitives, startup reconciliation and state-machine transitions; 7,458 differential cases passed on Windows and Linux. A real linked C++/Rust static-library ABI experiment is now implemented and awaiting CI. Higher-level application orchestration and live playback remain untested.
 - Rust benchmark results are workload-, compiler- and platform-dependent. No production port is authorised.
 - Python remains an offline research candidate pending a legally redistributable, labelled musical corpus and a callable C++ baseline.
 - TypeScript is rejected for the current Field because CHOOM already has a native JUCE implementation connected to real playback state.
