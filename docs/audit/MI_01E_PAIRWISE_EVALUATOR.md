@@ -1,0 +1,84 @@
+# MI-01E — Explainable Pairwise Transition Evaluator
+
+**Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-PAIRWISE, AUDIT-QUALITY  
+**Status:** First offline evaluator core implemented; real feature extraction and human validation remain gated.  
+**Branch:** `audit/cross-language-workshop`  
+**Production impact:** None. No production CHOOM code or playback path is changed.
+
+## Purpose
+
+MI-01E evaluates a directed outgoing/incoming transition window pair using independently supplied feature evidence. It is not a BPM/key recommender and does not claim that a numerical score is musical truth.
+
+The first implementation establishes the evaluator contract before feature extractors or a human-labelled dataset are connected. It makes missing evidence explicit, preserves hard failures, exposes component contributions and supports feature-family ablation.
+
+## Input contract
+
+Each candidate carries:
+
+- stable candidate, outgoing-track and incoming-track identifiers;
+- overlap duration and available usable audio duration;
+- six normalized feature-fit values in [0, 1]: mechanical feasibility, phrase fit, low-frequency interaction, vocal interaction, energy trajectory and texture/density;
+- an overall evidence-confidence value in [0, 1];
+- explicit hard failures and qualitative risk notes.
+
+A feature value of `None` means unavailable. It is not silently converted to zero. This prevents an unsupported measurement from masquerading as a poor musical fit.
+
+The current module validates IDs, duration consistency and numeric ranges. The module does not extract these features from PCM; extraction is a separate work package.
+
+## Ranking and explanation
+
+The initial research weights are declared in `tools/mi01/pairwise.py`:
+
+| Feature family | Initial weight |
+|---|---:|
+| Mechanical feasibility | 0.25 |
+| Phrase / structural fit | 0.20 |
+| Low-frequency interaction | 0.15 |
+| Vocal interaction | 0.15 |
+| Energy trajectory | 0.15 |
+| Texture / density | 0.10 |
+
+These are transparent starting weights, not fitted or validated parameters. The evaluator renormalizes over available feature families and reports coverage. A candidate is excluded from ranking when it has a hard failure, less than 60% feature-weight coverage, or evidence confidence below 0.35. These are provisional engineering guardrails, not calibrated thresholds.
+
+The evaluator returns each component value, coverage, confidence, hard failures, risks and plain-language explanation entries. Hard failures cannot be offset by a high weighted score.
+
+The score is **uncalibrated**. It must not be shown as a probability, percentage chance of success, or objective quality rating.
+
+## Baselines and ablations
+
+The module supports explicit feature-family ablation. This enables later comparisons between:
+
+- B1 rule baseline: mechanical + phrase evidence;
+- B2 structure-focused baseline: phrase + energy evidence;
+- B3 full candidate: all available evidence families;
+- per-family ablations: remove one family at a time and measure the change.
+
+The present implementation provides the scoring mechanism only. It does not yet implement or claim a complete B1/B2/B3 experiment because the underlying feature extractors and human reference labels do not exist.
+
+## Tests
+
+The unit tests cover:
+
+- complete evidence and explanation output;
+- hard-failure exclusion;
+- missing evidence and coverage accounting;
+- low-coverage and low-confidence abstention;
+- deterministic ablation behaviour;
+- stable ranking with excluded candidates retained;
+- malformed values and invalid durations.
+
+These tests establish evaluator invariants only. They do not establish feature validity, human preference, ranking improvement or musical usefulness.
+
+## Evidence still required
+
+1. Define and implement reproducible extractors for each feature family, with time alignment and bounded resource use.
+2. Establish track/window feature-map fixtures from lawful sources.
+3. Implement B1 and B2 using the same candidate windows and data splits as B3.
+4. Collect blinded, independent human judgements under MI-01B.
+5. Freeze weights and thresholds on development data; do not tune against held-out outcomes.
+6. Report pairwise accuracy, ranking metrics, artist-cluster uncertainty, abstention, calibration and per-condition regressions.
+7. Reject or narrow H-MI-01 if held-out human preference does not improve.
+
+## Exit status
+
+MI-01E is **not passed**. The first evaluator core is implemented and testable, but it is not yet connected to measured real-audio features or human judgements. No production integration is authorized.
