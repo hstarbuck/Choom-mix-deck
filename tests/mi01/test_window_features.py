@@ -23,6 +23,20 @@ def write_tone(path, *, rate=22050, seconds=12, frequency=90, amplitude=0.5, cha
         wav.writeframes(frames)
 
 
+
+def write_enveloped_tone(path, amplitudes, *, rate=22050, frequency=70):
+    with wave.open(path, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        frames = bytearray()
+        for second, amplitude in enumerate(amplitudes):
+            for i in range(rate):
+                sample = int(amplitude * math.sin(2 * math.pi * frequency * (second * rate + i) / rate) * 32767)
+                frames.extend(sample.to_bytes(2, "little", signed=True))
+        wav.writeframes(frames)
+
+
 class WindowFeatureTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -69,6 +83,22 @@ class WindowFeatureTests(unittest.TestCase):
         self.assertGreater(low.low_band_share, high.low_band_share)
         evidence = build_pairwise_evidence(self.spec(self.a), self.spec(self.b))
         self.assertLess(evidence.low_frequency_fit, 0.5)
+
+    def test_energy_fit_compares_outgoing_tail_with_incoming_head(self):
+        outgoing = os.path.join(self.temp.name, "outgoing.wav")
+        matching = os.path.join(self.temp.name, "matching.wav")
+        mismatching = os.path.join(self.temp.name, "mismatching.wav")
+        write_enveloped_tone(outgoing, [0.5] * 6 + [0.05] * 6)
+        write_enveloped_tone(matching, [0.05] * 2 + [0.5] * 10)
+        write_enveloped_tone(mismatching, [0.5] * 12)
+        good = build_pairwise_evidence(self.spec(outgoing), self.spec(matching))
+        poor = build_pairwise_evidence(self.spec(outgoing), self.spec(mismatching))
+        self.assertGreater(good.energy_fit, poor.energy_fit)
+
+    def test_phrase_fit_uses_grid_phase_without_claiming_phrase_detection(self):
+        same_phase = build_pairwise_evidence(self.spec(self.a, start=0.0), self.spec(self.b, start=0.0))
+        shifted_phase = build_pairwise_evidence(self.spec(self.a, start=0.0), self.spec(self.b, start=8.0))
+        self.assertGreater(same_phase.phrase_fit, shifted_phase.phrase_fit)
 
     def test_tempo_difference_reduces_mechanical_fit_without_pitch_matching(self):
         close = build_pairwise_evidence(self.spec(self.a, bpm=120), self.spec(self.b, bpm=122))
