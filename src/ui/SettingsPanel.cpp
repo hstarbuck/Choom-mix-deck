@@ -36,10 +36,16 @@ struct AudioTab : public juce::Component, private juce::Timer
         outputLayout.addItem ("5.1 speaker fill", 2);
         outputLayout.addItem ("7.1 speaker fill", 3);
         outputLayout.setSelectedId ((int) ctx.engine.masterOutputLayout.load() + 1, juce::dontSendNotification);
-        outputLayout.onChange = [this] { c.engine.masterOutputLayout.store ((MasterOutputLayout) (outputLayout.getSelectedId() - 1), std::memory_order_release); c.persist(); };
+        outputLayout.onChange = [this]
+        {
+            const auto layout = (MasterOutputLayout) (outputLayout.getSelectedId() - 1);
+            c.engine.masterOutputLayout.store (layout, std::memory_order_release);
+            masterPair.setEnabled (layout == MasterOutputLayout::Stereo);
+            c.persist();
+        };
         for (int i = 0; i < 8; ++i) { masterPair.addItem ("Outputs " + juce::String (2 * i + 1) + " / " + juce::String (2 * i + 2), i + 1); hpPair.addItem ("Outputs " + juce::String (2 * i + 1) + " / " + juce::String (2 * i + 2), i + 1); }
         hpMode.addItem ("Off", 1); hpMode.addItem ("Separate output pair (needs a multi-channel device)", 2); hpMode.addItem ("Split on the master pair: L = cue/headphone mono, R = master mono", 3);
-        masterPair.setSelectedId (c.engine.masterPair.load() + 1, juce::dontSendNotification); hpPair.setSelectedId (c.engine.hpPair.load() + 1, juce::dontSendNotification); hpMode.setSelectedId (c.engine.hpRouting.load() + 1, juce::dontSendNotification);
+        masterPair.setSelectedId (c.engine.masterPair.load() + 1, juce::dontSendNotification); masterPair.setEnabled (c.engine.masterOutputLayout.load() == MasterOutputLayout::Stereo); hpPair.setSelectedId (c.engine.hpPair.load() + 1, juce::dontSendNotification); hpMode.setSelectedId (c.engine.hpRouting.load() + 1, juce::dontSendNotification);
         masterPair.onChange = [this] { c.engine.masterPair = masterPair.getSelectedId() - 1; c.persist(); };
         hpPair.onChange = [this] { c.engine.hpPair = hpPair.getSelectedId() - 1; c.persist(); };
         hpMode.onChange = [this] { c.engine.hpRouting = hpMode.getSelectedId() - 1; c.persist(); };
@@ -56,7 +62,12 @@ struct AudioTab : public juce::Component, private juce::Timer
         if (d == nullptr) { status.setText ("No audio device open - engine is running on a silent internal clock.", juce::dontSendNotification); return; }
         const double sr = d->getCurrentSampleRate(); const int buf = d->getCurrentBufferSizeSamples();
         const int outputs = d->getActiveOutputChannels().countNumberOfSetBits();
-        status.setText (d->getTypeName() + " | " + d->getName() + " | " + juce::String (outputs) + " active outputs | " + juce::String (sr / 1000.0, 1) + " kHz | buffer " + juce::String (buf) + " smp (" + juce::String (1000.0 * buf / sr, 1)
+        const auto layout = c.engine.masterOutputLayout.load();
+        const int required = masterOutputChannelCount (layout);
+        const juce::String routeStatus = outputs < required
+            ? " | NEEDS " + juce::String (required) + " active outputs - stereo fallback"
+            : " | " + (layout == MasterOutputLayout::Surround71 ? juce::String ("7.1") : layout == MasterOutputLayout::Surround51 ? juce::String ("5.1") : juce::String ("stereo")) + " routing";
+        status.setText (d->getTypeName() + " | " + d->getName() + " | " + juce::String (outputs) + " active outputs" + routeStatus + " | " + juce::String (sr / 1000.0, 1) + " kHz | buffer " + juce::String (buf) + " smp (" + juce::String (1000.0 * buf / sr, 1)
                         + " ms) | output latency " + juce::String (1000.0 * d->getOutputLatencyInSamples() / sr, 1) + " ms | engine load " + juce::String (c.engine.cpuLoadPermille.load() / 10.0, 1) + " %", juce::dontSendNotification);
     }
     void resized() override
