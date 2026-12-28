@@ -1,0 +1,65 @@
+{
+  "experiment": "RUST-05",
+  "workflow_run": "https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52266230724",
+  "tested_commit": "30042249e9d658287dc8bbd922296fd080d00afd",
+  "result": "passed",
+  "platforms": {
+    "Ubuntu 24.04": {
+      "cpp_reference_executable_bytes": 36776,
+      "rust_static_library_bytes": 24051944,
+      "linked_ffi_audit_executable_bytes": 5614032,
+      "cases": {
+        "state_machine": 2663,
+        "startup": 3136,
+        "handoff": 11220,
+        "transition_window": 12500,
+        "total": 29499
+      },
+      "benchmark": {
+        "iterations_per_trial": 1000000,
+        "trials": 7,
+        "startup_cpp_median_seconds": 0.00435777,
+        "startup_rust_ffi_median_seconds": 0.006201589,
+        "rust_over_cpp_ratio": 1.4231,
+        "transition_window_cpp_median_seconds": 0.021173271,
+        "transition_window_rust_ffi_median_seconds": 0.022723947,
+        "transition_window_rust_over_cpp_ratio": 1.0732
+      }
+    },
+    "Windows Server 2022": {
+      "cpp_reference_executable_bytes": 40448,
+      "rust_static_library_bytes": 13239750,
+      "linked_ffi_audit_executable_bytes": 40960,
+      "cases": {
+        "state_machine": 2663,
+        "startup": 3136,
+        "handoff": 11220,
+        "transition_window": 12500,
+        "total": 29499
+      },
+      "benchmark": {
+        "iterations_per_trial": 1000000,
+        "trials": 7,
+        "startup_cpp_median_seconds": 0.0087425,
+        "startup_rust_ffi_median_seconds": 0.0085329,
+        "rust_over_cpp_ratio": 0.976,
+        "transition_window_cpp_median_seconds": 0.0503459,
+        "transition_window_rust_ffi_median_seconds": 0.0311121,
+        "transition_window_rust_over_cpp_ratio": 0.6178
+      }
+    }
+  },
+  "unit_tests": {
+    "per_platform": 4,
+    "passed": true
+  },
+  "benchmark_method": "Seven paired trials, one million calls per implementation per operation, alternating order; matched no-inline C++ wrapper with identical scalar ABI shape and caller-owned result structures; volatile checksum with equality check on every trial.",
+  "notes": [
+    "FFI parity and benchmark checksum assertions passed on both platforms.",
+    "Rust is 42.3% slower for startup planning and 7.3% slower for transition-window evaluation on this Ubuntu hosted runner.",
+    "Rust is 2.4% faster for startup planning and 38.2% faster for transition-window evaluation on this Windows hosted runner.",
+    "Results vary materially by compiler and platform; they do not establish a language-wide performance advantage.",
+    "Static archive and linked harness sizes are audit-harness measurements, not measured incremental CHOOM application package sizes.",
+    "No Rust code is linked into CHOOM; no audio callback, JUCE controller, live playback, or hardware behaviour was tested."
+  ]
+}
