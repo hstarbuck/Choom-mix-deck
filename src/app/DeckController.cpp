@@ -272,17 +272,17 @@ bool DeckController::syncTempoForAutoMix (double masterBpm)
     return true;
 }
 
-void DeckController::syncTempoOnly()
+bool DeckController::syncTempoOnly()
 {
     auto& other = audio.deck (1 - index);
     const double ob = other.effectiveBpm(), mb = engine.gridBpm.load();
-    if (! std::isfinite (ob) || ! std::isfinite (mb) || ob < 20 || mb < 20) return;
+    if (! std::isfinite (ob) || ! std::isfinite (mb) || ob < 20 || mb < 20) return false;
 
     // DJs commonly treat half/double-time grids as equivalent. Fold the raw
     // ratio by powers of two before calculating pitch, choosing the equivalent
     // inside the supported 0.5x..1.5x playback interval with the least movement.
     const double ratio = ob / mb;
-    if (! std::isfinite (ratio) || ratio <= 0.0) return;
+    if (! std::isfinite (ratio) || ratio <= 0.0) return false;
     const int octave = (int) std::floor (std::log2 (ratio));
     double folded = 0.0, bestDistance = std::numeric_limits<double>::max();
     for (int k = octave - 2; k <= octave + 2; ++k)
@@ -292,23 +292,23 @@ void DeckController::syncTempoOnly()
         const double distance = std::abs (candidate - 1.0);
         if (distance < bestDistance) { bestDistance = distance; folded = candidate; }
     }
-    if (bestDistance == std::numeric_limits<double>::max()) return;
+    if (bestDistance == std::numeric_limits<double>::max()) return false;
 
     const double needed = folded - 1.0;
     static const double ranges[4] = { 0.06, 0.10, 0.16, 0.50 };
-    if (std::abs (needed) > ranges[3] + 1.0e-9) return;
+    if (std::abs (needed) > ranges[3] + 1.0e-9) return false;
     int ri = 3;
     for (int i = 0; i < 3; ++i)
         if (std::abs (needed) <= ranges[i] * 0.995) { ri = i; break; }
     P ("range").setActual ((float) ri);
     P ("pitch").setActual ((float) clampv (needed / ranges[ri], -1.0, 1.0));
+    return true;
 }
 
 
 void DeckController::syncTempo()
 {
-    syncTempoOnly();
-    engine.post (Cmd::SyncBeat);
+    if (syncTempoOnly()) engine.post (Cmd::SyncBeat);
 }
 
 void DeckController::setHotCueLabel (int i, const juce::String& s) { if (auto* t = info()) { t->hotLabel[i] = s; lib.markDirty(); } }
