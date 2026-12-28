@@ -1,0 +1,40 @@
+# CHOOM Cross-Language Audit
+
+**Branch:** `audit/cross-language-workshop`  
+**Base:** CHOOM v0.1.4 mainline `28da2ff226e79f7e96fcc6fdbd39b7a2bdec9901`  
+**Status:** Active investigation; no production language change approved.
+
+## Start here
+
+1. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
+2. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
+3. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
+4. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
+5. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
+6. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
+7. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
+8. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
+9. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
+10. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
+
+## Workstream labels
+
+- `AUDIT-BASELINE`
+- `AUDIT-RUST`
+- `AUDIT-PYTHON`
+- `AUDIT-TYPESCRIPT`
+- `AUDIT-INTEROP`
+- `AUDIT-REALTIME`
+- `AUDIT-QUALITY`
+- `AUDIT-DECISION`
+
+These are stable audit identifiers in the documents and experiment records.
+
+## Current position
+
+- C++17/JUCE 8 remains the production baseline and owns the real-time audio engine.
+- Rust has a verified standalone parity implementation for selected AutoMix primitives; startup reconciliation and full state-machine parity are being extended and checked across Windows and Linux.
+- Rust benchmark results are workload-, compiler- and platform-dependent. No production port is authorised.
+- Python remains an offline research candidate pending a legally redistributable, labelled musical corpus and a callable C++ baseline.
+- TypeScript is rejected for the current Field because CHOOM already has a native JUCE implementation connected to real playback state.
+- All source, tests, workflows and findings remain on this audit branch. Nothing here changes `main` or the released v0.1.4 product.
