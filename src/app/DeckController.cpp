@@ -1,4 +1,5 @@
 #include "DeckController.h"
+#include "../engine/AutoMixCore.h"
 #include "../analysis/BpmAnalyzer.h"
 #include "../ui/LookAndFeel.h"
 #include <limits>
@@ -294,6 +295,15 @@ void DeckController::tapTempo()
     taps.push_back (now);
     if (taps.size() > 8) taps.erase (taps.begin());
     if (taps.size() >= 3) setBpm (60000.0 / ((taps.back() - taps.front()) / (double) (taps.size() - 1)));
+}
+
+bool DeckController::syncTempoForAutoMix (double masterBpm)
+{
+    const auto match = calculateAutoMixTempoMatch (masterBpm, engine.gridBpm.load (std::memory_order_acquire));
+    if (! match.valid) return false;
+    P ("range").setActual ((float) match.rangeIndex);
+    P ("pitch").setActual ((float) match.pitch);
+    return true;
 }
 
 void DeckController::syncTempo()
