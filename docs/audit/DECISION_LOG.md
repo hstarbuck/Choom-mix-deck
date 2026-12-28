@@ -84,6 +84,18 @@ Decisions are append-only. Superseded decisions remain visible with a link to th
 
 **Next evidence required:** Only pursue broader Rust orchestration if a concrete CHOOM engineering problem justifies it. Such work must test message-thread scheduling and asynchronous deck loading against the real application controller, with live playback and audio-thread safety separately verified.
 
+## DEC-008 — Rust static C ABI is technically viable, but not approved for production
+
+**Status:** Accepted experiment finding; production integration rejected for now  
+**Date:** 2026-12-28  
+**Evidence:** [Workflow #52266230724](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52266230724), tested commit `30042249e9d658287dc8bbd922296fd080d00afd`. Windows and Ubuntu each passed four Rust unit tests and 29,499 linked C++/Rust differential cases. Benchmark checksums matched across seven paired one-million-call trials.
+
+**Finding:** The narrow versioned C ABI works on both tested platforms. Performance is compiler/platform dependent: Rust was slower for both operations on Ubuntu (1.423x startup, 1.073x transition-window) but near parity/faster on Windows (0.976x startup, 0.618x transition-window). The small standalone linked audit executable grew from 36,776 B to 5,614,032 B on Ubuntu, while Windows grew from 40,448 B to 40,960 B. These are audit-harness sizes, not the incremental CHOOM package footprint.
+
+**Decision:** Keep C++17/JUCE as the sole production owner of AutoMix. Do not link Rust into CHOOM for these pure timing/ownership functions: there is no consistent cross-platform performance win, and the operational/packaging complexity is not justified by the demonstrated benefit.
+
+**Reopen only if:** A concrete off-thread workload has enough computational weight to justify Rust, and a real application-linked prototype proves a measurable benefit after packaging, lifecycle, crash-containment and device-backed audio validation.
+
 ## Pending decisions
 
 - Whether Rust adds measurable value beyond C++ for pure AutoMix planning and verification.
