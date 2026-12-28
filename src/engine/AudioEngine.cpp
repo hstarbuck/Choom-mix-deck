@@ -294,7 +294,7 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         juce::FloatVectorOperations::copy (outs[mp], mL, n);
         juce::FloatVectorOperations::copy (outs[mp + 1], mR, n);
     }
-    else if (numOuts == 1 && mp == 0)
+    else if (numOuts == 1)
     {
         // A mono-only device still receives the programme as a downmixed master.
         for (int i = 0; i < n; ++i) outs[0][i] = 0.5f * (mL[i] + mR[i]);
