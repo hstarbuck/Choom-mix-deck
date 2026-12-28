@@ -391,7 +391,7 @@ void LibraryPanel::rowMenu (int row)
     const auto path = view[(size_t) row]->path;
     juce::StringArray removalPaths;
     const auto selected = table.getSelectedRows();
-    if (table.isRowSelected (row) && selected.size() > 1)
+    if (! wallMode && table.isRowSelected (row) && selected.size() > 1)
     {
         for (int i = 0; i < selected.size(); ++i)
         {
