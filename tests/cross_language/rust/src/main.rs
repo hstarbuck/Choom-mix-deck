@@ -90,9 +90,9 @@ fn run_benchmark(mode: &str, iterations: i32) {
 }
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() == 3 && args[1] == "--bench" {
-        let iterations = args[2].parse::<i32>().expect("invalid benchmark iteration count").max(1);
-        run_benchmark(iterations);
+    if args.len() == 4 && args[1] == "--bench" {
+        let iterations = args[3].parse::<i32>().expect("invalid benchmark iteration count").max(1);
+        run_benchmark(&args[2], iterations);
         return;
     }
     for line in io::stdin().lock().lines() {
