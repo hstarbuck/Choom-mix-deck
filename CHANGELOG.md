@@ -1,8 +1,37 @@
 # Changelog
 
+## v0.1.4 — reliability patch candidate
+
+**Status: in development.** This release candidate hardens the first regular CHOOM release without changing the established two-deck playback or AutoMix architecture. Verification claims will be added only after the exact candidate has passed the full Windows and Linux CI matrix.
+
+### Reliability fixes in this candidate
+
+- Uses one shared resident/paged analysis path for deck loading and Library re-analysis. Paged tracks are analysed from their decoded backing file using a bounded 240-second window and decode-budget reservation.
+- Adds a forced-paged regression for Library BPM/key analysis.
+- Restores the pre-brake motor state on brake release, so releasing Brake on a stopped deck does not start playback.
+- Separates tempo-only sync from full tempo-and-beat sync.
+- Makes right-click removal respect the current multi-selection, ask for confirmation and preserve source audio files.
+- Prevents failed BPM analysis from overwriting a manual or previously valid BPM/grid; independent valid key results can still be stored.
+- Adds mono-only master output downmixing.
+- Corrects the stale v0.1.3 README download, version, feature and FFmpeg licensing information.
+- Removes completed one-off source-archive workflow and stale root-level v0.1.1 checksum file; simplifies a redundant shortcut expression.
+
+### Regression coverage added
+
+- Forced-paged 124 BPM file analysis through the shared analysis function.
+- Stopped-deck and playing-deck Brake press/release behaviour.
+- Tempo-only versus full Sync action semantics.
+- Invalid BPM analysis preserving manual BPM and grid.
+- Mono-only output integration.
+
+### Verification
+
+- Pending. This candidate must pass the complete Windows Release build, native self-tests, real-window UI smoke test, staged-package launch/relocation checks, MSVC policy/scanner and MP3 fixture tests, plus Linux plain/ThreadSanitizer/AddressSanitizer/UndefinedBehaviorSanitizer and MP3 fixture checks.
+- No v0.1.4 release asset or checksum is claimed until the exact candidate CI run completes successfully.
+
 ## v0.1.3 — 2026-12-28
 
-**Windows x64 preview release candidate.** This release brings the current AutoMix development line and Library workflow improvements onto the mainline.
+**Published regular Windows x64 release (not a pre-release).** This release brings the current AutoMix development line and Library workflow improvements onto the mainline.
 
 ### AutoMix
 
@@ -26,8 +55,12 @@
 
 ### Verification
 
-- Release-candidate verification is being run against the exact v0.1.3 source revision. Final Windows package details and checksums will be recorded after the tag-triggered build completes.
-- Manual playback testing by the maintainer has reported stable AutoMix progression through a large crate; this does not replace the release CI checks or certify every audio device and file.
+- The tag-triggered [CI run #52241987822](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52241987822) passed both Windows and Linux jobs against the exact v0.1.3 tag commit.
+- Windows native application self-test: **200 passed, 0 failed**; real-window UI smoke, staged-package launch, relocation, dependency checks and ZIP integrity checks passed. MSVC policy/scanner: **67 checks, 0 failed**; MP3 fixtures: **11, 0 failed**.
+- Linux policy/scanner: **67 checks, 0 failed** in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer builds; MP3 fixtures: **11, 0 failed**.
+- Published Windows ZIP: [CHOOM-MIX-DECK-Windows-x64-v0.1.3.zip](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.3/CHOOM-MIX-DECK-Windows-x64-v0.1.3.zip), 45,660,942 bytes; GitHub asset SHA-256: `a65b16f85add8753e2a8fde41a5d3d0e057b6844e6cdc37baa6ba42a613c8e1a`.
+- The Windows package contains FFmpeg 9.1 as a separate executable plus its licence/notice material under `licenses/ffmpeg/` and `THIRD_PARTY_NOTICES.txt`. The bundled FFmpeg build uses GPLv3-enabled configuration; review those notices and applicable GPL obligations before redistributing the package.
+- Maintainer playback tests reported stable AutoMix progression through a large crate. This is valuable manual evidence, not a guarantee for every audio device or source file.
 
 Notable changes to CHOOM MIX DECK are recorded here. This file captures published release history and significant changes made after a published release; it is not a substitute for the current [known limitations and verification status](docs/KNOWN_LIMITATIONS.md).
 
