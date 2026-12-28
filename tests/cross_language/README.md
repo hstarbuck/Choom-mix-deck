@@ -4,9 +4,9 @@
 **Status:** Implemented; awaiting hosted CI execution on this branch.  
 **Purpose:** Compare a Rust standard-library implementation of selected pure AutoMix primitives against the actual C++ production header. This is a reference/verification experiment only; it does not link Rust into CHOOM or alter the application.
 
-## Covered production primitives
+## Covered production logic
 
-- next-or-just-crossed-bar calculation;
+- AutoMix state-machine event transitions, hold/resume, takeover, stop, fail and reset;\n- startup reconciliation for two loaded/playing decks, including programme order and adjacent preloaded tracks;\n- manual-pause classification from loaded/playing/ended/observed state;\n- next-or-just-crossed-bar calculation;
 - octave-aware tempo matching and pitch-range selection;
 - independent OUT/IN transition timing;
 - crate handoff planning, including end-of-sequence behaviour;
@@ -30,7 +30,7 @@ The CI workflow performs these steps on Windows and Ubuntu. Rust unit tests run 
 ## Case generation
 
 The runner uses a fixed random seed and includes explicit boundary cases plus generated cases:
-- beat positions around bar boundaries, negative positions and large positions;
+- exhaustive deck loaded/playing/index combinations for startup reconciliation;\n- all state-machine event sequences through length three plus 1,200 seeded longer sequences;\n- all 16 stopped-deck manual-pause input combinations;\n- beat positions around bar boundaries, negative positions and large positions;
 - BPM values at and beyond supported limits;
 - 600 tempo-matching pairs;
 - 300 independent OUT/IN timing cases;
@@ -38,7 +38,7 @@ The runner uses a fixed random seed and includes explicit boundary cases plus ge
 - envelope progress and invalid durations;
 - 500 transition-window cases.
 
-The runner checks process exit status, output row count and each returned field. A missing row, malformed output, process failure or numerical mismatch fails CI.
+The runner checks process exit status, output row count and each returned field. State acceptance traces are compared as exact string tokens, not numeric approximations. A missing row, malformed output, process failure or numerical mismatch fails CI.
 
 ## Interpretation limits
 
