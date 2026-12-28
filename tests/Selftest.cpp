@@ -497,6 +497,12 @@ void testBrakeAndStart()
     stopped.d.post (Cmd::Brake, 0); stopped.run (0.2);
     check (stopped.d.status.playing.load() && stopped.d.status.speed.load() > 0.95,
            "Vinyl brake: releasing brake restores playback when the motor was running before press");
+
+    stopped.d.post (Cmd::Brake, 1); stopped.run (0.05);
+    stopped.d.post (Cmd::Play); stopped.run (0.05);
+    stopped.d.post (Cmd::Brake, 0); stopped.run (0.1);
+    check (stopped.d.status.playing.load(),
+           "Vinyl brake: an explicit Play command during a brake hold is not undone by the later release");
 }
 
 void testScratch()
