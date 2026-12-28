@@ -71,52 +71,57 @@ def measure_window(window: TrackWindow) -> WindowMeasurements:
 
     frame_bytes = channels * width
     stride = max(1, rate // 11025)
-    samples: list[float] = []
+    channel_samples: list[list[float]] = [[] for _ in range(channels)]
     for frame in range(0, count, stride):
         group_end = min(count, frame + stride)
-        group_sum = 0.0
-        for source_frame in range(frame, group_end):
-            base = source_frame * frame_bytes
-            group_sum += sum(
-                _decode_sample(raw[base + ch * width:base + (ch + 1) * width], width)
-                for ch in range(channels)
-            ) / channels
-        samples.append(group_sum / (group_end - frame))
-    if len(samples) < 1000:
+        for channel in range(channels):
+            group_sum = 0.0
+            for source_frame in range(frame, group_end):
+                base = source_frame * frame_bytes + channel * width
+                group_sum += _decode_sample(raw[base:base + width], width)
+            channel_samples[channel].append(group_sum / (group_end - frame))
+    sample_count = len(channel_samples[0])
+    if sample_count < 1000:
         raise ValueError("window contains too few usable samples")
 
     effective_rate = rate / stride
     alpha = 1.0 - math.exp(-2.0 * math.pi * 150.0 / effective_rate)
-    low = sum_sq = low_sq = peak = 0.0
+    lows = [0.0] * channels
+    previous = [0.0] * channels
+    sum_sq = low_sq = peak = 0.0
     crossings = 0
     envelope: list[float] = []
-    bin_size = max(1, len(samples) // 8)
+    bin_size = max(1, sample_count // 8)
     bin_sq = bin_count = 0
-    previous = 0.0
-    for index, sample in enumerate(samples):
-        low += alpha * (sample - low)
-        sum_sq += sample * sample
-        low_sq += low * low
-        peak = max(peak, abs(sample))
-        if index and ((sample >= 0) != (previous >= 0)):
-            crossings += 1
-        previous = sample
-        bin_sq += sample * sample
+    for index in range(sample_count):
+        frame_energy = 0.0
+        for channel in range(channels):
+            sample = channel_samples[channel][index]
+            lows[channel] += alpha * (sample - lows[channel])
+            frame_energy += sample * sample
+            low_sq += lows[channel] * lows[channel]
+            peak = max(peak, abs(sample))
+            if index and ((sample >= 0) != (previous[channel] >= 0)):
+                crossings += 1
+            previous[channel] = sample
+        frame_energy /= channels
+        sum_sq += frame_energy
+        bin_sq += frame_energy
         bin_count += 1
         if bin_count == bin_size and len(envelope) < 7:
             envelope.append(math.sqrt(bin_sq / bin_count))
             bin_sq = bin_count = 0
     if bin_count:
         envelope.append(math.sqrt(bin_sq / bin_count))
-    rms = math.sqrt(sum_sq / len(samples))
-    low_rms = math.sqrt(low_sq / len(samples))
+    rms = math.sqrt(sum_sq / sample_count)
+    low_rms = math.sqrt(low_sq / (sample_count * channels))
     if rms < 1e-7:
         raise ValueError("silent window cannot provide useful feature evidence")
     return WindowMeasurements(
         rms=rms,
         low_band_rms=low_rms,
         low_band_share=min(1.0, low_rms / rms),
-        zero_crossing_rate=crossings / max(1, len(samples) - 1),
+        zero_crossing_rate=crossings / max(1, channels * (sample_count - 1)),
         crest_factor=peak / rms,
         rms_envelope=tuple(envelope),
         confidence=min(0.70, 0.40 + 0.03 * min(window.duration_seconds, 10.0)),
