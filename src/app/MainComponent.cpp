@@ -205,6 +205,7 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     autoMixNextRequested = false;
     autoMixTempoMatched = false;
     autoMixLateWindowRecovery = false;
+    autoMixLateWindowRecovery = false;
     autoMixPrerollStartMs = 0;
     autoMixAlignmentStableTicks = 0;
     autoMixControlSnapshotValid = false;
