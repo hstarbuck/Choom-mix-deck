@@ -54,6 +54,16 @@ Decisions are append-only. Superseded decisions remain visible with a link to th
 
 **Next evidence required:** Per-primitive timing breakdown and a controlled local Windows repeat. Production integration remains blocked pending a concrete benefit and a separate architecture decision.
 
+## DEC-005 — Rust performance is primitive- and platform-dependent
+
+**Status:** Accepted observation; no production adoption  
+**Date:** 2026-12-28  
+**Evidence:** Per-primitive Release-mode run [#52262517169](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52262517169), with seven paired trials of five million iterations per primitive and exact checksum agreement.
+
+**Finding:** On Ubuntu, Rust was slower for bar-boundary calculation (1.301x) and OUT/IN timing (1.119x), but faster for tempo matching (0.845x), handoff (0.788x), fade envelope (0.717x) and transition window (0.683x). On Windows, Rust was faster for all six measured primitives, with ratios from 0.857x to 0.417x. The compiler paths differ (GCC/MSVC versus LLVM), so this is not a language-wide result.
+
+**Decision:** No blanket port and no production adoption. Keep C++ as the baseline. The next useful evidence is controlled local Windows repetition and profiling to explain the primitive-level differences. Integration overhead remains unmeasured.
+
 ## Pending decisions
 
 - Whether Rust adds measurable value beyond C++ for pure AutoMix planning and verification.
