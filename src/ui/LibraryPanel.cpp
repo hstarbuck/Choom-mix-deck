@@ -341,8 +341,6 @@ void LibraryPanel::removeSelectedRows()
 {
     if (wallMode) return;
     const auto selected = table.getSelectedRows();
-    if (selected.size() == 0) return;
-
     juce::StringArray paths;
     for (int i = 0; i < selected.size(); ++i)
     {
@@ -350,10 +348,14 @@ void LibraryPanel::removeSelectedRows()
         if (row >= 0 && row < (int) view.size())
             paths.addIfNotAlreadyThere (view[(size_t) row]->path);
     }
-    if (paths.isEmpty()) return;
+    confirmAndRemovePaths (paths);
+}
 
+void LibraryPanel::confirmAndRemovePaths (const juce::StringArray& paths)
+{
+    if (paths.isEmpty()) return;
     auto* alert = new juce::AlertWindow ("Remove tracks from CHOOM?",
-        "Remove " + juce::String (paths.size()) + " selected track(s) from the library?\n\n"
+        "Remove " + juce::String (paths.size()) + " selected track(s) from the library?\\n\\n"
         "Your audio files will NOT be deleted from your computer.",
         juce::MessageBoxIconType::WarningIcon);
     alert->addButton ("Remove from library", 1);
