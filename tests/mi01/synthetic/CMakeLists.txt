@@ -13,8 +13,9 @@ FetchContent_MakeAvailable(juce)
 
 add_executable(mi01_synthetic_baseline
   main.cpp
-  ../../src/analysis/BpmAnalyzer.cpp)
-target_include_directories(mi01_synthetic_baseline PRIVATE ../../src)
+  "${CMAKE_CURRENT_LIST_DIR}/../../../src/analysis/BpmAnalyzer.cpp")
+target_include_directories(mi01_synthetic_baseline PRIVATE
+  "${CMAKE_CURRENT_LIST_DIR}/../../../src")
 target_compile_definitions(mi01_synthetic_baseline PRIVATE
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
   JUCE_STRICT_REFCOUNTEDPOINTER=1)
