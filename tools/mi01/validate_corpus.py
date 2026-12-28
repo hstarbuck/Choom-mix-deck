@@ -173,6 +173,29 @@ def validate_manifest(manifest: dict[str, Any], audio_root: Path) -> dict[str, A
                          f"{ap}.mapping_status must be verified before evaluation", errors)
                 _require(annotation.get("audio_sha256") == digest,
                          f"{ap}.audio_sha256 must match the asset audio hash", errors)
+                annotation_rights = annotation.get("rights")
+                if not isinstance(annotation_rights, dict):
+                    errors.append(f"{ap}.rights must be an object with its own annotation licence")
+                    annotation_rights = {}
+                for field in ("license_id", "license_url", "attribution"):
+                    _require(isinstance(annotation_rights.get(field), str) and
+                             bool(annotation_rights.get(field, "").strip()),
+                             f"{ap}.rights.{field} is required", errors)
+                for field in ("commercial_use", "modification", "redistribution"):
+                    value = annotation_rights.get(field)
+                    _require(isinstance(value, str) and value in RIGHTS_VALUES and value != "unknown",
+                             f"{ap}.rights.{field} must be explicitly yes or no", errors)
+                classification = annotation_rights.get("classification")
+                _require(isinstance(classification, str) and classification in CLASSIFICATIONS and
+                         classification != "excluded",
+                         f"{ap}.rights.classification must be redistributable, research_only or local_only", errors)
+                if annotation_rights.get("license_id") == "CC-BY-NC-4.0":
+                    _require(annotation_rights.get("commercial_use") == "no",
+                             f"{ap}: CC-BY-NC-4.0 must declare commercial_use=no", errors)
+                if annotation_rights.get("license_id") == "CC-BY-NC-ND-4.0":
+                    _require(annotation_rights.get("commercial_use") == "no" and
+                             annotation_rights.get("modification") == "no",
+                             f"{ap}: CC-BY-NC-ND-4.0 must declare commercial_use=no and modification=no", errors)
 
     return {
         "schema_version": 1,
