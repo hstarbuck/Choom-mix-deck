@@ -1,0 +1,41 @@
+# MI-01 local corpus validator
+
+The validator checks the evidence manifest and local audio files without uploading or decoding audio. It is intentionally strict: unknown rights, unverified annotation mappings, file-hash mismatches, path traversal and artist/composition leakage fail validation.
+
+## Run
+
+From the repository root:
+
+```text
+python tools/mi01/validate_corpus.py --manifest path/to/corpus-manifest.json --audio-root path/to/local-audio --json-report path/to/validation-report.json
+```
+
+Exit code is 0 only when the manifest is valid; invalid manifests return 2. The report contains per-corpus counts, errors and licence warnings. The validator does not decide whether a licence interpretation is legally correct: a human rights review must populate the manifest accurately before the validator can enforce it.
+
+## Manifest contract
+
+Root fields:
+
+- `schema_version`: integer `1`.
+- `corpus_id`, `corpus_version`: stable identifiers.
+- `purpose`: `noncommercial_research` for this isolated MI-01 workstream.
+- `assets`: non-empty array of asset records.
+
+Each asset:
+
+- `asset_id`: unique stable identifier.
+- `source`: `dataset`, `dataset_version`, `source_id`, `source_url`.
+- `file`: root-relative `path`, exact lowercase SHA-256, positive `duration_seconds`, positive integer `sample_rate_hz`, positive integer `channels`.
+- `rights`: `license_id`, `license_url`, exact `attribution`, explicit `commercial_use`, `modification`, `redistribution` values (`yes` or `no`; `unknown` is rejected), and `classification` (`redistributable`, `research_only` or `local_only`).
+- `artist_id`, `composition_id`: stable grouping keys used to prevent leakage across splits.
+- `split`: `development`, `validation` or `held_out`.
+- `annotations`: array of records with `scheme`, `version`, `source_id`, `audio_sha256` and `mapping_status`. Evaluation requires `mapping_status=verified` and an annotation hash identical to the audio hash.
+
+The validator has explicit guardrails for RWC's CC BY-NC 4.0 and UnmixDB's CC BY-NC-ND 4.0 declarations. A no-derivatives warning is emitted for UnmixDB-style material; the validator does not grant permission to publish transformed or derived outputs.
+
+## Important boundaries
+
+- Test fixture byte strings exercise manifest logic only; they are not audio-analysis results.
+- A passing validator proves manifest integrity and policy-field completeness, not that the source licence has been interpreted correctly, that annotations are musically accurate, or that the audio itself has been analysed.
+- Audio remains local and outside Git.
+- The manifest is not frozen or accepted as an evaluation corpus until all exact source IDs, licences, file hashes, annotation mappings and artist-disjoint splits are independently reviewed.
