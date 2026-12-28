@@ -306,7 +306,7 @@ bool DeckController::syncTempoForAutoMix (double masterBpm)
     return true;
 }
 
-void DeckController::syncTempo()
+void DeckController::syncTempoOnly()
 {
     auto& other = audio.deck (1 - index);
     const double ob = other.effectiveBpm(), mb = engine.gridBpm.load();
@@ -336,6 +336,12 @@ void DeckController::syncTempo()
         if (std::abs (needed) <= ranges[i] * 0.995) { ri = i; break; }
     P ("range").setActual ((float) ri);
     P ("pitch").setActual ((float) clampv (needed / ranges[ri], -1.0, 1.0));
+}
+
+
+void DeckController::syncTempo()
+{
+    syncTempoOnly();
     engine.post (Cmd::SyncBeat);
 }
 
