@@ -109,7 +109,18 @@ MainComponent::MainComponent()
     {   // audio: restore the saved device, fall back to the default, else run a silent clock so the UI and engine stay alive
         std::unique_ptr<juce::XmlElement> audioXml;
         if (auto st = juce::XmlDocument::parse (appDataDir().getChildFile ("state.xml"))) if (auto* a = st->getChildByName ("Audio")) if (auto* dv = a->getFirstChildElement()) audioXml = std::make_unique<juce::XmlElement> (*dv);
-        const auto err = deviceManager.initialise (0, 2, audioXml.get(), true);
+        // Older saved states may pin the device to stereo. Keep the selected
+        // device/rate, but let JUCE enable its default output set (up to 8
+        // channels) so 5.1/7.1 devices can actually be opened.
+        if (audioXml != nullptr) audioXml->removeAttribute ("audioDeviceOutChans");
+        auto err = deviceManager.initialise (0, 8, audioXml.get(), true);
+        if (err.isNotEmpty())
+        {
+            // Preserve compatibility with devices that expose stereo only.
+            const auto stereoError = deviceManager.initialise (0, 2, audioXml.get(), true);
+            if (stereoError.isEmpty()) err.clear();
+            else err = stereoError;
+        }
         if (err.isNotEmpty()) { toast.setText ("Audio: " + err, juce::dontSendNotification); toastTicks = 200; }
         deviceManager.addAudioCallback (this);
         if (deviceManager.getCurrentAudioDevice() == nullptr) { engine.prepare (48000.0, 480); silent.e = &engine; silent.startTimer (10); }
