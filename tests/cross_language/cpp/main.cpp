@@ -1,5 +1,8 @@
 #include "engine/AutoMixCore.h"
 #include <cmath>
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -7,8 +10,37 @@
 
 using namespace choom;
 
-int main()
+int main (int argc, char** argv)
 {
+    if (argc == 3 && std::string(argv[1]) == "--bench")
+    {
+        const int iterations = std::max(1, std::atoi(argv[2]));
+        double checksum = 0.0;
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < iterations; ++i)
+        {
+            const double beat = (i % 1000000) / 1000.0 - 8.0;
+            const double master = 20.0 + ((i * 37) % 380000) / 1000.0;
+            const double track = 20.0 + ((i * 53) % 380000) / 1000.0;
+            const auto tempo = calculateAutoMixTempoMatch(master, track);
+            const auto timing = calculateAutoMixTiming({1 + i % 32, 1 + (i * 7) % 32, 4},
+                60.0 + ((i * 29) % 120000) / 1000.0, 60.0 + ((i * 31) % 120000) / 1000.0);
+            const auto handoff = makeAutoMixHandoffPlan(i % 2, i % 51 - 1, 50);
+            const double progress = autoMixEnvelopeProgress((i % 1000) / 1000.0, 0.1 + (i % 3000) / 100.0);
+            const double envelope = autoMixOutgoingGain(progress) + autoMixIncomingGain(progress);
+            const auto window = evaluateAutoMixTransitionWindow(0.5 + (i % 8000) / 100.0, beat,
+                60.0 + ((i * 17) % 120000) / 1000.0, 4, 0.15, 1.0 + (i % 3200) / 100.0);
+            checksum += autoMixSecondsToNextOrJustCrossedBar(beat, master, 4, 0.15)
+                + (tempo.valid ? tempo.pitch : 0.0) + tempo.effectiveBpm * 0.0001
+                + timing.outgoingSeconds * 0.001 + timing.incomingSeconds * 0.001
+                + handoff.nextIndex * 0.00001 + (handoff.hasNext ? 0.0001 : 0.0)
+                + envelope * 0.01 + window.delaySeconds * 0.001
+                + window.scheduledOutSeconds * 0.001 + (window.canSchedule ? 0.0001 : 0.0);
+        }
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        std::cout << std::setprecision(17) << "BENCH " << iterations << ' ' << seconds << ' ' << checksum << std::endl;
+        return 0;
+    }
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     std::cout << std::setprecision(17);
