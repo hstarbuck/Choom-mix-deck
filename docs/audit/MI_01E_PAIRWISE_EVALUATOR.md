@@ -53,7 +53,7 @@ The module supports explicit feature-family ablation. This enables later compari
 - B3 full candidate: all available evidence families;
 - per-family ablations: remove one family at a time and measure the change.
 
-The present implementation provides the scoring mechanism only. It does not yet implement or claim a complete B1/B2/B3 experiment because the underlying feature extractors and human reference labels do not exist.
+The offline runner now executes the current feature extractor and evaluator over a local JSONL candidate-window manifest, emits ranked/explained JSONL, and supports feature-family ablations. It enforces root-contained audio paths, strict schema fields, unique candidate IDs and bounded input records. It does not yet implement complete B1/B2/B3 comparisons or human-reference labels.
 
 ## Tests
 
@@ -67,7 +67,7 @@ The evaluator unit tests cover:
 - stable ranking with excluded candidates retained;
 - malformed values and invalid durations.
 
-Ten additional extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, matched window durations, window bounds, silence rejection, stereo phase-cancellation resistance, low-band sensitivity, transition-edge energy sensitivity and supplied grid-phase sensitivity. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
+Ten extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, matched window durations, window bounds, silence rejection, stereo phase-cancellation resistance, low-band sensitivity, transition-edge energy sensitivity and supplied grid-phase sensitivity. Five runner tests additionally cover deterministic local ranking, path containment, strict schema versioning, unknown-field rejection, duplicate IDs and ablation reporting. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
 
 ## Evidence still required
 
