@@ -74,6 +74,16 @@ Decisions are append-only. Superseded decisions remain visible with a link to th
 
 **Reopen only if:** A concrete future Field interaction cannot be delivered economically in JUCE and a full native-versus-TypeScript comparison can be run against the same acceptance criteria.
 
+## DEC-007 — Rust reproduces selected AutoMix state and startup rules
+
+**Status:** Accepted parity finding; no production adoption  
+**Date:** 2026-12-28  
+**Evidence:** [Workflow #52263195536](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52263195536), tested commit `628306b0a2a9873937d63fcc409738980f7271d0`. Windows and Ubuntu each passed 7,458 deterministic differential cases, including state-machine event traces, startup reconciliation, manual-pause classification and the previously tested pure timing primitives.
+
+**Decision:** Accept behavioural parity for the covered pure AutoMixCore functions and state/startup rules. This reduces uncertainty about Rust as an isolated reference implementation, but does not establish full AutoMix controller parity, async deck-loading behaviour, live playback safety or an integration benefit.
+
+**Next evidence required:** Only pursue broader Rust orchestration if a concrete CHOOM engineering problem justifies it. Such work must test message-thread scheduling and asynchronous deck loading against the real application controller, with live playback and audio-thread safety separately verified.
+
 ## Pending decisions
 
 - Whether Rust adds measurable value beyond C++ for pure AutoMix planning and verification.
