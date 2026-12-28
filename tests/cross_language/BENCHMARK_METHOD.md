@@ -1,7 +1,7 @@
 # RUST-02 — Matched release microbenchmark method
 
 **Labels:** AUDIT-RUST, AUDIT-QUALITY  
-**Status:** Initial run invalidated for optimization asymmetry; rerun required.
+**Status:** Corrected cross-platform screening run passed; per-primitive follow-up required.
 
 ## Workload
 
@@ -11,7 +11,7 @@ Each platform warms both executables, then runs seven paired trials with alterna
 
 ## Optimization parity correction
 
-The first run (#52261710123) passed workload checksum validation but is **not accepted as comparative performance evidence**. Inspection found that the Rust release profile enabled link-time optimization while the C++ Release target did not. That gave Rust a stronger optimization configuration. The Rust release profile has now had LTO disabled to remove that asymmetry. The next run must be treated as the first candidate benchmark result under the corrected configuration.
+The first run (#52261710123) passed workload checksum validation but is **not accepted as comparative performance evidence** because Rust had link-time optimization enabled while the C++ Release target did not. The corrected run (#52261953587) disabled Rust LTO. Both OS jobs passed; raw results and toolchain metadata are retained in `docs/audit/results/RUST-02.json`. The observed Rust/C++ median ratios were 0.834 on Ubuntu and 0.567 on Windows. These are screening results only; see `docs/audit/RUST_BENCHMARK_RESULTS.md`.
 
 ## Interpretation limits
 
@@ -20,3 +20,7 @@ The first run (#52261710123) passed workload checksum validation but is **not ac
 - The loop is a pure-computation microbenchmark, not an audio callback or full AutoMix playback benchmark.
 - A result is specific to this workload and toolchain. It cannot establish that Rust is generally faster than C++.
 - No performance-based production decision is allowed from a single hosted-runner sample. If a material difference appears, repeat on a controlled local machine and test the actual candidate integration cost.
+
+## Next required experiment
+
+Split the composite loop into per-primitive measurements. A combined result cannot identify the source of the timing difference. Do not use these results to justify production integration until the per-primitive results and a controlled local Windows repeat have been reviewed.
