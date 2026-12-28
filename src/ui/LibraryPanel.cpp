@@ -339,7 +339,7 @@ void LibraryPanel::removeSelectedRows()
     alert->addButton ("Remove from library", 1);
     alert->addButton ("Cancel", 0);
     juce::Component::SafePointer<LibraryPanel> safe (this);
-    alert->enterModalState (true, juce::ModalCallbackFunction::create ([safe, alert, paths] (int result)
+    alert->enterModalState (true, juce::ModalCallbackFunction::create ([safe, paths] (int result)
     {
         if (result != 1 || safe == nullptr) return;
         for (const auto& path : paths) safe->lib.remove (path);
@@ -818,7 +818,16 @@ void LibraryPanel::resized()
     loadB.setBounds (inner.getX() + halfWidth + buttonGap, loadY, halfWidth, actionHeight);
     wallGoodBtn.setVisible (wallMode && wallSetupComplete); wallBadBtn.setVisible (wallMode && wallSetupComplete);
     loadA.setVisible (! wallMode || wallSetupComplete); loadB.setVisible (! wallMode || wallSetupComplete);
-    table.setBounds (r);
+    auto tableArea = r;
+    auto listActions = tableArea.removeFromBottom (30);
+    listActions.removeFromTop (4);
+    selectAllBtn.setBounds (listActions.removeFromLeft (104).reduced (1));
+    clearSelectionBtn.setBounds (listActions.removeFromLeft (76).reduced (1));
+    removeSelectedBtn.setBounds (listActions.removeFromLeft (158).reduced (1));
+    selectAllBtn.setVisible (! wallMode);
+    clearSelectionBtn.setVisible (! wallMode);
+    removeSelectedBtn.setVisible (! wallMode);
+    table.setBounds (tableArea);
     table.setVisible (! wallMode);
 }
 void LibraryPanel::mouseDown (const juce::MouseEvent& e)
