@@ -1,0 +1,137 @@
+{
+  "experiment": "RUST-02",
+  "workflow_run": "https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52261953587",
+  "tested_commit": "e1c2f9cdeae59de7412811985617bffa39aaa774",
+  "optimization_parity": "Rust release LTO disabled; C++ and Rust built in Release mode. Rust release codegen-units=1. Windows C++ compiler MSVC 19.44.35230.0; Ubuntu C++ compiler GCC 13.3.0. rustc 1.101.0 / LLVM 23.1.8 on both. CMake 3.31.6.",
+  "methodology": {
+    "iterations_per_trial": 500000,
+    "trials": 7,
+    "warmup_iterations_per_implementation": 25000,
+    "process_startup_included": false,
+    "paired_order": "alternating C++/Rust first position each trial",
+    "checksum": "All paired checksums exactly matched: 442145.6697054016."
+  },
+  "platforms": [
+    {
+      "os": "Ubuntu 24.04",
+      "machine": "x86_64",
+      "processor": "x86_64",
+      "logical_cpu_count": 4,
+      "python": "3.12.16",
+      "cpp_compiler": "GCC 13.3.0",
+      "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+      "llvm": "23.1.8",
+      "cpp_median_seconds": 0.043774076,
+      "rust_median_seconds": 0.036479785,
+      "median_rust_over_cpp": 0.8336810619177224,
+      "raw_trials": [
+        {
+          "trial": 1,
+          "cpp": 0.043774076,
+          "rust": 0.040412083,
+          "ratio": 0.9231967112224139
+        },
+        {
+          "trial": 2,
+          "cpp": 0.043782898,
+          "rust": 0.036446615,
+          "ratio": 0.8324395292426737
+        },
+        {
+          "trial": 3,
+          "cpp": 0.043726033,
+          "rust": 0.03646355,
+          "ratio": 0.8339094012941901
+        },
+        {
+          "trial": 4,
+          "cpp": 0.043782734,
+          "rust": 0.036488739,
+          "ratio": 0.8334047617949122
+        },
+        {
+          "trial": 5,
+          "cpp": 0.043857324,
+          "rust": 0.036479785,
+          "ratio": 0.8317831931560621
+        },
+        {
+          "trial": 6,
+          "cpp": 0.043735368,
+          "rust": 0.036855928,
+          "ratio": 0.84270304985201
+        },
+        {
+          "trial": 7,
+          "cpp": 0.043659051,
+          "rust": 0.036397724,
+          "ratio": 0.8336810619177224
+        }
+      ]
+    },
+    {
+      "os": "Windows Server 2022",
+      "machine": "AMD64",
+      "processor": "AMD64 Family 25 Model 1 Stepping 1, AuthenticAMD",
+      "logical_cpu_count": 4,
+      "python": "3.12.10",
+      "cpp_compiler": "MSVC 19.44.35230.0",
+      "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+      "llvm": "23.1.8",
+      "cpp_median_seconds": 0.1647756,
+      "rust_median_seconds": 0.0935721,
+      "median_rust_over_cpp": 0.5674323140076565,
+      "raw_trials": [
+        {
+          "trial": 1,
+          "cpp": 0.1645269,
+          "rust": 0.0937418,
+          "ratio": 0.5697657951374516
+        },
+        {
+          "trial": 2,
+          "cpp": 0.1670089,
+          "rust": 0.0933578,
+          "ratio": 0.5589989515528814
+        },
+        {
+          "trial": 3,
+          "cpp": 0.1651938,
+          "rust": 0.0937203,
+          "ratio": 0.5673354568997142
+        },
+        {
+          "trial": 4,
+          "cpp": 0.1653498,
+          "rust": 0.0934911,
+          "ratio": 0.5654140494878132
+        },
+        {
+          "trial": 5,
+          "cpp": 0.1643768,
+          "rust": 0.0936471,
+          "ratio": 0.5697099590696497
+        },
+        {
+          "trial": 6,
+          "cpp": 0.1645461,
+          "rust": 0.0935721,
+          "ratio": 0.5686679903078834
+        },
+        {
+          "trial": 7,
+          "cpp": 0.1647756,
+          "rust": 0.093499,
+          "ratio": 0.5674323140076565
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Synthetic pure-computation workload; not live AutoMix or audio callback timing.",
+    "Hosted virtual runners; results are specific to these OS/compiler/CPU combinations.",
+    "Combined workload does not isolate which primitive accounts for the observed difference.",
+    "Does not include FFI, IPC, packaging, service lifecycle, or production integration overhead.",
+    "No production performance conclusion is approved."
+  ]
+}
