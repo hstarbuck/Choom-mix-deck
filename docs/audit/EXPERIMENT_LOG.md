@@ -185,3 +185,8 @@ The protocol sets pilot, development and held-out minimum targets; artist/compos
 ### MI-01 next execution gate
 
 Before feature extraction: verify the exact UnmixDB Zenodo record and file-level provenance, create a rights-reviewed RWC item manifest, map RWC annotation IDs to exact audio versions, and produce a deterministic local corpus validator. Only then can MI-01C establish a reproducible baseline. Do not upload audio to Git or treat non-commercial RWC material as cleared for commercial product use.
+
+
+### MI-01A rights correction — UnmixDB record inspection
+
+Direct inspection of the Zenodo record (DOI 10.5281/zenodo.1422385) confirms its declared licence is **CC BY-NC-ND 4.0**, not a generic unrestricted Creative Commons licence. The record describes automatically generated, beat-synchronous mixes with source-track, cue-point, BPM and speed-factor ground truth. This makes it technically valuable for read-only transition reconstruction, but its non-commercial and no-derivatives terms materially constrain use. MI-01A now treats UnmixDB as a conditional local research input only; no adapted audio, repackaged audio or derivative mixes may be redistributed under this plan. This correction is retained explicitly rather than silently relying on the source repository's shorter description.
