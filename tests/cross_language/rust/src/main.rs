@@ -173,7 +173,7 @@ fn main() {
         let out = match p[0] {
             "startup" => { let r=startup([i(1),i(2)],[i(3)!=0,i(4)!=0],[i(5)!=0,i(6)!=0],i(7)); format!("{} {} {} {} {} {}",r.0,r.1,r.2,r.3,if r.4 {1}else{0},if r.5 {1}else{0}) },
             "pause" => format!("{}",if stopped_deck_is_manual_pause(i(1)!=0,i(2)!=0,i(3)!=0,i(4)!=0) {1}else{0}),
-            "state" => { let count=i(1) as usize; if count<1 || count>32 || p.len()!=count+2 { panic!("invalid state event count"); } let mut machine=StateMachine::new(); let mut accepted=String::new(); for n in 0..count { let event=i(2+n); if !(0..=10).contains(&event) { panic!("invalid state event"); } accepted.push(if machine.apply(event) {'1'} else {'0'}); } format!("{} {}",machine.current,accepted) },
+            "state" => { let count=i(1) as usize; if count<1 || count>32 || p.len()!=count+2 { panic!("invalid state event count"); } let mut machine=StateMachine::new(); let mut accepted=String::new(); for n in 0..count { let event=i(2+n); if !(0..=10).contains(&event) { panic!("invalid state event"); } accepted.push(if machine.apply(event) {'1'} else {'0'}); } format!("{} b{}",machine.current,accepted) },
             "nextbar" => fmt(next_bar(n(1),n(2),i(3),n(4))),
             "tempo" => { let (v,r,p,e)=tempo(n(1),n(2)); format!("{} {} {} {}",if v {1}else{0},r,fmt(p),fmt(e)) },
             "timing" => { let (v,o,inc,ov)=timing(i(1),i(2),i(3),n(4),n(5)); format!("{} {} {} {}",if v {1}else{0},fmt(o),fmt(inc),fmt(ov)) },
