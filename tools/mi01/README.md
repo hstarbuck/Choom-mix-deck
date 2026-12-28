@@ -54,3 +54,23 @@ The audio root may contain nested folders; each RWC WAV filename must resolve un
 The builder labels both audio and curated beat annotations as CC BY-NC 4.0 research-only inputs. It does not include the original AIST archive annotations, whose README carries separate research-only/no-redistribution restrictions. The generated manifest is still a local candidate: run the validator and independently review every source/licence mapping before freezing any evaluation split.
 
 The builder and validator use only Python's standard library. WAV files are read for header metadata and hashing; this step does not perform beat tracking, musical analysis or transition evaluation.
+
+## Run an offline pairwise transition experiment
+
+The MI-01E runner reads a local JSONL candidate manifest, opens the referenced WAV windows under an explicit audio root, measures pairwise feature proxies, ranks candidates and writes an explained JSONL report. It does not upload audio, contact a service, or touch CHOOM playback.
+
+```text
+python -m tools.mi01.run_pairwise_experiment --input path/to/candidates.jsonl --audio-root path/to/local-audio --output path/to/ranked-results.jsonl
+```
+
+Optional feature-family ablations can be repeated, for example:
+
+```text
+python -m tools.mi01.run_pairwise_experiment --input path/to/candidates.jsonl --audio-root path/to/local-audio --output path/to/no-bass-results.jsonl --ablate low_frequency
+```
+
+Each non-empty input line is one JSON object with schema_version 1, unique candidate and track IDs, positive overlap_seconds, usable_audio_seconds, and outgoing / incoming window objects. Each window has a root-relative WAV path, start_seconds, duration_seconds (4–60 seconds), bpm, grid_offset_seconds, and optional phrase_bars (default 8). Optional hard_failures and risks are arrays of non-empty strings. Unknown fields, duplicate candidate IDs, path traversal, paths resolving outside the audio root, invalid numeric values and malformed records fail closed.
+
+Output rows contain rank (null for excluded/abstained candidates), uncalibrated score, feature coverage, confidence, per-family components, risks, hard failures and explanation. The runner preserves explicit abstention. It does not interpret scores as probabilities or make a recommendation about what a DJ should play.
+
+The runner's tests use generated local PCM fixtures and verify deterministic ranking, path containment, strict schema handling, duplicate-ID rejection and recorded ablations. They do not validate musical preference. Only use audio whose rights permit the intended research and keep it outside Git.
