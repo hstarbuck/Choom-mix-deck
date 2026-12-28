@@ -104,5 +104,34 @@
     "Ratios are specific to hosted runners and compiler/toolchain combinations; they are not language-intrinsic results.",
     "The combined RUST-02 benchmark is superseded for diagnostic purposes by this per-primitive breakdown.",
     "No production adoption or audio callback claim follows from these measurements."
-  ]
+  ],
+  "repeat_run": {
+    "workflow_run": "https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52263195536",
+    "tested_commit": "628306b0a2a9873937d63fcc409738980f7271d0",
+    "note": "Independent second hosted-runner execution of the same six per-primitive workloads, with the expanded state/startup differential suite. Ratios are directionally consistent with the first RUST-03 run; exact medians differ by hosted runner load/image.",
+    "platforms": [
+      {
+        "os": "Ubuntu 24.04",
+        "ratios_rust_over_cpp": {
+          "nextbar": 1.167,
+          "tempo": 0.753,
+          "timing": 1.298,
+          "handoff": 0.786,
+          "envelope": 0.659,
+          "window": 0.831
+        }
+      },
+      {
+        "os": "Windows Server 2022",
+        "ratios_rust_over_cpp": {
+          "nextbar": 0.885,
+          "tempo": 0.636,
+          "timing": 0.591,
+          "handoff": 0.438,
+          "envelope": 0.544,
+          "window": 0.491
+        }
+      }
+    ]
+  }
 }
