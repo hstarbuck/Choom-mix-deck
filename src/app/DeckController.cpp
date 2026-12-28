@@ -73,7 +73,7 @@ void DeckController::loadFile (const juce::File& f)
         }
         const bool paged = t->audio.getNumSamples() == 0;
         Analysis a = cached;
-        if (! haveCache)
+        if (! paged && ! haveCache)
         {
             state->status.store (2, std::memory_order_release);
             BpmAnalyzer::analyseTrack (*t, *fm, a, cancelled);
