@@ -1,0 +1,41 @@
+# Cross-Language Workshop Decision Log
+
+Decisions are append-only. Superseded decisions remain visible with a link to the replacement.
+
+## DEC-000 — Preserve the native baseline
+
+**Status:** Accepted  
+**Date:** 2026-12-28  
+**Decision:** Keep C++17/JUCE 8 as the sole production application and real-time audio foundation during the exploration. Do not rewrite or move playback, device I/O, recording, deck transport, effects, crossfader or AutoMix execution into another runtime as part of this audit.
+
+**Evidence:** The current architecture has explicit audio-thread, message-thread and bounded worker ownership. The callback is designed to avoid blocking locks, file I/O, allocation and worker waits. The project has a Windows application build, native self-tests, UI smoke checks and Linux sanitizer/fixture CI.
+
+**Consequences:** Alternative languages must first operate as isolated research/reference tools or bounded off-thread services. Any proposed production boundary requires its own decision record and integration tests.
+
+## DEC-001 — Establish a multi-language investigation, not a rewrite
+
+**Status:** Accepted  
+**Date:** 2026-12-28  
+**Decision:** Evaluate Rust, Python and TypeScript against concrete CHOOM problems. Include explicit rejection as a successful outcome.
+
+**Rationale:** Each language may offer a distinct benefit, but every additional runtime creates build, packaging, debugging, security, failure and maintenance costs. No production benefit has yet been demonstrated.
+
+**Consequences:** Candidate scores remain blank until measured. No candidate receives a production role based on intuition alone.
+
+## DEC-002 — Use an audit namespace branch
+
+**Status:** Accepted  
+**Date:** 2026-12-28  
+**Decision:** Store the workshop on `audit/cross-language-workshop`, based on the verified v0.1.4 main commit.
+
+**Rationale:** The repository already contains branches under `audit/*`; Git ref naming prevents creating a branch literally named `audit` while that namespace is in use. The nested branch preserves the audit namespace and avoids altering existing audit work.
+
+**Base:** `28da2ff226e79f7e96fcc6fdbd39b7a2bdec9901`
+
+## Pending decisions
+
+- Whether Rust adds measurable value beyond C++ for pure AutoMix planning and verification.
+- Whether Python improves musical analysis or recommendation quality enough to justify a runtime.
+- Whether TypeScript solves a concrete CHOOM interaction problem better than native JUCE.
+- Whether any interop boundary is justified and, if so, whether FFI or a separate process is safer.
+- Whether any experiment merits a production implementation proposal.
