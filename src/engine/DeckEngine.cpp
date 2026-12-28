@@ -112,7 +112,7 @@ void DeckEngine::drainCommands()
         status.autoMixSourceReady.store (false, std::memory_order_release);
         status.autoMixAdvancedFrames.store (0.0, std::memory_order_release);
         autoMixReleaseSample.store (std::numeric_limits<std::uint64_t>::max(), std::memory_order_release);
-        pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; cuePreview = false; hotPreview = -1;
+        pos = request->startFrame; speed = sv = 0; motorOn = false; braking = false; brakeWasMotorOn = false; cuePreview = false; hotPreview = -1;
         loopOn = false; loopIn = loopOut = -1; ghostLeft = 0;
         status.trackFrames.store ((double) p->numFrames); status.trackSR.store (p->sampleRate);
         status.loaded.store (p->numFrames > 0); status.ended.store (false); status.sourceMisses.store (0); status.sourceFailure.store (false);
