@@ -48,7 +48,7 @@ The experiment uses three explicitly separated evidence layers.
 
 Purpose: test time-varying features against independently annotated real music.
 
-- Initial source: RWC 2.0 Popular subset (RWC-P) and selected Genre/Jazz material where relevant.
+- Initial mapping pilot: RWC 2.0 Popular subset (RWC-P), whose current metadata labels the subset as Popular / J-pop. This is a narrow Japanese-pop pilot, not a genre-diverse evaluation set. Add RWC-G/J/R only after their one-to-one audio/annotation mappings are verified; do not generalize results from RWC-P alone.
 - Keep audio outside Git; record dataset version, subset, source identifier, file hash, duration, sample rate, channels, exact licence, attribution and local relative path.
 - Use the CC BY-NC 4.0 preprocessed beat/chord annotations where available. The beat CSV contract is semicolon-separated — beat time in seconds and a downbeat flag — and the RWCID-to-filename mapping is documented. Treat the AIST archive as a separately restricted source: its own README says research-only and no redistribution without prior permission. Do not copy those archive files into CHOOM or this repository unless permission is documented.
 - Preserve uncertainty and annotation disagreement; never silently convert missing labels into negatives.
@@ -58,7 +58,7 @@ Purpose: test time-varying features against independently annotated real music.
 
 Purpose: validate mix-to-track alignment, cue-point recovery, overlap reconstruction and transition-window mechanics.
 
-- UnmixDB is the first technical candidate because it provides generated mixes with exact source/fade/cue ground truth. Its CC BY-NC-ND 4.0 licence means it is treated as a read-only non-commercial research input; do not publish adapted audio or repackaged mixes.
+- UnmixDB is the first technical candidate because it provides generated electronic-dance mixes with exact source/fade/cue ground truth. Its CC BY-NC-ND 4.0 licence means it is treated as a read-only non-commercial research input; do not publish adapted audio or repackaged mixes. It does not represent broad genre coverage or human DJ preference.
 - Treat generated transition settings as known construction labels, not as evidence that the transition sounds good.
 - Do not train or tune pairwise musical preference against the generated mix alone.
 - Before acquisition, record the Zenodo record's file list, v1.1 good-mix membership, source-track provenance, and any per-item exclusions; preserve the CC BY-NC-ND restriction in every derived manifest.
