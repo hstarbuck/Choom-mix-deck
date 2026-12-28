@@ -1009,7 +1009,7 @@ bool MainComponent::saveState()
         e->setAttribute ("sens", st.jogSensitivity.load()); e->setAttribute ("curve", st.jogCurve.load()); e->setAttribute ("inertia", st.inertia.load()); e->setAttribute ("start", st.startTime.load());
         e->setAttribute ("brake", st.brakeTime.load()); e->setAttribute ("vinyl", st.vinylBrake.load() ? 1 : 0); e->setAttribute ("quant", st.quantize.load() ? 1 : 0); e->setAttribute ("servo", st.scratchHz.load()); e->setAttribute ("bend", st.bendGain.load());
     }
-    auto* r = s.createNewChildElement ("Routing"); r->setAttribute ("master", engine.masterPair.load()); r->setAttribute ("hp", engine.hpPair.load()); r->setAttribute ("mode", engine.hpRouting.load());
+    auto* r = s.createNewChildElement ("Routing"); r->setAttribute ("master", engine.masterPair.load()); r->setAttribute ("hp", engine.hpPair.load()); r->setAttribute ("mode", engine.hpRouting.load()); r->setAttribute ("layout", (int) engine.masterOutputLayout.load());
     s.createNewChildElement ("Midi")->setAttribute ("devices", midiDevices.joinIntoString ("\n"));
     s.createNewChildElement ("Rec")->setAttribute ("dir", recDir.getFullPathName());
     if (getWindowState) s.createNewChildElement ("Window")->setAttribute ("state", getWindowState());
@@ -1031,7 +1031,7 @@ void MainComponent::loadState()
         s.jogSensitivity = (float) e->getDoubleAttribute ("sens", 1.0); s.jogCurve = (float) e->getDoubleAttribute ("curve", 1.0); s.inertia = (float) e->getDoubleAttribute ("inertia", 0.25); s.startTime = (float) e->getDoubleAttribute ("start", 0.15);
         s.brakeTime = (float) e->getDoubleAttribute ("brake", 0.6); s.vinylBrake = e->getBoolAttribute ("vinyl"); s.quantize = e->getBoolAttribute ("quant"); s.scratchHz = (float) e->getDoubleAttribute ("servo", 70.0); s.bendGain = (float) e->getDoubleAttribute ("bend", 0.12);
     }
-    if (auto* r = st->getChildByName ("Routing")) { engine.masterPair = r->getIntAttribute ("master", 0); engine.hpPair = r->getIntAttribute ("hp", 1); engine.hpRouting = r->getIntAttribute ("mode", 1); }
+    if (auto* r = st->getChildByName ("Routing")) { engine.masterPair = r->getIntAttribute ("master", 0); engine.hpPair = r->getIntAttribute ("hp", 1); engine.hpRouting = r->getIntAttribute ("mode", 1); engine.masterOutputLayout.store ((MasterOutputLayout) juce::jlimit (0, 2, r->getIntAttribute ("layout", 0))); }
     if (auto* m = st->getChildByName ("Midi")) midiDevices = juce::StringArray::fromLines (m->getStringAttribute ("devices"));
     if (auto* r = st->getChildByName ("Rec")) { juce::File f (r->getStringAttribute ("dir")); if (f != juce::File()) recDir = f; }
     if (auto* w = st->getChildByName ("Window")) pendingWindowState = w->getStringAttribute ("state");
