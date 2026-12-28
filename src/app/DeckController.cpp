@@ -73,13 +73,11 @@ void DeckController::loadFile (const juce::File& f)
         }
         const bool paged = t->audio.getNumSamples() == 0;
         Analysis a = cached;
-        if (! paged && ! haveCache)
+        if (! haveCache)
         {
             state->status.store (2, std::memory_order_release);
-            auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
+            BpmAnalyzer::analyseTrack (*t, *fm, a, cancelled);
             if (cancelled()) return;
-            a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec; a.confidence = r.confidence;
-            a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
         }
         if (cancelled()) return;
 
@@ -155,40 +153,8 @@ void DeckController::loadFile (const juce::File& f)
                             || t->backgroundCancel.load (std::memory_order_acquire);
                     };
                     if (cancelled()) return;
-                    std::unique_ptr<juce::AudioFormatReader> reader (fm->createReaderFor (decoderFile));
-                    if (reader == nullptr || reader->sampleRate <= 0.0 || cancelled()) return;
-
-                    const auto analysisFrames = std::min<juce::int64> (t->numFrames, (juce::int64) std::ceil (reader->sampleRate * 240.0));
-                    if (analysisFrames <= 0 || analysisFrames > std::numeric_limits<int>::max()) return;
-                    const auto scratchBytes = DecodeBudget::safeBytes ((std::uint64_t) analysisFrames, 2, sizeof (float), 65536ull * 2ull * sizeof (float));
-                    auto scratch = TrackData::budget().acquire (scratchBytes, cancelled, std::chrono::milliseconds (60000));
-                    if (scratch.status != DecodeBudget::Status::Granted) return;
-
-                    juce::AudioBuffer<float> window (2, (int) analysisFrames);
-                    juce::AudioBuffer<float> chunk (2, 65536);
-                    bool readOk = true;
-                    for (juce::int64 pos = 0; pos < analysisFrames; pos += 65536)
-                    {
-                        if (cancelled()) return;
-                        const int count = (int) std::min<juce::int64> (65536, analysisFrames - pos);
-                        chunk.clear();
-                        if (! reader->read (&chunk, 0, count, pos, true, reader->numChannels > 1)) { readOk = false; break; }
-                        if (reader->numChannels == 1) chunk.copyFrom (1, 0, chunk, 0, 0, count);
-                        window.copyFrom (0, (int) pos, chunk, 0, 0, count);
-                        window.copyFrom (1, (int) pos, chunk, 1, 0, count);
-                    }
-                    if (! readOk || cancelled())
-                    {
-                        if (! cancelled()) juce::Logger::writeToLog ("[analysis] paged-track analysis read failed: " + decoderFile.getFileName());
-                        return;
-                    }
-
                     Analysis analysed;
-                    const auto bpm = BpmAnalyzer::analyse (window.getReadPointer (0), window.getReadPointer (1), analysisFrames, reader->sampleRate, cancelled);
-                    if (cancelled()) return;
-                    analysed.valid = bpm.valid; analysed.bpm = bpm.bpm; analysed.gridOffsetSec = bpm.gridOffsetSec; analysed.confidence = bpm.confidence;
-                    analysed.key = KeyAnalyzer::analyse (window.getReadPointer (0), window.getReadPointer (1), analysisFrames, reader->sampleRate);
-                    if (cancelled() || (! analysed.valid && analysed.key < 0)) return;
+                    if (! BpmAnalyzer::analyseTrack (*t, *fm, analysed, cancelled) || cancelled()) return;
 
                     juce::MessageManager::callAsync ([state, self, t, analysed, originalPath]
                     {
