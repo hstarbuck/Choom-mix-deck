@@ -42,7 +42,7 @@ Keep the executable and its accompanying files together—particularly ffmpeg.ex
 
 ## Project and source status
 
-The canonical project version is **0.1.4** (see VERSION), currently being prepared as a reliability patch. The latest published Windows x64 release remains v0.1.3. Its tag points to commit a58661380ba1f1e3c9ac35bca6be677ed76d287a, the v0.1.3 mainline release snapshot, and includes the crate-driven AutoMix and Library multi-selection work described above. Later source changes do not alter an already-published release asset; fixes receive a new version and release.
+The canonical project version is **0.1.4** (see VERSION). The v0.1.4 earned reliability patch is merged to main at [10eb9b1](https://github.com/hstarbuck/Choom-mix-deck/commit/10eb9b1eb76ccffdb3e09012286e3e688310649c). Its exact candidate passed Windows Release and Linux CI in [run #52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710). The latest published Windows x64 release remains v0.1.3 until the v0.1.4 tag-triggered package and GitHub release are published.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and merged-but-unreleased work, [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for current behaviour and verification boundaries, and [docs/AUDIT_STATUS.md](docs/AUDIT_STATUS.md) for engineering evidence.
 
@@ -50,7 +50,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release history and merged-but-unreleased w
 
 ## Versioning
 
-The canonical project version is stored in VERSION and currently reads 0.1.4 (the unreleased reliability-patch candidate). The latest published release remains v0.1.3. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a v* release tag that does not exactly match it. The project is in the 0.y.z development phase; 1.0.0 will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
+The canonical project version is stored in VERSION and currently reads 0.1.4 (merged to main; release publication is pending). The latest published release remains v0.1.3. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a v* release tag that does not exactly match it. The project is in the 0.y.z development phase; 1.0.0 will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
 
 ## Audio formats and MP3 compatibility
 

@@ -4,10 +4,17 @@ This is the repository's canonical record of implemented behaviour, evidence and
 
 ## Version and release status
 
-- The root VERSION file and current mainline source version are **0.1.2**.
-- The latest published Windows release is [v0.1.2](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2).
-- The v0.1.2 ZIP is a fixed snapshot. It includes the workspace foundation but does not include the later MP3/reliability audit merged by [PR #5](https://github.com/hstarbuck/Choom-mix-deck/pull/5). The release-tagged CI run [#259](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50193236064) passed Windows and Linux jobs.
-- A green CI run does not itself publish a GitHub Release. The v0.1.2 release is published; later mainline commits still do not replace or mutate its fixed release assets.
+- The root VERSION file and current mainline source version are **0.1.4**.
+- The latest published Windows release remains [v0.1.3](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.3); v0.1.4 has merged to main but its tag-triggered package/release publication is still pending.
+- The v0.1.4 reliability patch is merged by [PR #18](https://github.com/hstarbuck/Choom-mix-deck/pull/18) as [commit 10eb9b1](https://github.com/hstarbuck/Choom-mix-deck/commit/10eb9b1eb76ccffdb3e09012286e3e688310649c).
+- Exact-candidate Windows Release and Linux standalone CI passed in [run #52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710). The post-merge main confirmation is [run #52248373397](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52248373397); consult it for its final state.
+- A green CI run does not itself publish a GitHub Release. Published release assets remain immutable; later mainline commits do not replace them.
+
+## v0.1.4 reliability patch
+
+Merged changes: shared resident/paged analysis with a bounded 240-second analysis window; Brake release restores the prior motor state; tempo-only Sync does not request beat alignment; Library right-click removal honours multi-selection and confirmation without deleting source files; failed BPM analysis preserves manual BPM/grid; mono-only master output downmix. Regression coverage was added for each area. The separate surround-output experiment remains deferred and is not part of v0.1.4.
+
+Exact candidate CI [#52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710) passed Windows Release, application self-tests, real-window UI smoke, MSVC policy/scanner, MP3 fixtures, staged launch/relocation, and Linux plain/TSan/ASan+UBSan plus MP3 fixtures. This does not certify physical audio hardware, long-duration playback on every device, or the separate surround experiment.
 
 ## Verification scope
 

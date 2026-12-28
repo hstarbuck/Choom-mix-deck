@@ -1,11 +1,17 @@
 # CHOOM MIX DECK — engineering audit status
 
-**Source version:** 0.1.2 (root VERSION file).
-**Latest published release:** [v0.1.2 Windows x64 preview](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2), tagged at 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6.
-**Current main reliability merge:** [PR #5](https://github.com/hstarbuck/Choom-mix-deck/pull/5), merge commit [dcbbbf8b564724ed9779a11011bf414b96d79f4a](https://github.com/hstarbuck/Choom-mix-deck/commit/dcbbbf8b564724ed9779a11011bf414b96d79f4a).
-**Pre-merge verification:** [CI run #285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) — Windows and Linux jobs passed.
-**Post-merge verification:** [CI run #286](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50925190460) — Windows and Linux jobs both passed on the merge commit.
-**Release boundary:** v0.1.2 is a fixed, unsigned ZIP preview. The later reliability audit merged to main after the v0.1.2 tag and is not included in that published package.
+**Source version:** 0.1.4 (root VERSION file).
+**Latest published release:** [v0.1.3 Windows x64](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.3), tagged at `a58661380ba1f1e3c9ac35bca6be677ed76d287a`.
+**Current main reliability merge:** [PR #18](https://github.com/hstarbuck/Choom-mix-deck/pull/18), merged as [10eb9b1eb76ccffdb3e09012286e3e688310649c](https://github.com/hstarbuck/Choom-mix-deck/commit/10eb9b1eb76ccffdb3e09012286e3e688310649c).
+**Exact-candidate verification:** [CI run #52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710) — Windows Release and Linux standalone jobs passed on PR head `8fb47e1ccca407293e12983c0702928dd100e74d`.
+**Post-merge verification:** [CI run #52248373397](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52248373397) — main-branch confirmation run in progress at the time of this update.
+**Release boundary:** v0.1.4 source is merged to main, but the latest published Windows package remains v0.1.3 until the v0.1.4 tag-triggered package and release are published.
+
+## v0.1.4 earned reliability patch merged to main
+
+The v0.1.4 patch adds safe shared analysis for resident and paged tracks; correct Brake-state restoration; separation of tempo-only Sync from beat alignment; multi-selection-aware, confirmed Library context removal; preservation of manual BPM/grid after failed analysis; mono-only master downmix; and regression coverage for these behaviours. It also corrects the README/changelog release boundary and FFmpeg licensing notes, removes a completed one-off archive workflow and stale checksum, and simplifies a redundant FX shortcut expression. The separate 5.1/7.1 surround experiment is not included.
+
+The exact PR candidate passed Windows Release build, application self-tests, real-window UI smoke, MSVC policy/scanner, MP3 fixture suite, staged-package launch/relocation and package finalisation; Linux plain, TSan, ASan/UBSan and MP3 fixture tests passed. See [run #52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710). CI does not certify physical audio hardware or replace maintainer playback tests.
 
 ## Executive summary
 

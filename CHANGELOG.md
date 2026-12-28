@@ -1,10 +1,10 @@
 # Changelog
 
-## v0.1.4 — reliability patch candidate
+## v0.1.4 — earned reliability patch
 
-**Status: in development.** This release candidate hardens the first regular CHOOM release without changing the established two-deck playback or AutoMix architecture. Verification claims will be added only after the exact candidate has passed the full Windows and Linux CI matrix.
+**Status: merged to main; release publication pending.** This reliability patch hardens the first regular CHOOM release without changing the established two-deck playback or AutoMix architecture. The exact candidate passed Windows Release and Linux standalone CI; the main-branch post-merge run is being repeated before the final release package is published.
 
-### Reliability fixes in this candidate
+### Reliability fixes
 
 - Uses one shared resident/paged analysis path for deck loading and Library re-analysis. Paged tracks are analysed from their decoded backing file using a bounded 240-second window and decode-budget reservation.
 - Adds a forced-paged regression for Library BPM/key analysis.
@@ -16,7 +16,7 @@
 - Corrects the stale v0.1.3 README download, version, feature and FFmpeg licensing information.
 - Removes completed one-off source-archive workflow and stale root-level v0.1.1 checksum file; simplifies a redundant shortcut expression.
 
-### Regression coverage added
+### Regression coverage
 
 - Forced-paged 124 BPM file analysis through the shared analysis function.
 - Stopped-deck and playing-deck Brake press/release behaviour.
@@ -26,8 +26,9 @@
 
 ### Verification
 
-- Pending. This candidate must pass the complete Windows Release build, native self-tests, real-window UI smoke test, staged-package launch/relocation checks, MSVC policy/scanner and MP3 fixture tests, plus Linux plain/ThreadSanitizer/AddressSanitizer/UndefinedBehaviorSanitizer and MP3 fixture checks.
-- No v0.1.4 release asset or checksum is claimed until the exact candidate CI run completes successfully.
+- Exact candidate head `8fb47e1ccca407293e12983c0702928dd100e74d` passed [CI run #52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710): Windows Release build, application self-tests, real-window UI smoke, MSVC policy/scanner, MP3 fixtures, staged-package launch/relocation and package finalisation; Linux plain, TSan, ASan/UBSan and MP3 fixtures also passed.
+- Merged to main as [commit 10eb9b1](https://github.com/hstarbuck/Choom-mix-deck/commit/10eb9b1eb76ccffdb3e09012286e3e688310649c). Post-merge main CI run [#52248373397](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52248373397) is the release-candidate confirmation run.
+- Final v0.1.4 ZIP size, SHA-256 and public release URL will be recorded after the tag-triggered package is built and published.
 
 ## v0.1.3 — 2026-12-28
 
