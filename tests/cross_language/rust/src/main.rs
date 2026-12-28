@@ -68,33 +68,26 @@ fn window(remaining: f64, beat: f64, bpm: f64, beats: i32, lead: f64, out: f64) 
 }
 fn fmt(v: f64) -> String { if v.is_nan() { "nan".into() } else if v == f64::INFINITY { "inf".into() } else if v == f64::NEG_INFINITY { "-inf".into() } else { format!("{:.17}",v) } }
 
-fn run_benchmark(iterations: i32) {
+fn run_benchmark(mode: &str, iterations: i32) {
     let start = Instant::now();
     let mut checksum = 0.0_f64;
     for i in 0..iterations {
         let beat = (i % 1_000_000) as f64 / 1000.0 - 8.0;
         let master = 20.0 + ((i * 37) % 380_000) as f64 / 1000.0;
         let track = 20.0 + ((i * 53) % 380_000) as f64 / 1000.0;
-        let t = tempo(master, track);
-        let tm = timing(1 + i % 32, 1 + (i * 7) % 32, 4,
-            60.0 + ((i * 29) % 120_000) as f64 / 1000.0,
-            60.0 + ((i * 31) % 120_000) as f64 / 1000.0);
-        let h = handoff(i % 2, i % 51 - 1, 50);
-        let progress = envelope((i % 1000) as f64 / 1000.0, 0.1 + (i % 3000) as f64 / 100.0);
-        let env = progress.1 + progress.2;
-        let w = window(0.5 + (i % 8000) as f64 / 100.0, beat,
-            60.0 + ((i * 17) % 120_000) as f64 / 1000.0, 4, 0.15,
-            1.0 + (i % 3200) as f64 / 100.0);
-        checksum += next_bar(beat, master, 4, 0.15)
-            + if t.0 { t.2 } else { 0.0 } + t.3 * 0.0001
-            + tm.1 * 0.001 + tm.2 * 0.001
-            + h.3 as f64 * 0.00001 + if h.4 { 0.0001 } else { 0.0 }
-            + env * 0.01 + w.0 * 0.001 + w.4 * 0.001
-            + if w.3 { 0.0001 } else { 0.0 };
+        let value = match mode {
+            "nextbar" => next_bar(beat, master, 4, 0.15),
+            "tempo" => { let r = tempo(master, track); (if r.0 { r.2 } else { 0.0 }) + r.3 * 0.0001 },
+            "timing" => { let r = timing(1 + i % 32, 1 + (i * 7) % 32, 4, 60.0 + ((i * 29) % 120_000) as f64 / 1000.0, 60.0 + ((i * 31) % 120_000) as f64 / 1000.0); r.1 * 0.001 + r.2 * 0.001 },
+            "handoff" => { let r = handoff(i % 2, i % 51 - 1, 50); r.3 as f64 * 0.00001 + if r.4 { 0.0001 } else { 0.0 } },
+            "envelope" => { let p = envelope((i % 1000) as f64 / 1000.0, 0.1 + (i % 3000) as f64 / 100.0); (p.1 + p.2) * 0.01 },
+            "window" => { let r = window(0.5 + (i % 8000) as f64 / 100.0, beat, 60.0 + ((i * 17) % 120_000) as f64 / 1000.0, 4, 0.15, 1.0 + (i % 3200) as f64 / 100.0); r.0 * 0.001 + r.4 * 0.001 + if r.3 { 0.0001 } else { 0.0 } },
+            _ => panic!("unknown benchmark mode: {}", mode),
+        };
+        checksum += value;
     }
-    println!("BENCH {} {:.17} {:.17}", iterations, start.elapsed().as_secs_f64(), checksum);
+    println!("BENCH {} {} {:.17} {:.17}", mode, iterations, start.elapsed().as_secs_f64(), checksum);
 }
-
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 3 && args[1] == "--bench" {
