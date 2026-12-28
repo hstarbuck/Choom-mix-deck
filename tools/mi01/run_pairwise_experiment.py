@@ -81,7 +81,7 @@ def build_candidate(record: Any, audio_root: Path) -> TransitionCandidate:
     allowed = required | {"hard_failures", "risks"}
     if set(record) - allowed or not required.issubset(record):
         raise ValueError(f"record fields must include {sorted(required)} and no unknown fields")
-    if record["schema_version"] != 1 or isinstance(record["schema_version"], bool):
+    if type(record["schema_version"]) is not int or record["schema_version"] != 1:
         raise ValueError("schema_version must be integer 1")
 
     outgoing = _window(record["outgoing"], "outgoing", audio_root)
