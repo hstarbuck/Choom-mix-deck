@@ -289,7 +289,16 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
     // ---- headphones
     const int routing = hpRouting.load();
     const int mp = masterPair.load() * 2, hpp = hpPair.load() * 2;
-    if (mp + 1 < numOuts) { juce::FloatVectorOperations::copy (outs[mp], mL, n); juce::FloatVectorOperations::copy (outs[mp + 1], mR, n); }
+    if (mp + 1 < numOuts)
+    {
+        juce::FloatVectorOperations::copy (outs[mp], mL, n);
+        juce::FloatVectorOperations::copy (outs[mp + 1], mR, n);
+    }
+    else if (numOuts == 1 && mp == 0)
+    {
+        // A mono-only device still receives the programme as a downmixed master.
+        for (int i = 0; i < n; ++i) outs[0][i] = 0.5f * (mL[i] + mR[i]);
+    }
     if (routing != 0)
     {
         hpGain.setTargetValue (dbToGain (pHpVol->get()));
