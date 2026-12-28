@@ -274,3 +274,27 @@ Added `tests/mi01/synthetic`, a JUCE-backed C++ harness that compiles the produc
 A Windows/Ubuntu CI job builds and runs the harness and retains only compact numeric JSONL artifacts. The signal generator is controlled test material, not a claim about real music. No pass/fail result is recorded until the first workflow run completes.
 
 **Boundary:** This evaluates a defined synthetic signal family only. It cannot establish real-recording accuracy, human mixing preference or transition quality. No CHOOM production source was modified.
+
+
+## MI-01E — first explainable pairwise evaluator core
+
+**Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-PAIRWISE, AUDIT-QUALITY  
+**Status:** Initial offline evaluator implemented; CI verification pending at time of entry.  
+**Production impact:** None.
+
+Added `tools/mi01/pairwise.py` and `tests/mi01/test_pairwise.py`. The evaluator accepts a directed candidate window pair with six separately supplied normalized feature-fit values (mechanical, phrase, low-frequency, vocal, energy and texture), evidence confidence, usable-audio/overlap durations, hard failures and qualitative risks.
+
+The evaluator:
+- validates IDs, duration consistency and normalized numeric ranges;
+- treats missing feature evidence as unavailable rather than silently converting it to a zero;
+- computes a transparent weighted ranking score over available evidence;
+- reports feature coverage, each component, confidence, hard failures, risks and explanation text;
+- excludes hard failures from ranking;
+- abstains when coverage is below 60% or evidence confidence below 0.35;
+- supports explicit feature-family ablation and deterministic ranking.
+
+The initial weights and abstention thresholds are provisional research guardrails, not learned or calibrated values. The score is not a probability. The module does not extract features from audio, implement a validated B1/B2/B3 comparison, or claim human preference improvement.
+
+Eight unit tests cover complete evidence, hard-failure exclusion, missing evidence, abstention, ablation, deterministic ranking and invalid inputs. The tests are intended to run through the existing cross-platform audit workflow; no local Windows prototype or manual user execution is required.
+
+See [MI-01E Pairwise Evaluator](MI_01E_PAIRWISE_EVALUATOR.md). MI-01E remains open until real feature extraction and blinded human evaluation provide evidence.
