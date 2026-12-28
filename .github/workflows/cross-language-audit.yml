@@ -138,5 +138,8 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Compile corpus validator and tests
+        run: python -m py_compile tools/mi01/validate_corpus.py tests/mi01/test_validate_corpus.py
+
       - name: Run corpus manifest integrity and rights tests
         run: python -m unittest discover -s tests/mi01 -v
