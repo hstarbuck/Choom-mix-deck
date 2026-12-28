@@ -123,19 +123,19 @@ def run_experiment(input_path: Path, audio_root: Path, output_path: Path,
         raise ValueError("input contains no candidate records")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w", encoding="utf-8", newline="\\n") as target:
+    with output_path.open("w", encoding="utf-8", newline="\n") as target:
         if compare_baselines:
             if ablations:
                 raise ValueError("--compare-baselines cannot be combined with --ablate")
             for result in compare_strategies(candidates):
-                target.write(json.dumps(asdict(result), sort_keys=True, separators=(",", ":")) + "\\n")
+                target.write(json.dumps(asdict(result), sort_keys=True, separators=(",", ":")) + "\n")
         else:
             ranked = rank(candidates, ablate=ablations)
             for position, result in enumerate(ranked, 1):
                 row = asdict(result)
                 row["rank"] = position if result.score is not None else None
                 row["ablation"] = list(ablations)
-                target.write(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\\n")
+                target.write(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
     return len(candidates)
 
 
