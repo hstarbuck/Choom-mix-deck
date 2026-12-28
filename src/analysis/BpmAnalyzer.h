@@ -1,5 +1,6 @@
 #pragma once
 #include "../engine/Common.h"
+#include "../engine/TrackData.h"
 
 namespace choom
 {
@@ -12,6 +13,9 @@ struct BpmResult { bool valid = false; double bpm = 0.0, gridOffsetSec = 0.0, co
 class BpmAnalyzer
 {
 public:
+    // Shared resident/paged analysis path used by both deck loading and Library re-analysis.
+    static bool analyseTrack (const TrackData& track, juce::AudioFormatManager& formats, Analysis& result,
+                              std::function<bool()> shouldExit = {});
     static BpmResult analyse (const float* monoL, const float* monoR, juce::int64 numFrames, double sampleRate,
                               std::function<bool()> shouldExit = {});
 };
