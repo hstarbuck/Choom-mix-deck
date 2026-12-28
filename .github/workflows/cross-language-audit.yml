@@ -100,11 +100,15 @@ jobs:
           cmake --build build/interop --config Release --parallel 2
           if [ "$RUNNER_OS" = "Windows" ]; then
             EXE="build/interop/Release/choom_automix_ffi_audit.exe"
+            RUST_LIB="tests/cross_language/interop/rust/target/release/choom_automix_ffi.lib"
           else
             EXE="build/interop/choom_automix_ffi_audit"
+            RUST_LIB="tests/cross_language/interop/rust/target/release/libchoom_automix_ffi.a"
           fi
+          printf "RUST_STATIC_LIBRARY_BYTES=%s\\n" "$(wc -c < "$RUST_LIB")" | tee rust-ffi-boundary-benchmark.txt
+          printf "LINKED_AUDIT_EXECUTABLE_BYTES=%s\\n" "$(wc -c < "$EXE")" | tee -a rust-ffi-boundary-benchmark.txt
           "$EXE"
-          "$EXE" --bench | tee rust-ffi-boundary-benchmark.txt
+          "$EXE" --bench | tee -a rust-ffi-boundary-benchmark.txt
 
       - name: Retain Rust FFI test and benchmark evidence
         uses: actions/upload-artifact@v4
