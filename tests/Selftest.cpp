@@ -1858,6 +1858,31 @@ void testAutoMixCore()
            && nearLimitMatch.valid && ! beyondLimitRejected.valid && ! pitchRejected.valid,
            "AutoMix tempo: folds half/double-time grids, preserves +/-16% residual limit, and rejects unsafe matches");
 
+    // A short incoming file must never outlive either fade envelope. Keep
+    // the selected 8-bar timing unchanged when it fits; compress both fades
+    // only when the incoming deck has less source runway than requested.
+    AutoMixTransitionDefinition shortDefinition;
+    shortDefinition.outgoingBars = 8;
+    shortDefinition.incomingBars = 8;
+    const auto requestedShortTiming = calculateAutoMixTiming (shortDefinition, 90.0, 90.0);
+    const auto fittedShortTiming = fitAutoMixTimingToIncomingRunway (requestedShortTiming, 18.0);
+    const auto normalLengthTiming = fitAutoMixTimingToIncomingRunway (
+        calculateAutoMixTiming (shortDefinition, 120.0, 120.0), 18.0);
+    const auto impossibleShortTiming = fitAutoMixTimingToIncomingRunway (requestedShortTiming, 0.20);
+    check (requestedShortTiming.valid && requestedShortTiming.outgoingSeconds > 18.0
+           && fittedShortTiming.valid
+           && fittedShortTiming.outgoingSeconds < requestedShortTiming.outgoingSeconds
+           && fittedShortTiming.incomingSeconds < requestedShortTiming.incomingSeconds
+           && fittedShortTiming.outgoingSeconds <= 17.75 + 1.0e-9
+           && fittedShortTiming.incomingSeconds <= 17.75 + 1.0e-9
+           && normalLengthTiming.valid
+           && std::abs (normalLengthTiming.outgoingSeconds - 16.0) < 1.0e-9
+           && std::abs (normalLengthTiming.incomingSeconds - 16.0) < 1.0e-9
+           && ! impossibleShortTiming.valid,
+           "AutoMix short-track safety: 18-second incoming tracks complete both fades before source end; normal 8-bar fades stay untouched",
+           "short OUT=" + juce::String (fittedShortTiming.outgoingSeconds, 3)
+               + "s IN=" + juce::String (fittedShortTiming.incomingSeconds, 3) + "s");
+
     const bool invalidGrid = ! calculateAutoMixTiming (definition, 0.0, 128.0).valid
                           && ! calculateAutoMixTiming (definition, 120.0, std::numeric_limits<double>::quiet_NaN()).valid;
     check (invalidGrid, "AutoMix: invalid or unavailable BPM refuses automatic transition timing");
