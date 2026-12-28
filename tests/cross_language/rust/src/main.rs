@@ -1,0 +1,107 @@
+use std::io::{self, BufRead};
+
+fn finite(v: f64) -> bool { v.is_finite() }
+fn next_bar(beat: f64, bpm: f64, beats: i32, tolerance: f64) -> f64 {
+    if !finite(beat) || !finite(bpm) || !finite(tolerance) || bpm < 20.0 || bpm > 400.0 || beats < 1 || tolerance < 0.0 { return 0.0; }
+    let mut within = beat % beats as f64;
+    if within < 0.0 { within += beats as f64; }
+    let since = within * 60.0 / bpm;
+    if since <= tolerance { return 0.0; }
+    let mut remaining = beats as f64 - within;
+    if remaining >= beats as f64 - 1.0e-8 { remaining = 0.0; }
+    remaining * 60.0 / bpm
+}
+fn tempo(master: f64, track: f64) -> (bool, i32, f64, f64) {
+    if !finite(master) || !finite(track) || !(20.0..=400.0).contains(&master) || !(20.0..=400.0).contains(&track) { return (false, 0, 0.0, 0.0); }
+    let ratio = master / track;
+    if !finite(ratio) || ratio <= 0.0 { return (false, 0, 0.0, 0.0); }
+    let octave = ratio.log2().floor() as i32;
+    let mut best_ratio = 0.0;
+    let mut best_distance = f64::MAX;
+    let mut multiplier = 1.0;
+    for k in (octave - 2)..=(octave + 2) {
+        let m = 2.0_f64.powi(k);
+        let candidate = ratio / m;
+        if !(0.84..=1.16).contains(&candidate) { continue; }
+        let distance = (candidate - 1.0).abs();
+        if distance < best_distance { best_distance = distance; best_ratio = candidate; multiplier = m; }
+    }
+    if best_distance == f64::MAX { return (false, 0, 0.0, 0.0); }
+    let correction = best_ratio - 1.0;
+    let ranges = [0.06, 0.10, 0.16];
+    let mut range = 2_i32;
+    for i in 0..2 { if correction.abs() <= ranges[i] + 1.0e-9 { range = i as i32; break; } }
+    let pitch = correction / ranges[range as usize];
+    let effective = track * multiplier * (1.0 + correction);
+    let valid = finite(pitch) && pitch.abs() <= 1.0 + 1.0e-9 && finite(effective)
+        && (effective - master).abs() <= 1.0e-7 * master.max(1.0);
+    (valid, range, pitch, effective)
+}
+fn timing(out_bars: i32, in_bars: i32, beats: i32, out_bpm: f64, in_bpm: f64) -> (bool, f64, f64, f64) {
+    if out_bars < 1 || in_bars < 1 || beats < 1 || !finite(out_bpm) || !finite(in_bpm)
+        || !(20.0..=400.0).contains(&out_bpm) || !(20.0..=400.0).contains(&in_bpm) { return (false, 0.0, 0.0, 0.0); }
+    let out = out_bars as f64 * beats as f64 * 60.0 / out_bpm;
+    let incoming = in_bars as f64 * beats as f64 * 60.0 / in_bpm;
+    if !finite(out) || !finite(incoming) || out <= 0.0 || incoming <= 0.0 { return (false, 0.0, 0.0, 0.0); }
+    (true, out, incoming, out.min(incoming))
+}
+fn handoff(deck: i32, current: i32, size: i32) -> (bool, i32, i32, i32, bool) {
+    if !(0..=1).contains(&deck) || size < 1 || current < -1 || current >= size { return (false, 0, 1, -1, false); }
+    let next = current + 1;
+    (true, deck, 1 - deck, next, next < size)
+}
+fn envelope(elapsed: f64, duration: f64) -> (f64, f64, f64) {
+    if !finite(elapsed) || !finite(duration) || duration <= 0.0 { return (0.0, 1.0, 0.0); }
+    let p = (elapsed / duration).clamp(0.0, 1.0);
+    (p, (p * std::f64::consts::FRAC_PI_2).cos(), (p * std::f64::consts::FRAC_PI_2).sin())
+}
+fn window(remaining: f64, beat: f64, bpm: f64, beats: i32, lead: f64, out: f64) -> (f64,f64,bool,bool,f64,f64,f64,bool,bool) {
+    if !finite(remaining) || remaining < 0.0 || !finite(out) || out <= 0.0 { return (0.0,0.0,false,false,0.0,0.0,0.0,false,false); }
+    let delay = next_bar(beat,bpm,beats,0.15).max(if finite(lead) && lead >= 0.0 { lead } else { 0.0 });
+    let available = remaining - delay;
+    let should = remaining <= out + delay + 0.15;
+    let can = finite(lead) && lead >= 0.0 && available >= 0.05 && available >= out - 0.15;
+    let scheduled = if can { out.min(available) } else { 0.0 };
+    let (plan_delay, plan_out, recovered, valid) = if can && scheduled > 0.0 { (delay,scheduled,false,true) } else { (0.0,out,true,true) };
+    (delay,available,should,can,scheduled,plan_delay,plan_out,recovered,valid)
+}
+fn fmt(v: f64) -> String { if v.is_nan() { "nan".into() } else if v == f64::INFINITY { "inf".into() } else if v == f64::NEG_INFINITY { "-inf".into() } else { format!("{:.17}",v) } }
+
+fn main() {
+    for line in io::stdin().lock().lines() {
+        let line = line.expect("stdin read failed");
+        let p: Vec<&str> = line.split_whitespace().collect();
+        if p.is_empty() { continue; }
+        let n = |i: usize| -> f64 { p[i].parse::<f64>().expect("invalid numeric input") };
+        let i = |j: usize| -> i32 { p[j].parse::<i32>().expect("invalid integer input") };
+        let out = match p[0] {
+            "nextbar" => fmt(next_bar(n(1),n(2),i(3),n(4))),
+            "tempo" => { let (v,r,p,e)=tempo(n(1),n(2)); format!("{} {} {} {}",if v {1}else{0},r,fmt(p),fmt(e)) },
+            "timing" => { let (v,o,inc,ov)=timing(i(1),i(2),i(3),n(4),n(5)); format!("{} {} {} {}",if v {1}else{0},fmt(o),fmt(inc),fmt(ov)) },
+            "handoff" => { let (v,o,inc,next,has)=handoff(i(1),i(2),i(3)); format!("{} {} {} {} {}",if v {1}else{0},o,inc,next,if has {1}else{0}) },
+            "envelope" => { let (p,o,inc)=envelope(n(1),n(2)); format!("{} {} {}",fmt(p),fmt(o),fmt(inc)) },
+            "window" => { let (d,a,s,c,scheduled,pd,po,recovered,valid)=window(n(1),n(2),n(3),i(4),n(5),n(6)); format!("{} {} {} {} {} {} {} {} {}",fmt(d),fmt(a),if s {1}else{0},if c {1}else{0},fmt(scheduled),fmt(pd),fmt(po),if recovered {1}else{0},if valid {1}else{0}) },
+            _ => panic!("unknown operation: {}",p[0]),
+        };
+        println!("{}",out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn tempo_octave_equivalence_does_not_change_physical_pitch() {
+        let (ok,_,_,effective)=tempo(120.0,60.0);
+        assert!(ok); assert!((effective-120.0).abs()<1.0e-9);
+    }
+    #[test] fn crate_end_does_not_wrap() {
+        let (ok,_,_,next,has)=handoff(1,49,50);
+        assert!(ok); assert_eq!(next,50); assert!(!has);
+    }
+    #[test] fn equal_power_envelopes_are_complementary_in_power() {
+        for k in 0..=100 { let (p,o,i)=envelope(k as f64,100.0); let _=p; assert!((o*o+i*i-1.0).abs()<1.0e-12); }
+    }
+    #[test] fn late_bar_boundary_is_treated_as_current_boundary() {
+        assert_eq!(next_bar(0.01,120.0,4,0.15),0.0);
+    }
+}
