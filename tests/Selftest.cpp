@@ -760,6 +760,17 @@ void testCueRestore()
     };
     const auto fa = write ("a.wav"), fb = write ("b.wav");
     AudioEngine eng; eng.prepare (SR, 512);
+    DecodeOptions forcePaged; forcePaged.forcePagedForTesting = true;
+    juce::String pagedError;
+    auto pagedTrack = TrackData::decode (dir.getChildFile ("t124.wav"), fm, pagedError, {}, nullptr, forcePaged);
+    Analysis pagedAnalysis;
+    const bool pagedAnalysisOk = pagedTrack != nullptr && pagedTrack->audio.getNumSamples() == 0
+        && BpmAnalyzer::analyseTrack (*pagedTrack, fm, pagedAnalysis)
+        && pagedAnalysis.valid && std::abs (pagedAnalysis.bpm - 124.0) < 0.06;
+    check (pagedAnalysisOk, "Paged Library analysis: forced-paged 124 BPM WAV is analysed from its backing reader",
+           pagedAnalysisOk ? juce::String (pagedAnalysis.bpm, 2) + " BPM" : pagedError);
+    pagedTrack.reset();
+
     juce::ThreadPool pool (1);
     Library lib (dir);
     lib.addOrUpdate (fa, fm).cue = 5.0; lib.addOrUpdate (fb, fm).cue = 7.0;
