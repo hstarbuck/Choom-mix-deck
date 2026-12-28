@@ -75,3 +75,41 @@ jobs:
           path: cross-language-benchmark-results.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Test Rust C ABI library
+        working-directory: tests/cross_language/interop/rust
+        run: |
+          cargo test --locked
+          cargo build --release --locked
+
+      - name: Configure C++ FFI integration harness (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cmake -S tests/cross_language/interop/cpp -B build/interop -DCMAKE_BUILD_TYPE=Release -DRUST_STATIC_LIB="$GITHUB_WORKSPACE/tests/cross_language/interop/rust/target/release/choom_automix_ffi.lib"
+
+      - name: Configure C++ FFI integration harness (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cmake -S tests/cross_language/interop/cpp -B build/interop -DCMAKE_BUILD_TYPE=Release -DRUST_STATIC_LIB="$GITHUB_WORKSPACE/tests/cross_language/interop/rust/target/release/libchoom_automix_ffi.a"
+
+      - name: Build and execute actual C++ to Rust ABI calls
+        shell: bash
+        run: |
+          cmake --build build/interop --config Release --parallel 2
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            EXE="build/interop/Release/choom_automix_ffi_audit.exe"
+          else
+            EXE="build/interop/choom_automix_ffi_audit"
+          fi
+          "$EXE"
+          "$EXE" --bench | tee rust-ffi-boundary-benchmark.txt
+
+      - name: Retain Rust FFI test and benchmark evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-ffi-boundary-${{ matrix.os }}
+          path: rust-ffi-boundary-benchmark.txt
+          if-no-files-found: error
+          retention-days: 30
