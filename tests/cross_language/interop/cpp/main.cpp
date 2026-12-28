@@ -143,6 +143,41 @@ static int verifyWindows()
     return 0;
 }
 
+#if defined(_MSC_VER)
+#define CHOOM_NOINLINE __declspec(noinline)
+#else
+#define CHOOM_NOINLINE __attribute__((noinline))
+#endif
+
+// Match the exported Rust ABI call shape on the C++ side. Both implementations
+// receive the same scalar inputs and write the same caller-owned result struct.
+static CHOOM_NOINLINE int cpp_startup_reference(
+    std::int32_t ia,std::int32_t ib,std::uint8_t la,std::uint8_t lb,
+    std::uint8_t pa,std::uint8_t pb,std::int32_t size,ChoomStartupPlan* out)
+{
+    if(out==nullptr) return 1;
+    const int indices[2]={ia,ib};
+    const bool loaded[2]={la!=0,lb!=0};
+    const bool playing[2]={pa!=0,pb!=0};
+    const auto p=chooseAutoMixStartupPlan(indices,loaded,playing,size);
+    out->active_deck=p.activeDeck; out->active_index=p.activeIndex;
+    out->incoming_deck=p.incomingDeck; out->incoming_index=p.incomingIndex;
+    out->valid=p.valid?1:0; out->incoming_already_loaded=p.incomingAlreadyLoaded?1:0;
+    return 0;
+}
+
+static CHOOM_NOINLINE int cpp_transition_reference(
+    double remaining,double beat,double bpm,std::int32_t beats,double lead,
+    double out_seconds,ChoomTransitionWindow* out)
+{
+    if(out==nullptr) return 1;
+    const auto p=evaluateAutoMixTransitionWindow(remaining,beat,bpm,beats,lead,out_seconds);
+    out->delay_seconds=p.delaySeconds; out->available_out_seconds=p.availableOutSeconds;
+    out->scheduled_out_seconds=p.scheduledOutSeconds;
+    out->should_begin=p.shouldBegin?1:0; out->can_schedule=p.canSchedule?1:0;
+    return 0;
+}
+
 struct Measurement { double seconds; double checksum; };
 
 template<typename F> static Measurement measure(F&& fn,int iterations)
@@ -162,9 +197,9 @@ static int benchmark()
     for(int trial=0;trial<trials;++trial)
     {
         Measurement cppStartup{},rustStartup{},cppWindow{},rustWindow{};
-        auto startupCpp=[&](int i){int idx[2]={i%50,(i*7)%50};bool loaded[2]={true,true};bool playing[2]={bool(i&1),bool(i&2)};auto p=chooseAutoMixStartupPlan(idx,loaded,playing,50);return double(p.activeIndex+p.incomingIndex)*1e-6;};
+        auto startupCpp=[&](int i){ChoomStartupPlan p{};if(cpp_startup_reference(i%50,(i*7)%50,1,1,(i&1)!=0,(i&2)!=0,50,&p)!=0)std::abort();return double(p.active_index+p.incoming_index)*1e-6;};
         auto startupRust=[&](int i){ChoomStartupPlan p{};if(choom_automix_startup_plan(i%50,(i*7)%50,1,1,(i&1)!=0,(i&2)!=0,50,&p)!=0)std::abort();return double(p.active_index+p.incoming_index)*1e-6;};
-        auto windowCpp=[&](int i){auto p=evaluateAutoMixTransitionWindow(0.5+(i%8000)/100.0,(i%100000)/1000.0,60.0+((i*17)%120000)/1000.0,4,0.15,1.0+(i%3200)/100.0);return p.delaySeconds*1e-3+p.scheduledOutSeconds*1e-3+(p.canSchedule?1e-5:0.0);};
+        auto windowCpp=[&](int i){ChoomTransitionWindow p{};if(cpp_transition_reference(0.5+(i%8000)/100.0,(i%100000)/1000.0,60.0+((i*17)%120000)/1000.0,4,0.15,1.0+(i%3200)/100.0,&p)!=0)std::abort();return p.delay_seconds*1e-3+p.scheduled_out_seconds*1e-3+(p.can_schedule?1e-5:0.0);};
         auto windowRust=[&](int i){ChoomTransitionWindow p{};if(choom_automix_transition_window(0.5+(i%8000)/100.0,(i%100000)/1000.0,60.0+((i*17)%120000)/1000.0,4,0.15,1.0+(i%3200)/100.0,&p)!=0)std::abort();return p.delay_seconds*1e-3+p.scheduled_out_seconds*1e-3+(p.can_schedule?1e-5:0.0);};
         if(trial&1){rustStartup=measure(startupRust,iterations);cppStartup=measure(startupCpp,iterations);rustWindow=measure(windowRust,iterations);cppWindow=measure(windowCpp,iterations);}
         else{cppStartup=measure(startupCpp,iterations);rustStartup=measure(startupRust,iterations);cppWindow=measure(windowCpp,iterations);rustWindow=measure(windowRust,iterations);}
