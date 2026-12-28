@@ -96,8 +96,12 @@ class WindowFeatureTests(unittest.TestCase):
         self.assertGreater(good.energy_fit, poor.energy_fit)
 
     def test_phrase_fit_uses_grid_phase_without_claiming_phrase_detection(self):
-        same_phase = build_pairwise_evidence(self.spec(self.a, start=0.0), self.spec(self.b, start=0.0))
-        shifted_phase = build_pairwise_evidence(self.spec(self.a, start=0.0), self.spec(self.b, start=8.0))
+        phrase_a = os.path.join(self.temp.name, "phrase_a.wav")
+        phrase_b = os.path.join(self.temp.name, "phrase_b.wav")
+        write_tone(phrase_a, seconds=20, frequency=70)
+        write_tone(phrase_b, seconds=20, frequency=90)
+        same_phase = build_pairwise_evidence(self.spec(phrase_a, start=0.0), self.spec(phrase_b, start=0.0))
+        shifted_phase = build_pairwise_evidence(self.spec(phrase_a, start=0.0), self.spec(phrase_b, start=8.0))
         self.assertGreater(same_phase.phrase_fit, shifted_phase.phrase_fit)
 
     def test_tempo_difference_reduces_mechanical_fit_without_pitch_matching(self):
