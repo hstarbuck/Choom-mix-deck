@@ -40,7 +40,7 @@ class RwcManifestBuilderTests(unittest.TestCase):
             writer.writeheader()
             writer.writerows(rows)
 
-    def _write_wav(self, path: Path) -> None:
+    def _write_wav(self, path: Path, sample: int) -> None:
         with wave.open(str(path), "wb") as wav:
             wav.setnchannels(1)
             wav.setsampwidth(2)
