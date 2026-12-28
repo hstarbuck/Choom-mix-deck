@@ -223,3 +223,22 @@ Repository-level inspection sharpened the acquisition plan:
 - UnmixDB's official Zenodo record declares CC BY-NC-ND 4.0. Its label files describe track start/stop, fade-in/fade-out intervals, cutpoints, BPM and speed factors; cue files describe cue-in, cue-out and join points. The maintainers' v1.1 good-mix list filters broken mixes and excessive-silence cases. Use it only as a read-only non-commercial technical benchmark after rights review.
 
 This is source inspection, not audio acquisition. No file hashes or audio/annotation identity matches have been generated yet.
+
+
+## MI-01A — RWC-P local manifest builder
+
+**Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-CORPUS, AUDIT-RIGHTS, AUDIT-QUALITY  
+**Status:** Implemented; 13-test suite passed on Windows and Ubuntu.  
+**Production impact:** None. Offline local corpus tooling only.
+
+Implemented `tools/mi01/build_rwc_manifest.py` for the currently verified RWC-P mapping. It reads the official semicolon-delimited RWC metadata, resolves each `RWCID` to exactly one `.wav` file and one matching curated beat CSV, reads WAV header metadata, checks duration against the published metadata, calculates SHA-256, attaches separate CC BY-NC 4.0 audio and curated-annotation rights records, and assigns deterministic artist-disjoint development/validation/held-out splits. It fails closed on missing or ambiguous files, missing artist/ID data, malformed metadata and material duration mismatch.
+
+The builder is deliberately restricted to RWC-P because that subset has a verified one-to-one mapping for all 100 curated beat CSVs. RWC-P is a narrow Popular/J-pop pilot, not a representative multi-genre corpus. RWC-G/J/R are not enabled until their annotation filename mappings are independently verified; RWC-C has split/suffix cases and is not treated as a one-file-per-track mapping.
+
+The CI suite now runs 13 tests on Windows Server 2022 and Ubuntu 24.04. Final MI-01 jobs passed in [workflow #52276229609](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52276229609), tested commit `338f41c77f14da50cceab489c94c9aac2d812566`. The builder tests cover manifest creation, audio hashing, separate rights declarations, stable artist split assignment, missing beat annotation and audio/metadata duration mismatch. The validator tests cover hash mismatch, artist leakage, unknown rights, path traversal, annotation hash mismatch, separate annotation rights, malformed field types and CC BY-NC-ND restrictions.
+
+### MI-01A implementation correction trail
+
+CI first caught a fixture-helper signature mismatch. The next run caught that two synthetic WAV test fixtures had identical byte content, correctly triggering the validator's duplicate-content-hash guard. The fixtures were changed to distinct WAV payloads; the final 13-test suite passed on both platforms. These are test-fixture corrections, not changes to the corpus rules.
+
+**Boundary:** This verifies local manifest construction against controlled test fixtures. No RWC audio archive has been downloaded or processed yet; no 100-track manifest, source hash ledger or evaluation split has been produced. The builder does not decode audio or evaluate music.
