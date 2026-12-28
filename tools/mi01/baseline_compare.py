@@ -5,7 +5,7 @@ B3 is the full currently available pairwise evaluator. Scores are uncalibrated.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Iterable
 
 from tools.mi01.pairwise import Evaluation, TransitionCandidate, rank
