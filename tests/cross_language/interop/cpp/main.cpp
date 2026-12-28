@@ -197,7 +197,7 @@ static int benchmark()
     for(int trial=0;trial<trials;++trial)
     {
         Measurement cppStartup{},rustStartup{},cppWindow{},rustWindow{};
-        auto startupCpp=[&](int i){ChoomStartupPlan p{};if(cpp_startup_reference(i%50,(i*7)%50,1,1,(i&1)!=0,(i&2)!=0,50,&p)!=0)std::abort();return double(p.active_index+p.incoming_index)*1e-6;};
+        auto startupCpp=[&](int i){ChoomStartupPlan p{};if(cpp_startup_reference(i%50,(i*7)%50,std::uint8_t{1},std::uint8_t{1},std::uint8_t((i&1)!=0),std::uint8_t((i&2)!=0),50,&p)!=0)std::abort();return double(p.active_index+p.incoming_index)*1e-6;};
         auto startupRust=[&](int i){ChoomStartupPlan p{};if(choom_automix_startup_plan(i%50,(i*7)%50,1,1,(i&1)!=0,(i&2)!=0,50,&p)!=0)std::abort();return double(p.active_index+p.incoming_index)*1e-6;};
         auto windowCpp=[&](int i){ChoomTransitionWindow p{};if(cpp_transition_reference(0.5+(i%8000)/100.0,(i%100000)/1000.0,60.0+((i*17)%120000)/1000.0,4,0.15,1.0+(i%3200)/100.0,&p)!=0)std::abort();return p.delay_seconds*1e-3+p.scheduled_out_seconds*1e-3+(p.can_schedule?1e-5:0.0);};
         auto windowRust=[&](int i){ChoomTransitionWindow p{};if(choom_automix_transition_window(0.5+(i%8000)/100.0,(i%100000)/1000.0,60.0+((i*17)%120000)/1000.0,4,0.15,1.0+(i%3200)/100.0,&p)!=0)std::abort();return p.delay_seconds*1e-3+p.scheduled_out_seconds*1e-3+(p.can_schedule?1e-5:0.0);};
