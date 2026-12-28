@@ -11,10 +11,12 @@ FetchContent_Declare(juce
   GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(juce)
 
+set(CHOOM_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../src/engine")
 add_executable(mi01_synthetic_baseline
   main.cpp
   "${CMAKE_CURRENT_LIST_DIR}/../../../src/analysis/BpmAnalyzer.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/../../../src/engine/TrackData.cpp")
+  "${CHOOM_ENGINE_DIR}/TrackData.cpp"
+  "${CHOOM_ENGINE_DIR}/PagedAudioSource.cpp")
 target_include_directories(mi01_synthetic_baseline PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}/../../../src")
 target_compile_definitions(mi01_synthetic_baseline PRIVATE
@@ -33,5 +35,10 @@ if(MSVC)
   target_link_options(mi01_synthetic_baseline PRIVATE /OPT:REF)
 else()
   target_compile_options(mi01_synthetic_baseline PRIVATE -Wall -Wextra -Wpedantic -Werror -Wno-error=maybe-uninitialized -ffunction-sections -fdata-sections)
+  # TrackData.cpp is compiled only to provide the real TrackData::budget() dependency
+  # referenced by BpmAnalyzer::analyseTrack. Keep strict warnings for the harness and
+  # analyzer; grandfather this pre-existing formatting warning in that unrelated TU.
+  set_source_files_properties("${CHOOM_ENGINE_DIR}/TrackData.cpp" PROPERTIES
+    COMPILE_OPTIONS "-Wno-error=misleading-indentation")
   target_link_options(mi01_synthetic_baseline PRIVATE -Wl,--gc-sections)
 endif()
