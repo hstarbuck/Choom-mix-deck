@@ -355,7 +355,7 @@ void LibraryPanel::confirmAndRemovePaths (const juce::StringArray& paths)
 {
     if (paths.isEmpty()) return;
     auto* alert = new juce::AlertWindow ("Remove tracks from CHOOM?",
-        "Remove " + juce::String (paths.size()) + " selected track(s) from the library?\\n\\n"
+        "Remove " + juce::String (paths.size()) + " selected track(s) from the library?\n\n"
         "Your audio files will NOT be deleted from your computer.",
         juce::MessageBoxIconType::WarningIcon);
     alert->addButton ("Remove from library", 1);
