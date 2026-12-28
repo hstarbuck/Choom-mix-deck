@@ -45,7 +45,7 @@ class RwcManifestBuilderTests(unittest.TestCase):
             wav.setnchannels(1)
             wav.setsampwidth(2)
             wav.setframerate(8000)
-            wav.writeframes(b"\x00\x00" * 16000)
+            wav.writeframes(sample.to_bytes(2, "little", signed=True) * 16000)
 
     def test_builds_hash_verified_noncommercial_manifest(self) -> None:
         manifest = build_manifest(self.metadata, self.audio, self.beats, "RWC-P", "test-seed")
