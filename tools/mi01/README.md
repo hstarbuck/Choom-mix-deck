@@ -49,7 +49,7 @@ The RWC-P builder maps the documented `RWCID` values to exact WAV names and matc
 python tools/mi01/build_rwc_manifest.py --metadata-csv path/to/rwc-annotations/metadata.csv --audio-root path/to/RWC-audio --beats-root path/to/rwc-annotations/01_annotations_preprocessed/beats --subset RWC-P --output path/to/rwc-p-manifest.json
 ```
 
-The audio root may contain nested folders; each RWC WAV filename must resolve uniquely. The beat root must contain the `RWC-P` directory. The builder currently enables **RWC-P only** because that subset has a verified one-to-one mapping between its 100 audio IDs and curated beat CSVs. Other subsets are intentionally blocked until split/suffix mappings are separately verified.
+The audio root may contain nested folders; each RWC WAV filename must resolve uniquely. The beat root must contain the `RWC-P` directory. The RWC-P beat CSVs are semicolon-separated with columns `t` (seconds) and `beat` (beat-in-bar index; inspected examples use 1–4, with 1 marking the downbeat), not a binary downbeat flag. The builder currently enables **RWC-P only** because that subset has a verified one-to-one mapping between its 100 audio IDs and curated beat CSVs. Other subsets are intentionally blocked until split/suffix mappings are separately verified.
 
 The builder labels both audio and curated beat annotations as CC BY-NC 4.0 research-only inputs. It does not include the original AIST archive annotations, whose README carries separate research-only/no-redistribution restrictions. The generated manifest is still a local candidate: run the validator and independently review every source/licence mapping before freezing any evaluation split.
 
