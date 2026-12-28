@@ -211,3 +211,15 @@ Implemented `tools/mi01/validate_corpus.py` and its usage/manifest contract in `
 The final eight-test standard-library suite passed on Windows Server 2022 and Ubuntu 24.04 in [workflow #52275685251](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52275685251), tested commit `5533f8869a9a18bd05cf872380d09b93898635d2`. The tests exercise valid manifests, hash mismatch, artist leakage, unknown rights, path traversal, annotation mismatch, no-derivatives restrictions and malformed enum types. The first malformed-type run exposed an unguarded split membership check; the validator was corrected to reject malformed split values without crashing, and the follow-up run passed on both platforms. The failed run remains part of the audit trail.
 
 **Boundary:** Test byte fixtures exercise manifest validation only; they are not audio, music-analysis or transition-quality evidence. A passing manifest validator cannot establish that a licence has been interpreted correctly or that annotations are musically accurate. No RWC or UnmixDB audio has been acquired, hashed or mapped yet.
+
+
+### MI-01A source-mapping inspection — RWC and UnmixDB
+
+Repository-level inspection sharpened the acquisition plan:
+
+- RWC 2.0 `metadata.csv` uses `RWCID`; the maintainers document that appending `.wav` yields the released audio filename. The metadata includes tempo, artist, genre, manually annotated `audio_start` / `audio_end`, and duration.
+- Curated RWC beat files are named by matching track IDs (for example `RWC_P001.csv`). The documented format is semicolon-separated: beat time in seconds plus a downbeat flag. The current tree contains 100 RWC-P beat files. This makes a reproducible RWC-P mapping technically straightforward, subject to checking the actual downloaded WAV version and SHA-256.
+- Rights are not interchangeable across RWC components. The RWC 2.0 audio record and curated preprocessed annotation repository declare CC BY-NC 4.0. The separate original AIST annotation archive README says research-only and no redistribution without prior permission. Those archive annotations therefore require their own rights ledger entries and must not be assumed to inherit the newer CC BY-NC grant.
+- UnmixDB's official Zenodo record declares CC BY-NC-ND 4.0. Its label files describe track start/stop, fade-in/fade-out intervals, cutpoints, BPM and speed factors; cue files describe cue-in, cue-out and join points. The maintainers' v1.1 good-mix list filters broken mixes and excessive-silence cases. Use it only as a read-only non-commercial technical benchmark after rights review.
+
+This is source inspection, not audio acquisition. No file hashes or audio/annotation identity matches have been generated yet.
