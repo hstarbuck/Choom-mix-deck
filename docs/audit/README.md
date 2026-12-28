@@ -12,18 +12,18 @@
 3. [MI-01 local corpus validator and RWC-P builder](../../tools/mi01/README.md) — rights-field, SHA-256, annotation mapping, artist-disjoint split checks and local RWC manifest generation.
 4. [MI-01C Baseline Evaluation](MI_01C_BASELINE_EVALUATION.md) — pre-registered comparison against CHOOM's current BPM/beat-grid/downbeat analyzer.
 5. [MI-01D Offline Synthetic Evaluation](MI_01D_OFFLINE_SYNTHETIC_EVALUATION.md) — local deterministic PCM signal tests against the production BPM analyzer, with no corpus download.
-6. [MI-01E Pairwise Evaluator](MI_01E_PAIRWISE_EVALUATOR.md) — explainable directed transition ranking, explicit abstention and feature-family ablations.
-5. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
-6. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
-7. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
-8. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
-9. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
-10. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
-11. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
-12. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
-13. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
-14. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
-15. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
+6. [MI-01E Pairwise Evaluator](MI_01E_PAIRWISE_EVALUATOR.md) — explainable directed transition ranking, bounded PCM window measurements, explicit abstention and feature-family ablations.
+7. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
+8. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
+9. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
+10. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
+11. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
+12. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
+13. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
+14. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
+15. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
+16. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
+17. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
 
 ## Workstream labels
 
@@ -51,7 +51,7 @@ These are stable audit identifiers in the documents and experiment records.
 - Python remains an offline research candidate; MI-01 now defines a composite evidence plan rather than assuming one dataset can supply all ground truth.
 - MI-01A source review identifies RWC 2.0 (CC BY-NC 4.0) for isolated non-commercial research, UnmixDB as a conditional transition-mechanics source, SALAMI as annotation-only, and FMA/MTG-Jamendo as per-track rights-checked expansion pools. No audio corpus has yet been acquired or validated.
 - MI-01B specifies blinded independent human ratings and pairwise preferences. Annotation collection has not started; no human preference result is claimed.
-- MI-01E has an initial offline pairwise evaluator core with explicit feature coverage, hard-failure handling, abstention and ablation. Its weights are provisional; no real-audio feature extraction or human-preference result exists yet.
+- MI-01E now has an offline pairwise evaluator plus a bounded integer-PCM WAV window extractor. The extractor measures RMS trajectory, low-band energy, zero-crossing and crest-factor proxies; BPM/grid metadata supplies mechanical and phrase fits. Vocal evidence remains unavailable, confidence is duration-derived, and all weights/thresholds remain provisional. No real-corpus validity or human-preference result exists yet.
 - The MI-01 local corpus validator checks rights declarations, file hashes, path containment, annotation-to-audio hash mappings and artist/composition split leakage. The 13-test corpus-builder and validator suite passed on Windows Server 2022 and Ubuntu 24.04 (workflow #52276229609). The RWC-P builder resolves local audio/beat files, reads WAV headers and hashes audio; neither tool performs musical analysis or makes legal determinations.
 - TypeScript is rejected for the current Field because CHOOM already has a native JUCE implementation connected to real playback state.
 - All source, tests, workflows and findings remain on this audit branch. Nothing here changes `main` or the released v0.1.4 product.
