@@ -51,3 +51,7 @@ The runner checks process exit status, output row count and each returned field.
 A passing differential comparison establishes parity for the covered pure primitives and generated input domain. It does not establish that Rust is faster, safer in the live application, more maintainable, or suitable for the audio callback. It does not test JUCE integration, live scheduling, physical audio output, or full AutoMix orchestration.
 
 No production integration is proposed by this experiment. A future performance experiment must compare optimized release builds on the same hardware and report distributions, not infer speed from language reputation.
+
+## RUST-05 — Linked C++ / Rust ABI experiment
+
+The isolated `interop` directory builds a Rust static library and links it into a C++ executable that includes the real production `AutoMixCore.h`. It tests ABI versioning, fixed-layout structures, state transitions, startup reconciliation, handoff planning, transition-window decisions, null pointers and invalid events. It also measures paired C++ versus Rust ABI calls. This is a real linked FFI boundary; it remains outside the CHOOM application. See [RUST_FFI_BOUNDARY.md](../../docs/audit/RUST_FFI_BOUNDARY.md). CI execution is pending.
