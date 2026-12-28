@@ -122,7 +122,16 @@ static int verifyWindows()
             || !closeEnough(actual.available_out_seconds,expected.availableOutSeconds)
             || !closeEnough(actual.scheduled_out_seconds,expected.scheduledOutSeconds)
             || (actual.should_begin!=0)!=expected.shouldBegin
-            || (actual.can_schedule!=0)!=expected.canSchedule) return 41;
+            || (actual.can_schedule!=0)!=expected.canSchedule)
+        {
+            std::cerr << std::setprecision(17) << "WINDOW_MISMATCH remaining=" << remaining
+                << " beat=" << beat << " bpm=" << bpm << " lead=" << lead << " out=" << out
+                << " expected=(" << expected.delaySeconds << "," << expected.availableOutSeconds
+                << "," << expected.scheduledOutSeconds << "," << expected.shouldBegin << "," << expected.canSchedule
+                << ") actual=(" << actual.delay_seconds << "," << actual.available_out_seconds
+                << "," << actual.scheduled_out_seconds << "," << int(actual.should_begin) << "," << int(actual.can_schedule) << ")\\n";
+            return 41;
+        }
         ++cases;
     }
     if(choom_automix_transition_window(1.0,0.0,120.0,4,0.15,1.0,nullptr)!=1) return 42;
