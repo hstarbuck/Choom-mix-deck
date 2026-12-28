@@ -10,6 +10,12 @@
 - The current UI is composed of native JUCE components, including the Field/Wall and workspace panels.
 - Audio control and playback state are owned by the native application.
 
+## Additional source inspection: the Field already has a native implementation
+
+The current main branch contains `src/ui/LivingFieldView.h/.cpp`. It is a native JUCE component that reads the real deck snapshots and immutable track peak pyramids. It draws actual track identity, low/mid/high spectral marks, playback position, beat phase, cue markers and the live crossfader relationship. Its timer repaints the presentation view; the component explicitly avoids audio callback, decoder and track-storage ownership.
+
+The source also has an existing native Field experiment record at `docs/experiments/NATIVE_LIVING_FIELD_TEST_2026-12-27.md`, with hands-on acceptance steps and failure conditions. This is stronger evidence than a hypothetical UI opportunity.
+
 ## Architectural implication
 
 TypeScript is not a drop-in replacement for a current web frontend. A production use would require one of:
