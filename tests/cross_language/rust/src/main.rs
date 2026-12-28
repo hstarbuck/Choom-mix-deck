@@ -1,4 +1,5 @@
 use std::io::{self, BufRead};
+use std::time::Instant;
 
 fn finite(v: f64) -> bool { v.is_finite() }
 fn next_bar(beat: f64, bpm: f64, beats: i32, tolerance: f64) -> f64 {
@@ -67,7 +68,40 @@ fn window(remaining: f64, beat: f64, bpm: f64, beats: i32, lead: f64, out: f64) 
 }
 fn fmt(v: f64) -> String { if v.is_nan() { "nan".into() } else if v == f64::INFINITY { "inf".into() } else if v == f64::NEG_INFINITY { "-inf".into() } else { format!("{:.17}",v) } }
 
+fn run_benchmark(iterations: i32) {
+    let start = Instant::now();
+    let mut checksum = 0.0_f64;
+    for i in 0..iterations {
+        let beat = (i % 1_000_000) as f64 / 1000.0 - 8.0;
+        let master = 20.0 + ((i * 37) % 380_000) as f64 / 1000.0;
+        let track = 20.0 + ((i * 53) % 380_000) as f64 / 1000.0;
+        let t = tempo(master, track);
+        let tm = timing(1 + i % 32, 1 + (i * 7) % 32, 4,
+            60.0 + ((i * 29) % 120_000) as f64 / 1000.0,
+            60.0 + ((i * 31) % 120_000) as f64 / 1000.0);
+        let h = handoff(i % 2, i % 51 - 1, 50);
+        let progress = envelope((i % 1000) as f64 / 1000.0, 0.1 + (i % 3000) as f64 / 100.0);
+        let env = progress.1 + progress.2;
+        let w = window(0.5 + (i % 8000) as f64 / 100.0, beat,
+            60.0 + ((i * 17) % 120_000) as f64 / 1000.0, 4, 0.15,
+            1.0 + (i % 3200) as f64 / 100.0);
+        checksum += next_bar(beat, master, 4, 0.15)
+            + if t.0 { t.2 } else { 0.0 } + t.3 * 0.0001
+            + tm.1 * 0.001 + tm.2 * 0.001
+            + h.3 as f64 * 0.00001 + if h.4 { 0.0001 } else { 0.0 }
+            + env * 0.01 + w.0 * 0.001 + w.4 * 0.001
+            + if w.3 { 0.0001 } else { 0.0 };
+    }
+    println!("BENCH {} {:.17} {:.17}", iterations, start.elapsed().as_secs_f64(), checksum);
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() == 3 && args[1] == "--bench" {
+        let iterations = args[2].parse::<i32>().expect("invalid benchmark iteration count").max(1);
+        run_benchmark(iterations);
+        return;
+    }
     for line in io::stdin().lock().lines() {
         let line = line.expect("stdin read failed");
         let p: Vec<&str> = line.split_whitespace().collect();
