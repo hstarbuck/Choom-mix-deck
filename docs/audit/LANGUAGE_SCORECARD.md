@@ -109,3 +109,11 @@ This shows platform/toolchain-dependent results, not a general Rust advantage. K
 ### RUST-04 expanded pure-core parity
 
 7,458 deterministic cases passed on both Windows and Ubuntu, including exhaustive short state-event sequences, seeded longer sequences, all two-deck startup combinations and all manual-pause input combinations. Exact state acceptance traces were checked. This is still pure-core parity, not full application integration.
+
+### RUST-05 — linked static-library ABI
+
+| Hypothesis | Status | Evidence | Open question |
+|---|---|---|---|
+| A narrow Rust C ABI can preserve selected AutoMixCore behaviour when called from C++ | Implemented; awaiting CI | `tests/cross_language/interop` builds a Rust static library and a C++ harness linked against it; harness compares state, startup, handoff and transition-window decisions to the production header | Does the linked boundary pass both platforms, and what is its measured call overhead and binary footprint? |
+
+No production adoption decision is made before CI results and benchmark review.
