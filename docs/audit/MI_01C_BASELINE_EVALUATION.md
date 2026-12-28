@@ -69,7 +69,7 @@ Only annotated beats inside the metadata music interval and the analyzer's first
 
 ### Beat-event tracking
 
-Generate predicted beat events from `gridOffsetSec` and the returned beat period across the scored time interval.
+Generate predicted beat events as `gridOffsetSec + n * period` for all integer `n` that place events inside the scored time interval; include negative `n` so beats preceding the first downbeat are not omitted.
 
 - one-to-one event matching; one reference beat cannot be matched more than once;
 - primary tolerance: ±70 ms;
