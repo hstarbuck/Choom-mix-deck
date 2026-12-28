@@ -1,0 +1,108 @@
+{
+  "experiment": "RUST-03",
+  "workflow_run": "https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52262517169",
+  "tested_commit": "edcfbd8f96e47fffe8f2cf96d0dc33750fe9ea56",
+  "workload": {
+    "iterations_per_trial": 5000000,
+    "trials_per_mode": 7,
+    "warmups_per_implementation_per_mode": 25000,
+    "checksum_required": true,
+    "process_startup_included": false
+  },
+  "platforms": [
+    {
+      "os": "Ubuntu 24.04",
+      "compiler_cpp": "GCC 13.3.0",
+      "compiler_rust": "rustc 1.101.0 / LLVM 23.1.8",
+      "vcpus": 4,
+      "ratios_rust_over_cpp": {
+        "nextbar": {
+          "cpp_median_s": 0.084383316,
+          "rust_median_s": 0.109614937,
+          "ratio": 1.3014755727196807,
+          "interpretation": "Rust 30.1% slower"
+        },
+        "tempo": {
+          "cpp_median_s": 0.259424494,
+          "rust_median_s": 0.219208427,
+          "ratio": 0.8451585734674125,
+          "interpretation": "Rust 15.5% faster"
+        },
+        "timing": {
+          "cpp_median_s": 0.04894402,
+          "rust_median_s": 0.054687486,
+          "ratio": 1.1185761425906686,
+          "interpretation": "Rust 11.9% slower"
+        },
+        "handoff": {
+          "cpp_median_s": 0.035286873,
+          "rust_median_s": 0.027373514,
+          "ratio": 0.7882358829691346,
+          "interpretation": "Rust 21.2% faster"
+        },
+        "envelope": {
+          "cpp_median_s": 0.143333076,
+          "rust_median_s": 0.102838082,
+          "ratio": 0.7169832174675439,
+          "interpretation": "Rust 28.3% faster"
+        },
+        "window": {
+          "cpp_median_s": 0.197507057,
+          "rust_median_s": 0.134994796,
+          "ratio": 0.6826988789160114,
+          "interpretation": "Rust 31.7% faster"
+        }
+      }
+    },
+    {
+      "os": "Windows Server 2022",
+      "compiler_cpp": "MSVC 19.44.35230.0",
+      "compiler_rust": "rustc 1.101.0 / LLVM 23.1.8",
+      "vcpus": 4,
+      "ratios_rust_over_cpp": {
+        "nextbar": {
+          "cpp_median_s": 0.1029776,
+          "rust_median_s": 0.0880359,
+          "ratio": 0.856730007302559,
+          "interpretation": "Rust 14.3% faster"
+        },
+        "tempo": {
+          "cpp_median_s": 1.186353,
+          "rust_median_s": 0.6763725,
+          "ratio": 0.5692290228799144,
+          "interpretation": "Rust 43.1% faster"
+        },
+        "timing": {
+          "cpp_median_s": 0.1322374,
+          "rust_median_s": 0.0551466,
+          "ratio": 0.41658495608780327,
+          "interpretation": "Rust 58.3% faster"
+        },
+        "handoff": {
+          "cpp_median_s": 0.0655327,
+          "rust_median_s": 0.0273995,
+          "ratio": 0.41857173860548424,
+          "interpretation": "Rust 58.1% faster"
+        },
+        "envelope": {
+          "cpp_median_s": 0.1222124,
+          "rust_median_s": 0.0704139,
+          "ratio": 0.5764851124207615,
+          "interpretation": "Rust 42.4% faster"
+        },
+        "window": {
+          "cpp_median_s": 0.2780447,
+          "rust_median_s": 0.1257949,
+          "ratio": 0.4524623972876378,
+          "interpretation": "Rust 54.8% faster"
+        }
+      }
+    }
+  ],
+  "notes": [
+    "All per-mode checksums matched between C++ and Rust on both platforms.",
+    "Ratios are specific to hosted runners and compiler/toolchain combinations; they are not language-intrinsic results.",
+    "The combined RUST-02 benchmark is superseded for diagnostic purposes by this per-primitive breakdown.",
+    "No production adoption or audio callback claim follows from these measurements."
+  ]
+}
