@@ -181,7 +181,7 @@ void DeckEngine::applyCommand (const Command& c)
                 braking = true;
                 if (brakeWasMotorOn) motorOn = false;
             }
-            else
+            else if (braking)
             {
                 braking = false;
                 if (! cuePreview) motorOn = brakeWasMotorOn;
