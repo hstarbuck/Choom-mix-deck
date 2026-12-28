@@ -80,7 +80,7 @@ Do not average away a critical failure. A score of 1 in real-time safety or reli
 |---|---|---|---|
 | H-RUST-01 | **Verified parity** | Actions run #52261343428: Windows and Ubuntu pass; 1,643 differential cases per platform agree within 1e-10 | Broader state-machine/orchestration parity remains untested |
 | H-PY-01 | Hypothesis | Current C++ BPM/key analyzers source-inspected; no labelled music corpus yet | Define corpus and executable baseline comparison before implementing a candidate |
-| H-TS-01 | Hypothesis | Application is native JUCE; web browser and CURL disabled in CMake | Identify a concrete Field interaction gap before selecting any runtime |
+| H-TS-01 | **Rejected for current Field** | Existing native LivingFieldView already implements the live track/spectral/cue/crossfader visual experience | Reopen only for a concrete unmet interaction requirement that JUCE cannot economically satisfy |
 
 Rust has passed isolated parity and screening benchmark experiments. Neither result passes the production integration gate. No alternative language is approved for production.
 
