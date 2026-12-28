@@ -29,9 +29,9 @@ Each asset:
 - `rights`: `license_id`, `license_url`, exact `attribution`, explicit `commercial_use`, `modification`, `redistribution` values (`yes` or `no`; `unknown` is rejected), and `classification` (`redistributable`, `research_only` or `local_only`).
 - `artist_id`, `composition_id`: stable grouping keys used to prevent leakage across splits.
 - `split`: `development`, `validation` or `held_out`.
-- `annotations`: array of records with `scheme`, `version`, `source_id`, `audio_sha256` and `mapping_status`. Evaluation requires `mapping_status=verified` and an annotation hash identical to the audio hash.
+- `annotations`: array of records with `scheme`, `version`, `source_id`, `audio_sha256`, `mapping_status` and a separate nested `rights` object. Annotation rights are validated independently from audio rights because the RWC audio, curated annotations and original AIST archive do not all share the same terms. Evaluation requires `mapping_status=verified` and an annotation hash identical to the audio hash.
 
-The validator has explicit guardrails for RWC's CC BY-NC 4.0 and UnmixDB's CC BY-NC-ND 4.0 declarations. A no-derivatives warning is emitted for UnmixDB-style material; the validator does not grant permission to publish transformed or derived outputs.
+The validator has explicit guardrails for RWC's CC BY-NC 4.0 and UnmixDB's CC BY-NC-ND 4.0 declarations on both audio and annotation records. A no-derivatives warning is emitted for UnmixDB-style material; the validator does not grant permission to publish transformed or derived outputs.
 
 ## Important boundaries
 
