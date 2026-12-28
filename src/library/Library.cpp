@@ -101,7 +101,12 @@ void Library::storeAnalysis (const juce::String& path, const Analysis& a, const 
             t->gridOffset = a.gridOffsetSec;
         }
         if (a.key >= 0) t->key = a.key;
-        t->size = f.getSize(); t->mtime = f.getLastModificationTime().toMilliseconds();
+        // Only a valid BPM analysis certifies this file fingerprint for the analysis cache.
+        if (a.valid)
+        {
+            t->size = f.getSize();
+            t->mtime = f.getLastModificationTime().toMilliseconds();
+        }
         dirty = true;
     }
 }
