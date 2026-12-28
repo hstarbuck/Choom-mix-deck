@@ -122,6 +122,26 @@ MainComponent::MainComponent()
             else err = stereoError;
         }
         if (err.isNotEmpty()) { toast.setText ("Audio: " + err, juce::dontSendNotification); toastTicks = 200; }
+        // Explicitly enable the first eight channels exposed by the selected
+        // device. Some saved JUCE setups otherwise reopen only their old
+        // stereo pair even when the hardware offers a full surround layout.
+        if (auto* currentDevice = deviceManager.getCurrentAudioDevice())
+        {
+            const auto previousSetup = deviceManager.getAudioDeviceSetup();
+            auto multichannelSetup = previousSetup;
+            multichannelSetup.useDefaultOutputChannels = false;
+            multichannelSetup.outputChannels.clear();
+            const int availableOutputs = currentDevice->getOutputChannelNames().size();
+            for (int ch = 0; ch < juce::jmin (8, availableOutputs); ++ch)
+                multichannelSetup.outputChannels.setBit (ch, true);
+            const auto channelError = deviceManager.setAudioDeviceSetup (multichannelSetup, true);
+            if (channelError.isNotEmpty())
+            {
+                deviceManager.setAudioDeviceSetup (previousSetup, true);
+                toast.setText ("Multichannel output unavailable: " + channelError, juce::dontSendNotification);
+                toastTicks = 240;
+            }
+        }
         deviceManager.addAudioCallback (this);
         if (deviceManager.getCurrentAudioDevice() == nullptr) { engine.prepare (48000.0, 480); silent.e = &engine; silent.startTimer (10); }
     }
