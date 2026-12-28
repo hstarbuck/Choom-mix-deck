@@ -92,6 +92,7 @@ private:
     int autoMixActiveDeck = 0, autoMixOutgoingDeck = 0, autoMixIncomingDeck = 1;
     bool autoMixInitialLoad = false, autoMixHeld = false, autoMixTransitionStarted = false;
     bool autoMixIncomingStarted = false, autoMixNextRequested = false, autoMixTempoMatched = false;
+    bool autoMixLateWindowRecovery = false;
     std::uint32_t autoMixPrerollStartMs = 0;
     int autoMixAlignmentStableTicks = 0;
     float autoMixOriginalPitch[kNumDecks] = { 0.0f, 0.0f };
