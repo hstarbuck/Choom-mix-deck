@@ -141,13 +141,15 @@ jobs:
         run: cmake --build build/mi01-synthetic --config Release --parallel 2
 
       - name: Run controlled musical signal evaluation
+        env:
+          RUNNER_OS: ${{ runner.os }}
         run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            build/mi01-synthetic/Release/mi01_synthetic_baseline.exe | Tee-Object -FilePath mi01-synthetic-results.jsonl
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            build/mi01-synthetic/Release/mi01_synthetic_baseline.exe | tee mi01-synthetic-results.jsonl
           else
             ./build/mi01-synthetic/mi01_synthetic_baseline | tee mi01-synthetic-results.jsonl
           fi
-        shell: pwsh
+        shell: bash
 
       - name: Retain synthetic baseline results
         uses: actions/upload-artifact@v4
