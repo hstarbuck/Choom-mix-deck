@@ -64,6 +64,16 @@ Decisions are append-only. Superseded decisions remain visible with a link to th
 
 **Decision:** No blanket port and no production adoption. Keep C++ as the baseline. The next useful evidence is controlled local Windows repetition and profiling to explain the primitive-level differences. Integration overhead remains unmeasured.
 
+## DEC-006 — Do not add TypeScript to the existing Field
+
+**Status:** Accepted for the current architecture  
+**Date:** 2026-12-28  
+**Evidence:** Main contains `src/ui/LivingFieldView.h/.cpp`, a native JUCE component driven by real deck snapshots and immutable track peak pyramids. It renders actual track identity, spectral band marks, live position, beat phase, cues and crossfader relation. `docs/experiments/NATIVE_LIVING_FIELD_TEST_2026-12-27.md` records the hands-on acceptance session and failure conditions.
+
+**Decision:** Do not build a TypeScript version of the current Field or add a browser runtime. The native implementation already owns this capability and no specific unmet interaction requirement has been identified.
+
+**Reopen only if:** A concrete future Field interaction cannot be delivered economically in JUCE and a full native-versus-TypeScript comparison can be run against the same acceptance criteria.
+
 ## Pending decisions
 
 - Whether Rust adds measurable value beyond C++ for pure AutoMix planning and verification.
