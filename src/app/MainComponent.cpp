@@ -480,6 +480,18 @@ void MainComponent::tickAutoMix()
             return;
         }
         if (outgoing.status.loopActive.load (std::memory_order_acquire)) return;
+
+        // As soon as the next crate item is loaded and admitted, start its
+        // silent/held platter preroll. Do not make queue progression depend on
+        // the outgoing track's remaining-time calculation. The incoming deck
+        // remains muted and pinned at IN until the sample-accurate transition
+        // scheduler releases it; this is preparation, not an early audible mix.
+        if (! autoMixIncomingStarted)
+        {
+            autoMixStartIncoming();
+            return;
+        }
+
         const double frames = outgoing.status.trackFrames.load (std::memory_order_relaxed);
         const double position = outgoing.status.pos.load (std::memory_order_relaxed);
         const double sr = outgoing.status.trackSR.load (std::memory_order_relaxed);
@@ -521,11 +533,6 @@ void MainComponent::tickAutoMix()
         const double scheduleLead = (double) engine.autoMixScheduleLeadSamples() / engine.getSampleRate();
         const double prerollLead = 60.0 * autoMixDefinition.beatsPerBar / bpm
                                  + scheduleLead + startTime * 2.0 + 0.25;
-        if (! autoMixIncomingStarted && remaining <= timing.outgoingSeconds + prerollLead)
-        {
-            autoMixStartIncoming();
-            return;
-        }
         if (autoMixIncomingStarted)
         {
             const double actualSpeed = incoming.engine.status.speed.load (std::memory_order_acquire);
