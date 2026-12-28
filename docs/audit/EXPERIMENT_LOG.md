@@ -247,3 +247,15 @@ CI first caught a fixture-helper signature mismatch. The next run caught that tw
 ### MI-01A annotation-format correction — RWC beat index
 
 Inspection of actual RWC-P beat CSVs (including `RWC_P001.csv` and `RWC_P023.csv`) confirmed columns `t;beat`. The second field is a beat-in-bar index (the inspected examples cycle 1–4, with 1 marking the downbeat), **not a binary downbeat flag**. The corpus documentation and local-tool instructions were corrected before any evaluation code was written. This distinction is important: beat-event matching and downbeat classification are separate metrics.
+
+
+## MI-01C — current analyzer baseline contract
+
+**Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-BASELINE, AUDIT-BEAT-GRID, AUDIT-QUALITY  
+**Status:** Source-inspected and pre-registered; execution awaits the local RWC-P corpus.
+
+The production baseline was inspected directly in `src/analysis/BpmAnalyzer.cpp`, `BpmAnalyzer.h` and `TrackData.h` on mainline v0.1.4. CHOOM's BPM path already performs spectral-flux onset analysis, autocorrelation/comb tempo candidate search, fine tempo/phase refinement, waveform-onset timing refinement and a low-frequency four-beat downbeat-phase estimate. It caps analysis at 240 seconds. The key path uses chroma/profile correlation, but RWC-P has no key labels; key accuracy is explicitly excluded rather than inferred from chords or genre.
+
+The RWC-P beat CSV contract is `t;beat`: time in seconds plus beat-in-bar index, with 1 marking the downbeat. The evaluation plan now defines octave-aware tempo error, beat-event precision/recall/F1, downbeat F1, circular bar-phase error, coverage, confidence ranking and artist-cluster uncertainty intervals. Predicted beat events must include negative integer grid indices so the three non-downbeat beats preceding the first downbeat are not omitted. The 240-second cap and narrow J-pop subset are explicit coverage limits.
+
+See [MI_01C_BASELINE_EVALUATION.md](MI_01C_BASELINE_EVALUATION.md). No baseline score has been generated and no C++ analyzer behaviour has been changed.
