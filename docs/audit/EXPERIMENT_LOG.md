@@ -3,7 +3,7 @@
 ## RUST-01 — AutoMix primitive differential
 
 **Labels:** AUDIT-RUST, AUDIT-REALTIME, AUDIT-QUALITY  
-**Status:** Complete implementation committed; execution evidence pending.  
+**Status:** Verified — Windows and Ubuntu passed.  
 **Branch:** `audit/cross-language-workshop`
 
 ### Question
@@ -35,9 +35,9 @@ Can a separate Rust implementation reproduce selected pure AutoMix calculations 
 
 ### Current result
 
-**Not yet verified.** The complete harness, candidate implementation, deterministic runner, dependency lock and cross-platform workflow are committed. No Actions result has yet been observed for the current audit head, so this log does not claim compilation, unit-test or differential success.
+**PASS on both platforms.** GitHub Actions run [#52261343428](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52261343428), head commit `e47642141b43406a0d7aa11a17ad6436545754e9`. Windows 2022 and Ubuntu 24.04 each built the C++ production-header harness and Rust release candidate, passed the Rust unit tests, and compared 1,643 deterministic cases. Both differential runs reported: `PASS: 1643 deterministic differential cases; C++ reference and Rust candidate agree within 1e-10 relative/absolute tolerance.` Both jobs concluded success.
 
-### Interpretation if it passes
+### Interpretation
 
 A pass establishes parity for these pure functions over the tested inputs. It does not establish a performance advantage, live engine integration, audio-thread suitability, whole AutoMix orchestration parity or a reason to replace C++.
 
