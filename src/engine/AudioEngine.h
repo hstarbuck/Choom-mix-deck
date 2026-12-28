@@ -4,6 +4,7 @@
 #include "Eq3.h"
 #include "Effects.h"
 #include "Limiter.h"
+#include "SurroundRouting.h"
 
 namespace choom
 {
@@ -31,7 +32,8 @@ public:
 
     // routing
     std::atomic<int> hpRouting { 1 };       // 0 off, 1 separate pair, 2 split on the master pair (L = cue, R = master)
-    std::atomic<int> masterPair { 0 }, hpPair { 1 };     // output channel pair indices (0 -> ch 1/2, 1 -> ch 3/4 ...)
+    std::atomic<int> masterPair { 0 }, hpPair { 1 };
+    std::atomic<MasterOutputLayout> masterOutputLayout { MasterOutputLayout::Stereo };     // output channel pair indices (0 -> ch 1/2, 1 -> ch 3/4 ...)
     std::atomic<int> cpuLoadPermille { 0 };
     std::atomic<bool> limiterEnabled { true };
 
@@ -82,6 +84,7 @@ private:
 
     juce::AudioBuffer<float> buf[kNumDecks], cueBus, masterBus, hpBus;
     double sampleRate = 44100.0;
+    float surroundLfeState = 0.0f;
     std::atomic<int> maxAudioBlockSize { 512 };
 
     struct AutoMixEnvelope
