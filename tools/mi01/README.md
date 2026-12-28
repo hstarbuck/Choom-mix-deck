@@ -39,3 +39,18 @@ The validator has explicit guardrails for RWC's CC BY-NC 4.0 and UnmixDB's CC BY
 - A passing validator proves manifest integrity and policy-field completeness, not that the source licence has been interpreted correctly, that annotations are musically accurate, or that the audio itself has been analysed.
 - Audio remains local and outside Git.
 - The manifest is not frozen or accepted as an evaluation corpus until all exact source IDs, licences, file hashes, annotation mappings and artist-disjoint splits are independently reviewed.
+
+
+## Build an RWC-P local manifest
+
+The RWC-P builder maps the documented `RWCID` values to exact WAV names and matching curated beat files, reads WAV headers, checks duration against the RWC metadata, hashes each audio file, and assigns deterministic artist-disjoint splits.
+
+```text
+python tools/mi01/build_rwc_manifest.py --metadata-csv path/to/rwc-annotations/metadata.csv --audio-root path/to/RWC-audio --beats-root path/to/rwc-annotations/01_annotations_preprocessed/beats --subset RWC-P --output path/to/rwc-p-manifest.json
+```
+
+The audio root may contain nested folders; each RWC WAV filename must resolve uniquely. The beat root must contain the `RWC-P` directory. The builder currently enables **RWC-P only** because that subset has a verified one-to-one mapping between its 100 audio IDs and curated beat CSVs. Other subsets are intentionally blocked until split/suffix mappings are separately verified.
+
+The builder labels both audio and curated beat annotations as CC BY-NC 4.0 research-only inputs. It does not include the original AIST archive annotations, whose README carries separate research-only/no-redistribution restrictions. The generated manifest is still a local candidate: run the validator and independently review every source/licence mapping before freezing any evaluation split.
+
+The builder and validator use only Python's standard library. WAV files are read for header metadata and hashing; this step does not perform beat tracking, musical analysis or transition evaluation.
