@@ -122,6 +122,41 @@ jobs:
           retention-days: 30
 
 
+
+  mi-synthetic-analyzer:
+    name: MI-01 synthetic analyzer baseline (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout exact audit commit
+        uses: actions/checkout@v4
+
+      - name: Configure production analyzer harness
+        run: cmake -S tests/mi01/synthetic -B build/mi01-synthetic -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile production BpmAnalyzer
+        run: cmake --build build/mi01-synthetic --config Release --parallel 2
+
+      - name: Run controlled musical signal evaluation
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            build/mi01-synthetic/Release/mi01_synthetic_baseline.exe | Tee-Object -FilePath mi01-synthetic-results.jsonl
+          else
+            ./build/mi01-synthetic/mi01_synthetic_baseline | tee mi01-synthetic-results.jsonl
+          fi
+        shell: pwsh
+
+      - name: Retain synthetic baseline results
+        uses: actions/upload-artifact@v4
+        with:
+          name: mi01-synthetic-baseline-${{ matrix.os }}
+          path: mi01-synthetic-results.jsonl
+          if-no-files-found: error
+          retention-days: 30
+
   mi-corpus-validator:
     name: MI-01 corpus manifest validator (${{ matrix.os }})
     strategy:
