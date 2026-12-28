@@ -32,6 +32,16 @@ Decisions are append-only. Superseded decisions remain visible with a link to th
 
 **Base:** `28da2ff226e79f7e96fcc6fdbd39b7a2bdec9901`
 
+## DEC-003 — Rust parity for selected pure AutoMix primitives
+
+**Status:** Accepted finding; no production adoption implied  
+**Date:** 2026-12-28  
+**Evidence:** [Cross-language Actions run #52261343428](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52261343428), exact tested head `e47642141b43406a0d7aa11a17ad6436545754e9). Windows 2022 and Ubuntu 24.04 passed release builds, Rust unit tests and 1,643 differential cases each. The Rust candidate matched the C++ production-header reference within 1e-10 relative/absolute tolerance.
+
+**Decision:** Accept that Rust can reproduce the selected pure timing, tempo-match, transition timing, handoff, envelope and transition-window primitives. Do not infer a performance advantage, whole-system equivalence, or production suitability. The implementation remains an isolated audit harness.
+
+**Next evidence required:** A separately designed optimized benchmark on identical hardware/build settings, plus broader state-machine/orchestration tests if there is a concrete reason to pursue Rust further.
+
 ## Pending decisions
 
 - Whether Rust adds measurable value beyond C++ for pure AutoMix planning and verification.
