@@ -60,6 +60,8 @@ def measure_window(window: TrackWindow) -> WindowMeasurements:
                 raise ValueError("sample rate outside supported 8..192 kHz range")
             first = int(round(window.start_seconds * rate))
             count = int(round(window.duration_seconds * rate))
+            if count * channels * width > 32 * 1024 * 1024:
+                raise ValueError("requested PCM window exceeds the 32 MiB read budget")
             if first + count > wav.getnframes():
                 raise ValueError("requested window extends beyond available audio")
             wav.setpos(first)
