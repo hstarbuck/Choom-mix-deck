@@ -116,7 +116,6 @@ std::vector<float> render(const Case& c)
     {
         for (int eighth = 1; eighth < 8; eighth += 2)
         {
-            const int beatIndex = bar * beatsPerBar + eighth / 2;
             const double delay = (eighth == 3 || eighth == 7) ? c.swing : 0.0;
             const double time = beats[static_cast<size_t>(bar * beatsPerBar)] +
                                 (eighth * 0.5 * averagePeriod(c)) + delay * averagePeriod(c);
