@@ -62,7 +62,7 @@ A Python experiment must therefore test a defined alternative or additional capa
 ## TS-01 — Interaction/visualisation candidate assessment
 
 **Labels:** AUDIT-TYPESCRIPT, AUDIT-BASELINE  
-**Status:** Source-inspected; no candidate runtime or prototype approved.
+**Status:** Source-inspected; TypeScript rejected for the current Field because an equivalent native JUCE implementation already exists.
 
 CHOOM is a native JUCE desktop application. Its build disables JUCE web browser and CURL support, and its current UI is native JUCE components. Introducing TypeScript would therefore add a browser/runtime or a separate-process boundary rather than simply changing an existing web frontend.
 
