@@ -57,7 +57,16 @@ class CorpusManifestValidationTests(unittest.TestCase):
                 "version": "1",
                 "source_id": "annotation-" + asset_id,
                 "audio_sha256": digest,
-                "mapping_status": "verified"
+                "mapping_status": "verified",
+                "rights": {
+                    "license_id": "CC-BY-NC-4.0",
+                    "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+                    "attribution": "Curated annotation attribution",
+                    "commercial_use": "no",
+                    "modification": "yes",
+                    "redistribution": "yes",
+                    "classification": "research_only"
+                }
             }]
         }
 
@@ -115,6 +124,13 @@ class CorpusManifestValidationTests(unittest.TestCase):
         report = validate_manifest(manifest, self.audio_root)
         self.assertFalse(report["valid"])
         self.assertTrue(any("audio_sha256 must match" in error for error in report["errors"]))
+
+    def test_annotation_rights_are_required_separately(self) -> None:
+        manifest = self.manifest()
+        del manifest["assets"][0]["annotations"][0]["rights"]
+        report = validate_manifest(manifest, self.audio_root)
+        self.assertFalse(report["valid"])
+        self.assertTrue(any("annotation licence" in error for error in report["errors"]))
 
     def test_malformed_enum_types_are_reported_not_crashed(self) -> None:
         manifest = self.manifest()
