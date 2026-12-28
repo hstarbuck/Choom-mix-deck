@@ -279,7 +279,7 @@ A Windows/Ubuntu CI job builds and runs the harness and retains only compact num
 ## MI-01E — first explainable pairwise evaluator core
 
 **Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-PAIRWISE, AUDIT-QUALITY  
-**Status:** Initial offline evaluator implemented; CI verification pending at time of entry.  
+**Status:** Evaluator and bounded PCM window feature extraction implemented; cross-platform CI verification pending.  
 **Production impact:** None.
 
 Added `tools/mi01/pairwise.py` and `tests/mi01/test_pairwise.py`. The evaluator accepts a directed candidate window pair with six separately supplied normalized feature-fit values (mechanical, phrase, low-frequency, vocal, energy and texture), evidence confidence, usable-audio/overlap durations, hard failures and qualitative risks.
@@ -293,7 +293,7 @@ The evaluator:
 - abstains when coverage is below 60% or evidence confidence below 0.35;
 - supports explicit feature-family ablation and deterministic ranking.
 
-The initial weights and abstention thresholds are provisional research guardrails, not learned or calibrated values. The score is not a probability. The module does not extract features from audio, implement a validated B1/B2/B3 comparison, or claim human preference improvement.
+The initial weights and abstention thresholds are provisional research guardrails, not learned or calibrated values. The score is not a probability. The evaluator does not claim human preference improvement.\n\nAdded `tools/mi01/window_features.py` and `tests/mi01/test_window_features.py`. The extractor reads only mono/stereo uncompressed integer-PCM WAV windows, validates requested time ranges and caps each raw read at 32 MiB. It computes RMS trajectory, a 150 Hz low-band energy proxy, zero-crossing rate and crest factor. Combined with supplied BPM and grid metadata, it emits mechanical, phrase, bass-balance, transition-edge energy and texture fit proxies. It does not pitch-match tracks. Vocal fit is deliberately `None`; there is no vocal detector or source separation. The confidence field is duration-derived and explicitly uncalibrated. Five tests cover deterministic measurement, normalized outputs, unknown vocal evidence, tempo difference, bounds and silence rejection.\n\nThese are implementation tests, not evidence that the proxies represent musical quality on real recordings. The next gate is validation against diverse rights-cleared audio and blinded DJ judgements; no production integration is authorized.
 
 Eight unit tests cover complete evidence, hard-failure exclusion, missing evidence, abstention, ablation, deterministic ranking and invalid inputs. The tests are intended to run through the existing cross-platform audit workflow; no local Windows prototype or manual user execution is required.
 
