@@ -1829,6 +1829,16 @@ void testAutoMixCore()
            && missedBoundaryDecision.shouldBegin && ! missedBoundaryDecision.canSchedule,
            "AutoMix controller: shared trigger/commit decision accepts a just-crossed bar and rejects a genuinely missed phrase");
 
+    const auto normalSchedule = makeAutoMixSchedulePlan (justAfterDecision, 16.0, 16.10);
+    const auto lateRecovery = makeAutoMixSchedulePlan (missedBoundaryDecision, 16.0, 16.10);
+    check (normalSchedule.valid && ! normalSchedule.recoveredLateWindow
+           && std::abs (normalSchedule.delaySeconds - audioLead) < 1.0e-9
+           && std::abs (normalSchedule.outgoingSeconds - 16.0) < 1.0e-9
+           && lateRecovery.valid && lateRecovery.recoveredLateWindow
+           && std::abs (lateRecovery.delaySeconds) < 1.0e-9
+           && std::abs (lateRecovery.outgoingSeconds - 16.0) < 1.0e-9,
+           "AutoMix controller: a missed phrase recovers immediately without cancelling the incoming deck or shortening the configured OUT fade");
+
     const auto pitchMatch = calculateAutoMixTempoMatch (120.0, 126.0);
     const auto pitchRejected = calculateAutoMixTempoMatch (150.0, 100.0);
     const auto halfTimeMatch = calculateAutoMixTempoMatch (120.0, 60.0);
