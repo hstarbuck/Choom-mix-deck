@@ -66,3 +66,12 @@ jobs:
             RUST_EXE="tests/cross_language/rust/target/release/choom-automix-audit"
           fi
           python tests/cross_language/compare.py "$CPP_EXE" "$RUST_EXE"
+          python tests/cross_language/benchmark.py "$CPP_EXE" "$RUST_EXE"
+
+      - name: Retain paired benchmark measurements
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-language-benchmark-${{ matrix.os }}
+          path: cross-language-benchmark-results.json
+          if-no-files-found: error
+          retention-days: 30
