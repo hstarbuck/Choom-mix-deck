@@ -73,6 +73,12 @@ class PairwiseExperimentRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown fields"):
             build_candidate(row, self.root)
 
+    def test_schema_version_must_be_an_integer(self):
+        row = record("bad-schema")
+        row["schema_version"] = 1.0
+        with self.assertRaisesRegex(ValueError, "integer 1"):
+            build_candidate(row, self.root)
+
     def test_duplicate_candidate_ids_are_rejected(self):
         rows = [record("duplicate"), record("duplicate")]
         self.input.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
