@@ -119,6 +119,13 @@ class WindowFeatureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             measure_window(TrackWindow(self.a, -1.0, 8.0, 120.0, 0.0))
 
+    def test_truncated_pcm_file_fails_with_clear_error(self):
+        truncated = os.path.join(self.temp.name, "truncated.wav")
+        write_tone(truncated, seconds=8, frequency=70)
+        os.truncate(truncated, os.path.getsize(truncated) - 16)
+        with self.assertRaisesRegex(ValueError, "ended before"):
+            measure_window(self.spec(truncated))
+
     def test_silence_is_not_fabricated_into_evidence(self):
         silent = os.path.join(self.temp.name, "silent.wav")
         with wave.open(silent, "wb") as wav:
