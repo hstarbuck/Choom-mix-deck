@@ -82,7 +82,7 @@ int main (int argc, char** argv)
                 if (!(in >> event) || event < 0 || event > 10) return 2;
                 accepted += machine.apply(static_cast<AutoMixEvent>(event)) ? '1' : '0';
             }
-            std::cout << static_cast<int>(machine.state()) << ' ' << accepted << '\n';
+            std::cout << static_cast<int>(machine.state()) << " b" << accepted << '\n';
         }
         else if (op == "nextbar")
         {
