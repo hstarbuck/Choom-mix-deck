@@ -67,7 +67,7 @@ The evaluator unit tests cover:
 - stable ranking with excluded candidates retained;
 - malformed values and invalid durations.
 
-Ten extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, matched window durations, window bounds, silence rejection, stereo phase-cancellation resistance, low-band sensitivity, transition-edge energy sensitivity and supplied grid-phase sensitivity. Five runner tests additionally cover deterministic local ranking, path containment, strict schema versioning, unknown-field rejection, duplicate IDs and ablation reporting. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
+Eleven extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, matched window durations, window bounds, silence rejection, truncated-file rejection, stereo phase-cancellation resistance, low-band sensitivity, transition-edge energy sensitivity and supplied grid-phase sensitivity. Five runner tests additionally cover deterministic local ranking, path containment, strict schema versioning, unknown-field rejection, duplicate IDs and ablation reporting. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
 
 ## Evidence still required
 
