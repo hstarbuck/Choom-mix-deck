@@ -73,10 +73,15 @@ def measure_window(window: TrackWindow) -> WindowMeasurements:
     stride = max(1, rate // 11025)
     samples: list[float] = []
     for frame in range(0, count, stride):
-        base = frame * frame_bytes
-        mono = sum(_decode_sample(raw[base + ch * width:base + (ch + 1) * width], width)
-                   for ch in range(channels)) / channels
-        samples.append(mono)
+        group_end = min(count, frame + stride)
+        group_sum = 0.0
+        for source_frame in range(frame, group_end):
+            base = source_frame * frame_bytes
+            group_sum += sum(
+                _decode_sample(raw[base + ch * width:base + (ch + 1) * width], width)
+                for ch in range(channels)
+            ) / channels
+        samples.append(group_sum / (group_end - frame))
     if len(samples) < 1000:
         raise ValueError("window contains too few usable samples")
 
@@ -135,6 +140,8 @@ def build_pairwise_evidence(outgoing: TrackWindow, incoming: TrackWindow) -> Win
     Vocal fit is intentionally None: no vocal detector or source separation
     model is present. Bass, energy and texture values are heuristic proxies.
     """
+    if abs(outgoing.duration_seconds - incoming.duration_seconds) > 0.01:
+        raise ValueError("outgoing and incoming windows must have matching durations")
     a = measure_window(outgoing)
     b = measure_window(incoming)
     mechanical = math.exp(-abs(outgoing.bpm - incoming.bpm) / 18.0)
