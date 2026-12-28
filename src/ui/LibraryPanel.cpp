@@ -227,6 +227,17 @@ void LibraryPanel::filesDropped (const juce::StringArray& paths, int, int)
 
 void LibraryPanel::refresh()
 {
+    // Table selection is stored as row indices by JUCE. Preserve the selected
+    // track identities across refreshes so sorting, crate actions and removals
+    // never silently transfer selection to different files.
+    juce::StringArray previouslySelectedPaths;
+    const auto selectedRows = table.getSelectedRows();
+    for (int i = 0; i < selectedRows.size(); ++i)
+    {
+        const int row = selectedRows[i];
+        if (row >= 0 && row < (int) view.size())
+            previouslySelectedPaths.addIfNotAlreadyThere (view[(size_t) row]->path);
+    }
     const auto previousFocus = selectedPath();
     view.clear();
     const juce::String q = search.getText().trim().toLowerCase();
@@ -261,7 +272,16 @@ void LibraryPanel::refresh()
     wallScrollY = 0;
     wallOrder.clear();
     rebuildWallOrder();
-    table.updateContent(); crateList.updateContent(); table.repaint(); crateList.repaint();
+    table.updateContent();
+    table.deselectAllRows();
+    for (const auto& path : previouslySelectedPaths)
+        for (int row = 0; row < (int) view.size(); ++row)
+            if (view[(size_t) row]->path == path)
+            {
+                table.selectRow (row, false, false);
+                break;
+            }
+    crateList.updateContent(); table.repaint(); crateList.repaint();
     const bool hasSelection = wallMode ? (wallSetupComplete && wallSelected >= 0) : table.getSelectedRow() >= 0;
     loadA.setEnabled (hasSelection); loadB.setEnabled (hasSelection);
     updateArtwork();
