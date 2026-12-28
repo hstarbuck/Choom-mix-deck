@@ -51,7 +51,7 @@ struct AudioTab : public juce::Component, private juce::Timer
         hpMode.onChange = [this] { c.engine.hpRouting = hpMode.getSelectedId() - 1; c.persist(); };
         for (auto* cb : { &outputLayout, &masterPair, &hpMode, &hpPair }) addAndMakeVisible (*cb);
         note.setMultiLine (true); note.setReadOnly (true); note.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack); note.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-        note.setText ("5.1 uses outputs 1-6 (FL, FR, centre, LFE, back L/R). 7.1 uses outputs 1-8 (adds side L/R). Enable at least 6 or 8 output channels in the device selector above. Stereo tracks are speaker-filled; the LFE receives a low-passed mono feed. Separate headphones need an additional output pair beyond the surround channels.\n"
+        note.setText ("5.1 uses outputs 1-6 (FL, FR, centre, LFE, surround L/R). 7.1 uses outputs 1-8 (adds side L/R). Enable at least 6 or 8 output channels in the device selector above. Stereo tracks are speaker-filled; the LFE receives a low-passed mono feed. Separate headphones need an additional output pair beyond the surround channels.\n"
                       "Low latency: choose the ASIO driver (only present if this build was compiled with ASIO support and a driver is installed) or WASAPI Exclusive, then reduce the buffer size until you hear dropouts. Reported latency is the driver's own figure.", false);
         addAndMakeVisible (note);
         startTimerHz (4);
