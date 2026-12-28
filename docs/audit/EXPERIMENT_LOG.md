@@ -136,3 +136,11 @@ The Rust API uses fixed-width scalar types, caller-owned output structures and n
 ### RUST-05 correction record
 
 The first linked ABI run on Ubuntu failed the transition-window differential after state, startup and handoff comparisons passed. The failing edge was a non-finite or negative schedule-lead input: the native `autoMixEffectiveScheduleDelay` contract returns zero for invalid inputs, while the first Rust translation incorrectly preserved the valid bar delay. The Rust implementation was corrected to match the production fallback and a focused Rust unit test was added. The subsequent linked ABI run #52265598271 passed on both Windows and Ubuntu. A later benchmark-harness editing error caused run #52265747947 to fail at C++ compile time; the harness was rewritten in full with checksum assertions and compile-time ABI layout checks. The latest run #52265951287 is validating that corrected harness and retaining static-library/executable sizes.
+
+### RUST-05 verified result and decision
+
+**Final verified run:** [#52266230724](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52266230724), tested commit `30042249e9d658287dc8bbd922296fd080d00afd`. Both Windows Server 2022 and Ubuntu 24.04 passed. Each platform passed four Rust unit tests and 29,499 linked differential cases (2,663 state, 3,136 startup, 11,220 handoff and 12,500 transition-window). Every benchmark checksum matched.
+
+Seven paired one-million-call trials with matched no-inline C++ wrappers produced these Rust/C++ median ratios: Ubuntu startup 1.423x and transition-window 1.073x; Windows startup 0.976x and transition-window 0.618x. The linked standalone audit executable measured 5,614,032 B on Ubuntu versus 36,776 B for the C++ reference, and 40,960 B on Windows versus 40,448 B for the C++ reference. Rust static archive sizes were 24,051,944 B (Ubuntu) and 13,239,750 B (Windows). These are audit harness sizes, not actual CHOOM package deltas.
+
+**Decision:** The C ABI is technically viable, but no consistent cross-platform performance advantage was established and production package cost remains unmeasured. Keep C++ as the sole production AutoMix implementation. See [RUST_FFI_BOUNDARY.md](RUST_FFI_BOUNDARY.md), [RUST-05-summary.json](results/RUST-05-summary.json) and [DECISION_LOG.md](DECISION_LOG.md).
