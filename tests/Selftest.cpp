@@ -1968,6 +1968,67 @@ void testAutoMixAudioAutomation()
            "AutoMix audio: automation releases cleanly and rejects invalid deck/duration requests");
 }
 
+void testAutoMixShortTrackHandoff()
+{
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    juce::AudioBuffer<float> output (2, 512);
+
+    auto outgoingTrack = clickTrack (60.0, 0.04, 40.0);
+    auto incomingTrack = clickTrack (90.0, 0.04, 18.0);
+    auto& outgoing = engine.deck (0);
+    auto& incoming = engine.deck (1);
+    outgoing.loadTrack (outgoingTrack);
+    incoming.loadTrack (incomingTrack);
+    engine.renderOffline (output);
+    outgoing.collectGarbage();
+    incoming.collectGarbage();
+    outgoing.gridBpm.store (60.0);
+    outgoing.gridOffsetFrames.store (0.04 * SR);
+    incoming.gridBpm.store (90.0);
+    incoming.gridOffsetFrames.store (0.04 * SR);
+    outgoing.post (Cmd::Play);
+    engine.renderOffline (output);
+
+    engine.armAutoMixMuted (1);
+    incoming.post (Cmd::Seek, 0, 0.04 * SR);
+    incoming.post (Cmd::AutoMixPrime);
+    for (int block = 0; block < 48; ++block) engine.renderOffline (output);
+
+    AutoMixTransitionDefinition definition;
+    definition.outgoingBars = 8;
+    definition.incomingBars = 8;
+    const auto requested = calculateAutoMixTiming (definition, 60.0, 90.0);
+    const double runway = (incoming.status.trackFrames.load() - 0.04 * SR) / SR;
+    const auto fitted = fitAutoMixTimingToIncomingRunway (requested, runway);
+    const auto outSamples = (std::uint64_t) std::llround (fitted.outgoingSeconds * SR);
+    const auto inSamples = (std::uint64_t) std::llround (fitted.incomingSeconds * SR);
+    const bool scheduled = fitted.valid
+        && fitted.outgoingSeconds < requested.outgoingSeconds
+        && fitted.incomingSeconds < requested.incomingSeconds
+        && engine.scheduleAutoMixTransition (0, 1, 0, outSamples, inSamples);
+
+    const int blocksToComplete = (int) ((std::max (outSamples, inSamples) + 511) / 512) + 4;
+    for (int block = 0; block < blocksToComplete; ++block) engine.renderOffline (output);
+
+    const bool incomingProvedPlayback = incoming.status.loaded.load()
+        && incoming.status.playing.load() && ! incoming.status.ended.load()
+        && incoming.status.autoMixReleaseConsumed.load()
+        && ! incoming.status.autoMixPositionHeld.load()
+        && incoming.status.autoMixAdvancedFrames.load() >= SR * 0.05;
+    const bool bothFadesCompleted = engine.autoMixFadeFinished (0)
+        && engine.autoMixFadeFinished (1)
+        && std::abs (engine.autoMixCurrentGain (0)) < 1.0e-9
+        && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-9;
+    check (scheduled && incomingProvedPlayback && bothFadesCompleted,
+           "AutoMix short-track integration: an 18-second incoming track completes a safe 8-bar handoff without ending before proof",
+           "runway=" + juce::String (runway, 3) + "s fitted OUT="
+               + juce::String (fitted.outgoingSeconds, 3) + "s IN="
+               + juce::String (fitted.incomingSeconds, 3) + "s advanced="
+               + juce::String (incoming.status.autoMixAdvancedFrames.load() * 1000.0 / SR, 1) + "ms");
+    engine.clearAutoMixAutomation();
+}
+
 void testAutoMixDeckHandoffSequence()
 {
     AudioEngine engine;
@@ -2397,7 +2458,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
