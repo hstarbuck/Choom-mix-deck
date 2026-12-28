@@ -70,7 +70,7 @@ class WindowFeatureTests(unittest.TestCase):
             wav.setnchannels(1)
             wav.setsampwidth(2)
             wav.setframerate(22050)
-            wav.writeframes(b"\\x00\\x00" * (22050 * 8))
+            wav.writeframes(bytes(2 * 22050 * 8))
         with self.assertRaisesRegex(ValueError, "silent"):
             measure_window(self.spec(silent))
 
