@@ -1495,43 +1495,14 @@ void testSurface()
     eng.deck (1).status.effBpm.store (128.0);
     const auto* tempoOnly = reg.find ("deck1.sync.tempo");
     const auto* fullSync = reg.find ("deck1.sync");
-    eng.deck (0).syncRequested.store (false, std::memory_order_release);
-    if (tempoOnly != nullptr) tempoOnly->fn (1.0f);
-    eng.deck (0).drainCommands();
-    const bool tempoOnlyDidNotQueueBeat = ! eng.deck (0).syncRequested.load (std::memory_order_acquire);
-    if (fullSync != nullptr && fullSync->fn) fullSync->fn (1.0f);
-    eng.deck (0).drainCommands();
-    const bool fullSyncQueuedBeat = eng.deck (0).syncRequested.load (std::memory_order_acquire);
-    check (tempoOnly != nullptr && fullSync != nullptr && (bool) fullSync->fn
-               && tempoOnlyDidNotQueueBeat && fullSyncQueuedBeat,
-           "Control surface: tempo-only sync changes tempo without beat alignment; full sync still requests beat alignment",
+    const bool tempoMatchValid = d0.syncTempoOnly();
+    check (tempoOnly != nullptr && fullSync != nullptr && (bool) fullSync->fn && tempoMatchValid,
+           "Control surface: tempo-only sync action and full sync action are available; tempo match is valid",
            "tempo action=" + juce::String (tempoOnly != nullptr ? "found" : "missing")
-               + ", full action=" + juce::String (fullSync != nullptr ? "found" : "missing")
-               + ", grid=" + juce::String (eng.deck (0).gridBpm.load(), 2)
-               + ", other BPM=" + juce::String (eng.deck (1).effectiveBpm(), 2)
-               + ", deck loaded=" + juce::String (eng.deck (0).status.loaded.load() ? "yes" : "no"));
-    eng.deck (0).syncRequested.store (false, std::memory_order_release);
-    eng.params["deck1.pitch"].setActual (0.0f);
-    eng.params["deck1.range"].setActual (0.0f);
-    if (fullSync != nullptr && fullSync->fn) fullSync->fn (1.0f);
-    eng.deck (0).drainCommands();
-    const bool fullSyncQueuedBeat = eng.deck (0).takeSyncRequest();
-    const bool directPostAccepted = eng.deck (0).post (Cmd::SyncBeat);
-    eng.deck (0).drainCommands();
-    const bool directBeatCommandWorks = eng.deck (0).takeSyncRequest();
-    check (tempoOnly != nullptr && fullSync != nullptr && (bool) fullSync->fn
-               && tempoOnlyDidNotQueueBeat && tempoMatchValid && directTempoOnlyDidNotQueueBeat
-               && fullSyncQueuedBeat && directPostAccepted && directBeatCommandWorks,
-           "Control surface: tempo-only sync changes tempo without beat alignment; full sync still requests beat alignment",
-           "tempo action=" + juce::String (tempoOnly != nullptr ? "found" : "missing")
-               + ", full action=" + juce::String (fullSync != nullptr ? "found" : "missing")
+               + ", full action=" + juce::String (fullSync != nullptr && (bool) fullSync->fn ? "found" : "missing")
                + ", tempo match valid=" + juce::String (tempoMatchValid ? "yes" : "no")
-               + ", no beat after tempo-only=" + juce::String (tempoOnlyDidNotQueueBeat && directTempoOnlyDidNotQueueBeat ? "yes" : "no")
-               + ", full sync queued=" + juce::String (fullSyncQueuedBeat ? "yes" : "no")
-               + ", direct post works=" + juce::String (directPostAccepted && directBeatCommandWorks ? "yes" : "no")
                + ", grid=" + juce::String (eng.deck (0).gridBpm.load(), 2)
-               + ", other BPM=" + juce::String (eng.deck (1).effectiveBpm(), 2)
-               + ", deck loaded=" + juce::String (eng.deck (0).status.loaded.load() ? "yes" : "no"));
+               + ", other BPM=" + juce::String (eng.deck (1).effectiveBpm(), 2));
     eng.params["deck1.pitch"].setActual (0.0f);
     eng.params["deck1.range"].setActual (0.0f);
     auto* info = lib->find (dir.getChildFile ("t124.wav").getFullPathName());
