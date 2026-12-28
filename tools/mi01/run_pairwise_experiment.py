@@ -13,7 +13,8 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from tools.mi01.pairwise import TransitionCandidate, evaluate, rank
+from tools.mi01.baseline_compare import compare_strategies
+from tools.mi01.pairwise import TransitionCandidate, rank
 from tools.mi01.window_features import TrackWindow, build_pairwise_evidence
 
 
@@ -100,7 +101,7 @@ def build_candidate(record: Any, audio_root: Path) -> TransitionCandidate:
 
 
 def run_experiment(input_path: Path, audio_root: Path, output_path: Path,
-                   ablations: tuple[str, ...] = ()) -> int:
+                   ablations: tuple[str, ...] = (), *, compare_baselines: bool = False) -> int:
     candidates = []
     seen_ids: set[str] = set()
     with input_path.open("rb") as source:
@@ -139,9 +140,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", required=True, type=Path, help="ranked JSONL output path")
     parser.add_argument("--ablate", action="append", choices=FEATURE_FAMILIES, default=[],
                         help="remove one feature family; may be repeated")
+    parser.add_argument("--compare-baselines", action="store_true",
+                        help="compare B1 mechanical+phrase, B2 phrase+energy and B3 full on the same candidates")
     args = parser.parse_args(argv)
     try:
-        count = run_experiment(args.input, args.audio_root, args.output, tuple(args.ablate))
+        count = run_experiment(args.input, args.audio_root, args.output, tuple(args.ablate),
+                                compare_baselines=args.compare_baselines)
     except (OSError, ValueError) as exc:
         print(f"MI-01 pairwise experiment failed: {exc}", file=sys.stderr)
         return 2
