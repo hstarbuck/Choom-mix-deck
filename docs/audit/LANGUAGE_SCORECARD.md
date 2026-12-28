@@ -78,7 +78,7 @@ Do not average away a critical failure. A score of 1 in real-time safety or reli
 
 | ID | State | Evidence | Next action |
 |---|---|---|---|
-| H-RUST-01 | **Verified parity** | Actions run #52261343428: Windows and Ubuntu pass; 1,643 differential cases per platform agree within 1e-10 | Broader state-machine/orchestration parity remains untested |
+| H-RUST-01 | **Verified pure-core parity** | Actions run #52263195536: Windows and Ubuntu pass; 7,458 cases per platform cover timing primitives, state machine, startup reconciliation and pause classification | Higher-level controller/orchestration, asynchronous deck loading and live playback remain untested |
 | H-PY-01 | Hypothesis | Current C++ BPM/key analyzers source-inspected; no labelled music corpus yet | Define corpus and executable baseline comparison before implementing a candidate |
 | H-TS-01 | **Rejected for current Field** | Existing native LivingFieldView already implements the live track/spectral/cue/crossfader visual experience | Reopen only for a concrete unmet interaction requirement that JUCE cannot economically satisfy |
 
@@ -105,3 +105,7 @@ Corrected run #52261953587 used Release builds with Rust LTO disabled and identi
 | Transition window | 0.683x | 0.452x |
 
 This shows platform/toolchain-dependent results, not a general Rust advantage. Keep C++ as the production baseline; next investigate the per-primitive differences and repeat on controlled local Windows hardware.
+
+### RUST-04 expanded pure-core parity
+
+7,458 deterministic cases passed on both Windows and Ubuntu, including exhaustive short state-event sequences, seeded longer sequences, all two-deck startup combinations and all manual-pause input combinations. Exact state acceptance traces were checked. This is still pure-core parity, not full application integration.
