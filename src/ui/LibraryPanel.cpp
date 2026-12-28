@@ -13,9 +13,9 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
     h.addColumn ("KEY", 4, 70, 40, 140, juce::TableHeaderComponent::defaultFlags);
     h.addColumn ("TIME", 5, 56, 40, 120, juce::TableHeaderComponent::defaultFlags);
     h.setSortColumnId (1, true);
-    table.setRowHeight (22); table.setMultipleSelectionEnabled (false);
+    table.setRowHeight (22); table.setMultipleSelectionEnabled (true);
     crateList.setRowHeight (22);
-    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn, (juce::Component*) &wallGoodBtn, (juce::Component*) &wallBadBtn }) addAndMakeVisible (*c);
+    for (auto* c : { (juce::Component*) &table, (juce::Component*) &crateList, (juce::Component*) &search, (juce::Component*) &addFiles, (juce::Component*) &addFolder, (juce::Component*) &loadA, (juce::Component*) &loadB, (juce::Component*) &newCrateBtn, (juce::Component*) &wallBtn, (juce::Component*) &wallContext, (juce::Component*) &wallJourney, (juce::Component*) &wallPriority, (juce::Component*) &buildWallBtn, (juce::Component*) &skipWallBtn, (juce::Component*) &wallGoodBtn, (juce::Component*) &wallBadBtn, (juce::Component*) &selectAllBtn, (juce::Component*) &clearSelectionBtn, (juce::Component*) &removeSelectedBtn }) addAndMakeVisible (*c);
     search.setTextToShowWhenEmpty ("Search title / artist...", Col::dim); search.addListener (this);
     loadA.setColour (juce::TextButton::buttonOnColourId, Col::deckA); loadB.setColour (juce::TextButton::buttonOnColourId, Col::deckB);
     loadA.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 0); }; loadB.onClick = [this] { loadRow (wallMode ? wallSelected : table.getSelectedRow(), 1); };
@@ -30,6 +30,10 @@ LibraryPanel::LibraryPanel (Library& l, juce::AudioFormatManager& fm, juce::Thre
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& fc) { import (fc.getResults(), true); });
     };
     newCrateBtn.onClick = [this] { newCrate(); };
+    selectAllBtn.onClick = [this] { selectAllVisibleRows(); };
+    clearSelectionBtn.onClick = [this] { clearTableSelection(); };
+    removeSelectedBtn.setColour (juce::TextButton::buttonOnColourId, Col::red);
+    removeSelectedBtn.onClick = [this] { removeSelectedRows(); };
     wallContext.addItem ("AT HOME", 1); wallContext.addItem ("AT THE STUDIO", 2); wallContext.addItem ("LIVE", 3);
     wallJourney.addItem ("FAMILIAR TERRITORY", 1); wallJourney.addItem ("CROSS-GENRE EXPLORATION", 2);
     wallJourney.addItem ("CONTRAST & SURPRISE", 3); wallJourney.addItem ("OPEN EXPLORATION", 4);
@@ -300,6 +304,51 @@ void LibraryPanel::loadRow (int row, int deck)
     onLoad (deck, juce::File (view[(size_t) row]->path));
 }
 
+void LibraryPanel::selectAllVisibleRows()
+{
+    if (wallMode || view.empty()) return;
+    table.deselectAllRows();
+    for (int row = 0; row < (int) view.size(); ++row)
+        table.selectRow (row, false, false);
+}
+
+void LibraryPanel::clearTableSelection()
+{
+    table.deselectAllRows();
+}
+
+void LibraryPanel::removeSelectedRows()
+{
+    if (wallMode) return;
+    const auto selected = table.getSelectedRows();
+    if (selected.size() == 0) return;
+
+    juce::StringArray paths;
+    for (int i = 0; i < selected.size(); ++i)
+    {
+        const int row = selected[i];
+        if (row >= 0 && row < (int) view.size())
+            paths.addIfNotAlreadyThere (view[(size_t) row]->path);
+    }
+    if (paths.isEmpty()) return;
+
+    auto* alert = new juce::AlertWindow ("Remove tracks from CHOOM?",
+        "Remove " + juce::String (paths.size()) + " selected track(s) from the library?\n\n"
+        "Your audio files will NOT be deleted from your computer.",
+        juce::MessageBoxIconType::WarningIcon);
+    alert->addButton ("Remove from library", 1);
+    alert->addButton ("Cancel", 0);
+    juce::Component::SafePointer<LibraryPanel> safe (this);
+    alert->enterModalState (true, juce::ModalCallbackFunction::create ([safe, alert, paths] (int result)
+    {
+        if (result != 1 || safe == nullptr) return;
+        for (const auto& path : paths) safe->lib.remove (path);
+        safe->lib.saveIfDirty();
+        safe->refresh();
+        if (safe->onCratesChanged) safe->onCratesChanged();
+    }), true);
+}
+
 void LibraryPanel::rowMenu (int row)
 {
     if (row < 0 || row >= (int) view.size()) return;
@@ -316,7 +365,7 @@ void LibraryPanel::rowMenu (int row)
         if (r == 1) loadRow (row, 0); else if (r == 2) loadRow (row, 1);
         else if (r == 3 && crateSel >= 2) { lib.crates[(size_t) crateSel - 2].paths.removeString (path); lib.markDirty(); lib.save(); refresh(); if (onCratesChanged) onCratesChanged(); }
         else if (r == 4) analyseRow (row);
-        else if (r == 5) { lib.remove (path); lib.save(); refresh(); }
+        else if (r == 5) { lib.remove (path); lib.saveIfDirty(); refresh(); if (onCratesChanged) onCratesChanged(); }
         else if (r == 99) newCrate ({ path });
         else if (r >= 100) addToCrate (lib.crates[(size_t) r - 100].name, row);
     });
