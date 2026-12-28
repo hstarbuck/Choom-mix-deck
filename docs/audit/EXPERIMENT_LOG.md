@@ -242,3 +242,8 @@ The CI suite now runs 13 tests on Windows Server 2022 and Ubuntu 24.04. Final MI
 CI first caught a fixture-helper signature mismatch. The next run caught that two synthetic WAV test fixtures had identical byte content, correctly triggering the validator's duplicate-content-hash guard. The fixtures were changed to distinct WAV payloads; the final 13-test suite passed on both platforms. These are test-fixture corrections, not changes to the corpus rules.
 
 **Boundary:** This verifies local manifest construction against controlled test fixtures. No RWC audio archive has been downloaded or processed yet; no 100-track manifest, source hash ledger or evaluation split has been produced. The builder does not decode audio or evaluate music.
+
+
+### MI-01A annotation-format correction — RWC beat index
+
+Inspection of actual RWC-P beat CSVs (including `RWC_P001.csv` and `RWC_P023.csv`) confirmed columns `t;beat`. The second field is a beat-in-bar index (the inspected examples cycle 1–4, with 1 marking the downbeat), **not a binary downbeat flag**. The corpus documentation and local-tool instructions were corrected before any evaluation code was written. This distinction is important: beat-event matching and downbeat classification are separate metrics.
