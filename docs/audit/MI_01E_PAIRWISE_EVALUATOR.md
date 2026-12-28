@@ -23,7 +23,7 @@ Each candidate carries:
 
 A feature value of `None` means unavailable. It is not silently converted to zero. This prevents an unsupported measurement from masquerading as a poor musical fit.
 
-The current module validates IDs, duration consistency and numeric ranges. The evaluator remains separate from extraction. `tools/mi01/window_features.py` now reads bounded 4–60 second mono/stereo integer-PCM WAV windows (maximum 32 MiB per window), measures RMS trajectory, a 150 Hz low-band proxy, zero-crossing rate and crest factor, and combines these with supplied BPM/grid metadata. It produces mechanical, phrase, bass-balance, energy-edge and texture fit proxies. The energy comparison uses the outgoing window tail against the incoming window head. No pitch matching is applied. Vocal fit remains `None` because there is no vocal detector or source-separation model. The extractor's confidence value is a conservative duration-derived heuristic, not a calibrated probability or signal-quality estimate.
+The current module validates IDs, duration consistency and numeric ranges. The evaluator remains separate from extraction. `tools/mi01/window_features.py` now reads bounded 4–60 second mono/stereo integer-PCM WAV windows (maximum 32 MiB per window), measures RMS trajectory, group-averaged decimation followed by a 150 Hz low-band proxy, zero-crossing rate and crest factor, and combines these with supplied BPM/grid metadata. It produces mechanical, phrase, bass-balance, energy-edge and texture fit proxies. The energy comparison uses the outgoing window tail against the incoming window head. No pitch matching is applied. Vocal fit remains `None` because there is no vocal detector or source-separation model. The extractor's confidence value is a conservative duration-derived heuristic, not a calibrated probability or signal-quality estimate.
 
 ## Ranking and explanation
 
@@ -67,7 +67,7 @@ The evaluator unit tests cover:
 - stable ranking with excluded candidates retained;
 - malformed values and invalid durations.
 
-Five additional extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, window bounds and silence rejection. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
+Six additional extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, window bounds and silence rejection. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
 
 ## Evidence still required
 
