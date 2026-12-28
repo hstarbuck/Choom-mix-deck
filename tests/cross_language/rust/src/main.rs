@@ -60,7 +60,7 @@ fn window(remaining: f64, beat: f64, bpm: f64, beats: i32, lead: f64, out: f64) 
     let delay = next_bar(beat,bpm,beats,0.15).max(if finite(lead) && lead >= 0.0 { lead } else { 0.0 });
     let available = remaining - delay;
     let should = remaining <= out + delay + 0.15;
-    let can = finite(lead) && lead >= 0.0 && available >= 0.05 && available >= out - 0.15;
+    let can = available >= 0.05 && available >= out - 0.15;
     let scheduled = if can { out.min(available) } else { 0.0 };
     let (plan_delay, plan_out, recovered, valid) = if can && scheduled > 0.0 { (delay,scheduled,false,true) } else { (0.0,out,true,true) };
     (delay,available,should,can,scheduled,plan_delay,plan_out,recovered,valid)
