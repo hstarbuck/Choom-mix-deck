@@ -179,7 +179,7 @@ def main() -> int:
     parser.add_argument("--audio-root", required=True, type=Path)
     parser.add_argument("--beats-root", required=True, type=Path,
                         help="Path to 01_annotations_preprocessed/beats")
-    parser.add_argument("--subset", choices=["RWC-P", "RWC-G", "RWC-J", "RWC-C", "RWC-R"], default="RWC-P")
+    parser.add_argument("--subset", choices=["RWC-P"], default="RWC-P", help="RWC-P is the currently verified one-to-one audio/beat mapping")
     parser.add_argument("--split-seed", default="mi01-rwc-p-v1")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
