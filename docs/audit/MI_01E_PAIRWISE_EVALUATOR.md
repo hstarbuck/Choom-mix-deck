@@ -53,7 +53,7 @@ The module supports explicit feature-family ablation. This enables later compari
 - B3 full candidate: all available evidence families;
 - per-family ablations: remove one family at a time and measure the change.
 
-The offline runner now executes the current feature extractor and evaluator over a local JSONL candidate-window manifest, emits ranked/explained JSONL, and supports feature-family ablations. It enforces root-contained audio paths, strict schema fields, unique candidate IDs and bounded input records. It does not yet implement complete B1/B2/B3 comparisons or human-reference labels.
+The offline runner executes the current feature extractor and evaluator over a local JSONL candidate-window manifest, emits ranked/explained JSONL, and supports feature-family ablations. A matched comparison mode now evaluates B1 (mechanical + grid-phase), B2 (grid-phase + energy trajectory) and B3 (full currently available evaluator) over exactly the same candidate set and emits per-strategy scores, ranks, abstentions, coverage and score deltas versus B1. It enforces root-contained audio paths, strict schema fields, unique candidate IDs and bounded input records. Human-reference labels are not yet available.
 
 ## Tests
 
@@ -67,7 +67,7 @@ The evaluator unit tests cover:
 - stable ranking with excluded candidates retained;
 - malformed values and invalid durations.
 
-Eleven extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, matched window durations, window bounds, silence rejection, truncated-file rejection, stereo phase-cancellation resistance, low-band sensitivity, transition-edge energy sensitivity and supplied grid-phase sensitivity. Five runner tests additionally cover deterministic local ranking, path containment, strict schema versioning, unknown-field rejection, duplicate IDs and ablation reporting. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
+Eleven extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, matched window durations, window bounds, silence rejection, truncated-file rejection, stereo phase-cancellation resistance, low-band sensitivity, transition-edge energy sensitivity and supplied grid-phase sensitivity. Seven runner tests cover deterministic local ranking, path containment, strict schema versioning, unknown-field rejection, duplicate IDs, ablation reporting, matched B1/B2/B3 output and rejection of incompatible ablation/comparison flags. Five baseline-comparison tests cover stable same-set results, strategy rank disagreement, hard-failure preservation, duplicate IDs and empty input. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
 
 ## Evidence still required
 
@@ -82,3 +82,20 @@ Eleven extractor tests cover deterministic PCM measurements, bounded normalized 
 ## Exit status
 
 MI-01E is **not passed**. The evaluator is connected to measured PCM window descriptors, but the resulting feature fits are heuristic and have no real-corpus or human-judgement validation. Vocal overlap remains unmeasured. No production integration is authorized.
+
+
+## Matched baseline comparison
+
+Run all three strategies over the same candidate manifest and audio windows:
+
+```text
+python -m tools.mi01.run_pairwise_experiment --input path/to/candidates.jsonl --audio-root path/to/local-audio --output path/to/baseline-comparison.jsonl --compare-baselines
+```
+
+- **B1:** mechanical feasibility + supplied grid-phase compatibility.
+- **B2:** supplied grid-phase compatibility + outgoing-tail/incoming-head energy trajectory.
+- **B3:** full currently available pairwise evaluator (including low-frequency and texture proxies; vocal evidence remains unavailable).
+
+The output contains each candidate's score, rank, abstention and coverage under all three strategies, plus score deltas relative to B1. Candidate windows are extracted once and reused; the comparison does not change the candidate set between strategies. Hard failures and abstention rules remain active. `--compare-baselines` cannot be combined with `--ablate`; run separate ablation experiments when needed.
+
+This is a controlled implementation comparison, not a quality result. The scores are not calibrated and no human preference labels exist. Synthetic WAV fixtures validate deterministic mechanics only; they do not establish which strategy produces better mixes.
