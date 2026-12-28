@@ -12,7 +12,7 @@
 3. [MI-01 local corpus validator and RWC-P builder](../../tools/mi01/README.md) — rights-field, SHA-256, annotation mapping, artist-disjoint split checks and local RWC manifest generation.
 4. [MI-01C Baseline Evaluation](MI_01C_BASELINE_EVALUATION.md) — pre-registered comparison against CHOOM's current BPM/beat-grid/downbeat analyzer.
 5. [MI-01D Offline Synthetic Evaluation](MI_01D_OFFLINE_SYNTHETIC_EVALUATION.md) — local deterministic PCM signal tests against the production BPM analyzer, with no corpus download.
-6. [MI-01E Pairwise Evaluator](MI_01E_PAIRWISE_EVALUATOR.md) — explainable directed transition ranking, bounded PCM window measurements, explicit abstention and feature-family ablations.
+6. [MI-01E Pairwise Evaluator](MI_01E_PAIRWISE_EVALUATOR.md) — explainable directed transition ranking, bounded PCM window measurements, a local JSONL experiment runner, explicit abstention and feature-family ablations.
 7. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
 8. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
 9. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
