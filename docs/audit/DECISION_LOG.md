@@ -42,6 +42,18 @@ Decisions are append-only. Superseded decisions remain visible with a link to th
 
 **Next evidence required:** A separately designed optimized benchmark on identical hardware/build settings, plus broader state-machine/orchestration tests if there is a concrete reason to pursue Rust further.
 
+## DEC-004 — Rust screening benchmark shows a workload-specific timing difference
+
+**Status:** Accepted observation; no production adoption  
+**Date:** 2026-12-28  
+**Evidence:** Corrected Release-mode run [#52261953587](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52261953587). Seven paired trials of 500,000 iterations per implementation on each OS; all checksums matched. Rust LTO was disabled after the first run was rejected for asymmetric optimization settings.
+
+**Observed medians:** Ubuntu: C++ 0.043774 s, Rust 0.036480 s (Rust/C++ 0.834x). Windows: C++ 0.164776 s, Rust 0.093572 s (Rust/C++ 0.567x).
+
+**Decision:** Record this as a workload-specific screening result only. The combined microbenchmark does not isolate the source of the difference and excludes integration costs, real-time audio deadlines, FFI/IPC, packaging and failure handling. It is not evidence that Rust is generally faster or should replace C++.
+
+**Next evidence required:** Per-primitive timing breakdown and a controlled local Windows repeat. Production integration remains blocked pending a concrete benefit and a separate architecture decision.
+
 ## Pending decisions
 
 - Whether Rust adds measurable value beyond C++ for pure AutoMix planning and verification.
