@@ -61,5 +61,15 @@
     "Results vary materially by compiler and platform; they do not establish a language-wide performance advantage.",
     "Static archive and linked harness sizes are audit-harness measurements, not measured incremental CHOOM application package sizes.",
     "No Rust code is linked into CHOOM; no audio callback, JUCE controller, live playback, or hardware behaviour was tested."
-  ]
+  ],
+  "final_warning_clean_verification": {
+    "workflow_run": "https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52266775790",
+    "tested_commit": "3032555e55e94a9c10718d296f9a061bbef51f16",
+    "result": "passed",
+    "details": [
+      "Windows MSVC FFI harness compiled with /W4 /WX and passed.",
+      "Ubuntu FFI harness compiled with -Wall -Wextra -Wpedantic -Werror and passed.",
+      "Both platform jobs passed all 29,499 differential cases and four Rust unit tests."
+    ]
+  }
 }
