@@ -1,0 +1,69 @@
+# Cross-Language Experiment Log
+
+## RUST-01 — AutoMix primitive differential
+
+**Labels:** AUDIT-RUST, AUDIT-REALTIME, AUDIT-QUALITY  
+**Status:** Complete implementation committed; execution evidence pending.  
+**Branch:** `audit/cross-language-workshop`
+
+### Question
+
+Can a separate Rust implementation reproduce selected pure AutoMix calculations in CHOOM's production C++ header, with a deterministic differential test that can run on Windows and Linux?
+
+### Baseline inspected
+
+- Source: `src/engine/AutoMixCore.h` on main commit `28da2ff226e79f7e96fcc6fdbd39b7a2bdec9901`.
+- The header explicitly describes its primitives as deterministic and free of JUCE objects, audio I/O, allocation and thread ownership.
+- It contains the production rules for bar-boundary timing, tempo matching, OUT/IN timing, crate handoff, envelope gains and transition-window recovery.
+
+### Candidate implementation
+
+- Rust 2021, standard library only; no third-party crates.
+- C++ reference harness includes the production header directly.
+- Python deterministic runner feeds the same test cases to both executables and compares each output field.
+- The test corpus includes explicit boundary cases and seeded generated cases across six operation groups.
+- The Rust crate has independent unit tests for octave-equivalent tempo, crate exhaustion, equal-power envelopes and late bar-boundary handling.
+- A GitHub Actions workflow is defined for Windows 2022 and Ubuntu 24.04.
+
+### Acceptance criteria
+
+1. Both harnesses compile in release mode.
+2. Rust unit tests pass.
+3. Both processes accept the complete deterministic corpus and return one output row per input.
+4. Every result agrees within 1e-10 relative/absolute floating-point tolerance.
+5. Windows and Linux runs both pass on the same branch revision.
+
+### Current result
+
+**Not yet verified.** The complete harness, candidate implementation, deterministic runner, dependency lock and cross-platform workflow are committed. No Actions result has yet been observed for the current audit head, so this log does not claim compilation, unit-test or differential success.
+
+### Interpretation if it passes
+
+A pass establishes parity for these pure functions over the tested inputs. It does not establish a performance advantage, live engine integration, audio-thread suitability, whole AutoMix orchestration parity or a reason to replace C++.
+
+### Next steps
+
+- Obtain and inspect Windows and Linux Actions logs.
+- Correct any compile, semantic or test failures before treating the experiment as complete.
+- Only after parity passes, decide whether a separate optimized benchmark is justified.
+- Do not add Rust to the shipped application on the strength of parity alone.
+
+## PY-01 — Musical-analysis candidate assessment
+
+**Labels:** AUDIT-PYTHON, AUDIT-QUALITY  
+**Status:** Source-inspected; corpus and executable comparison not yet available.
+
+The current C++ analyzer is substantive and already runs off the audio callback. BPM analysis uses a log-magnitude spectral-flux onset envelope, autocorrelation/comb tempo candidates, fine BPM/phase fitting, time-domain onset refinement and low-frequency downbeat scoring. Key analysis uses downsampled audio, FFT chroma aggregation and rotated major/minor profile correlation. Paged-track analysis reopens the decoded backing file and analyses a bounded 240-second window under the decode budget.
+
+A Python experiment must therefore test a defined alternative or additional capability against this implementation. Reimplementing an analyzer and comparing only against synthetic tones would not establish real-world improvement.
+
+**Decision at this stage:** Python is approved as a research environment, not a production dependency. Before implementation, assemble a labelled and legally redistributable corpus with tempo, beat phase/downbeat and key annotations, plus explicit ambiguous/unknown cases. Keep synthetic fixtures for controlled error tests, but do not treat them as a substitute for real music.
+
+## TS-01 — Interaction/visualisation candidate assessment
+
+**Labels:** AUDIT-TYPESCRIPT, AUDIT-BASELINE  
+**Status:** Source-inspected; no candidate runtime or prototype approved.
+
+CHOOM is a native JUCE desktop application. Its build disables JUCE web browser and CURL support, and its current UI is native JUCE components. Introducing TypeScript would therefore add a browser/runtime or a separate-process boundary rather than simply changing an existing web frontend.
+
+**Decision at this stage:** Do not create a generic TypeScript demo. First identify a concrete Field or visualisation interaction that is difficult or expensive to express in native JUCE. If such a target is identified, compare a complete native JUCE implementation and a complete TypeScript implementation against the same interaction requirements, then measure input latency, frame time, memory, startup, accessibility and packaging. Until then, TypeScript remains an assessed option, not an implementation target.
