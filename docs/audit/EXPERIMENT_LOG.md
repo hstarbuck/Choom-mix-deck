@@ -132,3 +132,7 @@ A new Rust static library exposes a narrow versioned C ABI for state-machine eve
 The Rust API uses fixed-width scalar types, caller-owned output structures and no allocation, I/O, locks or callbacks in exported routines. Rust release panics abort rather than unwind across the C ABI. This is an isolated integration experiment, not a CHOOM application dependency.
 
 **Evidence status:** Source and workflow are committed; Windows/Ubuntu CI execution and benchmark results are not yet verified. See [RUST_FFI_BOUNDARY.md](RUST_FFI_BOUNDARY.md).
+
+### RUST-05 correction record
+
+The first linked ABI run on Ubuntu failed the transition-window differential after state, startup and handoff comparisons passed. The failing edge was a non-finite or negative schedule-lead input: the native `autoMixEffectiveScheduleDelay` contract returns zero for invalid inputs, while the first Rust translation incorrectly preserved the valid bar delay. The Rust implementation was corrected to match the production fallback and a focused Rust unit test was added. The subsequent linked ABI run #52265598271 passed on both Windows and Ubuntu. A later benchmark-harness editing error caused run #52265747947 to fail at C++ compile time; the harness was rewritten in full with checksum assertions and compile-time ABI layout checks. The latest run #52265951287 is validating that corrected harness and retaining static-library/executable sizes.
