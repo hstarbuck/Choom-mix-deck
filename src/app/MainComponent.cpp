@@ -204,6 +204,7 @@ void MainComponent::startAutoMix (const juce::String& crateName, const juce::Str
     autoMixIncomingStarted = false;
     autoMixNextRequested = false;
     autoMixTempoMatched = false;
+    autoMixLateWindowRecovery = false;
     autoMixPrerollStartMs = 0;
     autoMixAlignmentStableTicks = 0;
     autoMixControlSnapshotValid = false;
@@ -760,7 +761,7 @@ void MainComponent::autoMixBeginTransition()
         ? "MIXING  /  phrase catch-up  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
             + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars"
         : "MIXING  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
-            + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars", true, false);;
+            + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars", true, false);
 }
 
 void MainComponent::autoMixHoldOrResume()
