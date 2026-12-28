@@ -62,13 +62,13 @@ int main (int argc, char** argv)
             const auto r = chooseAutoMixStartupPlan(indices, loaded, playing, size);
             std::cout << r.activeDeck << ' ' << r.activeIndex << ' ' << r.incomingDeck << ' '
                       << r.incomingIndex << ' ' << (r.valid ? 1 : 0) << ' '
-                      << (r.incomingAlreadyLoaded ? 1 : 0) << '\\n';
+                      << (r.incomingAlreadyLoaded ? 1 : 0) << '\n';
         }
         else if (op == "pause")
         {
             int loaded, playing, ended, observed;
             if (!(in >> loaded >> playing >> ended >> observed)) return 2;
-            std::cout << (autoMixStoppedDeckIsManualPause(loaded != 0, playing != 0, ended != 0, observed != 0) ? 1 : 0) << '\\n';
+            std::cout << (autoMixStoppedDeckIsManualPause(loaded != 0, playing != 0, ended != 0, observed != 0) ? 1 : 0) << '\n';
         }
         else if (op == "state")
         {
@@ -82,7 +82,7 @@ int main (int argc, char** argv)
                 if (!(in >> event) || event < 0 || event > 10) return 2;
                 accepted += machine.apply(static_cast<AutoMixEvent>(event)) ? '1' : '0';
             }
-            std::cout << static_cast<int>(machine.state()) << ' ' << accepted << '\\n';
+            std::cout << static_cast<int>(machine.state()) << ' ' << accepted << '\n';
         }
         else if (op == "nextbar")
         {
