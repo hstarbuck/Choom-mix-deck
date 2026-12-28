@@ -107,3 +107,16 @@ Rust/C++ median runtime ratios (below 1.0 means Rust faster):
 The result is platform/compiler dependent: Rust was slower for two primitives on Ubuntu but faster for all six on Windows. This does not justify a language-wide performance claim or production port. See [RUST_PRIMITIVE_BENCHMARK.md](RUST_PRIMITIVE_BENCHMARK.md) and [RUST-03-summary.json](results/RUST-03-summary.json).
 
 Development correction: run #52262478651 caught a stale Rust benchmark CLI dispatch during the per-primitive refactor. The dispatch was corrected in commit `edcfbd8f96e47fffe8f2cf96d0dc33750fe9ea56`; the subsequent cross-platform run #52262517169 passed. The failed intermediate run remains visible as part of the audit trail.
+
+## RUST-04 — AutoMix state machine and startup differential
+
+**Labels:** AUDIT-RUST, AUDIT-REALTIME, AUDIT-QUALITY  
+**Status:** Verified on Windows and Ubuntu.  
+**Workflow:** [#52263195536](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52263195536)  
+**Tested commit:** `628306b0a2a9873937d63fcc409738980f7271d0`
+
+The Rust reference now also implements the production `AutoMixStateMachine`, startup reconciliation and manual-pause classifier. The differential corpus covers all event sequences of length one to three, 1,200 seeded longer sequences, every two-deck loaded/playing/index combination across four crate sizes, all sixteen manual-pause input combinations, and the original timing/tempo/fade corpus.
+
+**Result:** 7,458 cases passed on each platform within the numerical tolerance. State-machine acceptance traces are compared as exact string tokens. Windows and Ubuntu passed C++/Rust builds, Rust unit tests, differential tests and the per-primitive benchmark workflow. See [RUST_STATE_MACHINE_PARITY.md](RUST_STATE_MACHINE_PARITY.md) and [RUST-04.json](results/RUST-04.json).
+
+**Boundary:** This verifies pure AutoMixCore behaviour only. It does not verify MainComponent orchestration, message-thread timers, asynchronous deck loading, real playback, audio callback deadlines, device I/O or interop. No Rust runtime is linked into CHOOM.
