@@ -86,3 +86,7 @@ The timings cover one million calls. Rust was slower on both measured operations
 These are sizes of the small standalone audit harness, not a measurement of the incremental size of the actual CHOOM application. The platform difference in linked executable size is itself a reason to measure the real application before any packaging decision.
 
 Machine-readable medians, ratios, sizes and case counts are retained in [RUST-05-summary.json](results/RUST-05-summary.json). Raw per-platform benchmark output remains available as artifacts from workflow #52266230724.
+
+### Final strict-warning verification
+
+The completed experiment was re-run after making the Windows FFI harness warning-fatal. [Workflow #52266775790](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52266775790), tested commit `3032555e55e94a9c10718d296f9a061bbef51f16`, passed on both platforms with MSVC `/W4 /WX` and GCC `-Wall -Wextra -Wpedantic -Werror`. The Rust unit tests and linked FFI suite passed again. The benchmark values above are from the completed seven-trial run #52266230724; the final run verifies the warning-clean source and test suite.
