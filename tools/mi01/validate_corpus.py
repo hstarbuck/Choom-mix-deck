@@ -148,11 +148,11 @@ def validate_manifest(manifest: dict[str, Any], audio_root: Path) -> dict[str, A
         composition = asset.get("composition_id")
         _require(isinstance(artist, str) and bool(artist.strip()), f"{prefix}.artist_id is required", errors)
         _require(isinstance(composition, str) and bool(composition.strip()), f"{prefix}.composition_id is required", errors)
-        if isinstance(artist, str) and artist and split in SPLITS:
+        if isinstance(artist, str) and artist and isinstance(split, str) and split in SPLITS:
             prior = artists.get(artist)
             _require(prior is None or prior == split, f"artist leakage: {artist} appears in {prior} and {split}", errors)
             artists[artist] = str(split)
-        if isinstance(composition, str) and composition and split in SPLITS:
+        if isinstance(composition, str) and composition and isinstance(split, str) and split in SPLITS:
             prior = compositions.get(composition)
             _require(prior is None or prior == split,
                      f"composition leakage: {composition} appears in {prior} and {split}", errors)
