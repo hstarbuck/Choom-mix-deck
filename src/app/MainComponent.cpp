@@ -727,36 +727,17 @@ void MainComponent::autoMixBeginTransition()
         const auto window = evaluateAutoMixTransitionWindow (
             remaining, outgoing.engine.beatPosition(), outBpm, autoMixDefinition.beatsPerBar,
             scheduleLead, timing.outgoingSeconds);
-        delaySeconds = window.delaySeconds;
-        outgoingSeconds = window.scheduledOutSeconds;
-        const double availableOutWindow = window.availableOutSeconds;
-        // Preserve the full OUT window whenever possible. If the message timer
-        // wakes just after a downbeat, the shared decision permits only a bounded
-        // late catch-up; any resulting OUT shortening is capped by that same window.
-        if (! window.canSchedule)
+        const auto schedulePlan = makeAutoMixSchedulePlan (window, timing.outgoingSeconds, remaining);
+        if (! schedulePlan.valid)
         {
+            autoMixPanel->setStatus ("FAULT  /  invalid OUT schedule; programme retained", false, false);
             autoMixReleaseToManual (autoMixActiveDeck, false);
             autoMixState.apply (AutoMixEvent::Fail);
-            const double beatPosition = outgoing.engine.beatPosition();
-            const double barPhase = std::isfinite (beatPosition)
-                ? std::fmod (std::fmod (beatPosition, (double) autoMixDefinition.beatsPerBar)
-                             + autoMixDefinition.beatsPerBar, (double) autoMixDefinition.beatsPerBar) : -1.0;
-            const juce::String diagnostic =
-                "AutoMix OUT-window diagnostic | remaining=" + juce::String (remaining, 4)
-                + "s | nextBar=" + juce::String (delaySeconds, 4)
-                + "s | OUT=" + juce::String (timing.outgoingSeconds, 4)
-                + "s | available=" + juce::String (availableOutWindow, 4)
-                + "s | BPM=" + juce::String (outBpm, 3)
-                + " | beat=" + juce::String (beatPosition, 3)
-                + " | barPhase=" + juce::String (barPhase, 3)
-                + " | speed=" + juce::String (speed, 5)
-                + " | frames=" + juce::String (frames, 0)
-                + " | position=" + juce::String (position, 0)
-                + " | trackSR=" + juce::String (sr, 1);
-            autoMixPanel->setStatus ("FAULT  /  OUT window missed the next bar boundary; programme retained",
-                                     false, false, diagnostic);
             return;
         }
+        delaySeconds = schedulePlan.delaySeconds;
+        outgoingSeconds = schedulePlan.outgoingSeconds;
+        autoMixLateWindowRecovery = schedulePlan.recoveredLateWindow;
     }
     const auto desiredStartSamples = (std::uint64_t) std::llround (delaySeconds * engine.getSampleRate());
     const auto scheduleLeadSamples = (std::uint64_t) engine.autoMixScheduleLeadSamples();
@@ -775,8 +756,11 @@ void MainComponent::autoMixBeginTransition()
     autoMixNextRequested = false;
     autoMixTransitionStarted = true;
     autoMixState.apply (AutoMixEvent::BeginMix);
-    autoMixPanel->setStatus ("MIXING  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
-                             + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars", true, false);
+    autoMixPanel->setStatus (autoMixLateWindowRecovery
+        ? "MIXING  /  phrase catch-up  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
+            + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars"
+        : "MIXING  /  OUT " + juce::String (autoMixDefinition.outgoingBars)
+            + " bars  /  IN " + juce::String (autoMixDefinition.incomingBars) + " bars", true, false);;
 }
 
 void MainComponent::autoMixHoldOrResume()
