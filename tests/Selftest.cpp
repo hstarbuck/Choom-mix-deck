@@ -1495,6 +1495,7 @@ void testSurface()
     eng.deck (1).status.effBpm.store (128.0);
     const auto* tempoOnly = reg.find ("deck1.sync.tempo");
     const auto* fullSync = reg.find ("deck1.sync");
+    eng.deck (0).takeSyncRequest(); // discard any stale request from loader/setup before measuring this action.
     if (tempoOnly != nullptr) tempoOnly->fn (1.0f);
     eng.deck (0).drainCommands();
     const bool tempoOnlyDidNotQueueBeat = ! eng.deck (0).takeSyncRequest();
