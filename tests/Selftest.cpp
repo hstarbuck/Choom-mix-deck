@@ -820,6 +820,45 @@ void testLibrarySaveIntegrity()
     dir.deleteRecursively();
 }
 
+void testLibraryAnalysisFailurePreservesManualBpm()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_analysis_failure_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    const auto file = dir.getChildFile ("manual-bpm.wav");
+    file.replaceWithText ("test fixture");
+
+    Library lib (dir);
+    PreparedTrackInfo prepared; prepared.path = file.getFullPathName(); prepared.title = "Manual BPM";
+    prepared.size = file.getSize(); prepared.mtime = file.getLastModificationTime().toMilliseconds();
+    lib.importPrepared ({ prepared });
+    auto* info = lib.find (prepared.path);
+    if (info != nullptr)
+    {
+        info->bpm = 127.5;
+        info->gridOffset = 0.321;
+        info->key = 4;
+        info->analysed = false;
+    }
+
+    Analysis failed;
+    lib.storeAnalysis (prepared.path, failed, file);
+    const bool manualTempoPreserved = info != nullptr
+        && std::abs (info->bpm - 127.5) < 1.0e-9
+        && std::abs (info->gridOffset - 0.321) < 1.0e-9
+        && ! info->analysed;
+
+    failed.key = 9;
+    lib.storeAnalysis (prepared.path, failed, file);
+    const bool independentKeyStored = info != nullptr && info->key == 9
+        && std::abs (info->bpm - 127.5) < 1.0e-9
+        && std::abs (info->gridOffset - 0.321) < 1.0e-9
+        && ! info->analysed;
+
+    check (manualTempoPreserved && independentKeyStored,
+           "Library analysis: invalid BPM preserves manual tempo/grid while a valid key can update independently");
+    dir.deleteRecursively();
+}
+
 void testLibraryBulkRemove()
 {
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_bulk_remove_test");
@@ -2502,7 +2541,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
