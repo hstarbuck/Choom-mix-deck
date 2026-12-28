@@ -1,7 +1,7 @@
 # MI-01D — Offline Synthetic Analyzer Evaluation
 
 **Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-OFFLINE, AUDIT-BEAT-GRID, AUDIT-BASELINE  
-**Status:** First controlled evaluation harness implemented; results pending cross-platform CI.  
+**Status:** Controlled baseline passed on Windows and Ubuntu; adversarial Windows prototype added and awaiting its own CI verification.  
 **Production impact:** None. The harness compiles the production `src/analysis/BpmAnalyzer.cpp` directly and does not modify CHOOM runtime behaviour.
 
 ## Why this phase does not need a corpus download
@@ -41,9 +41,50 @@ It does **not** establish performance on real recordings, genre diversity, live 
 
 The harness invokes the production analyzer implementation directly. It does not reimplement BPM detection in Python, and it does not change production code. CI is configured for Windows Server 2022 and Ubuntu 24.04; the first run's exact outcomes must be recorded before any claim of success.
 
-## Next decision gate
+## Verified baseline result
 
-1. Make the synthetic harness build and pass on both CI platforms.
-2. Inspect per-case errors rather than merely accepting the aggregate exit code.
-3. Add adversarial signal families only where they test a clearly defined property (e.g. missing kick, syncopated accents, tempo drift, silence padding, mono/stereo equivalence).
-4. Keep real-audio validation as a separate future gate. Prefer a small, user-approved sample with documented rights over any multi-gigabyte download.
+Workflow run [#52296039448](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52296039448), commit
+`1f0eec1e0a3a37766e429d12e9dbad7ef3aea6fb`, completed successfully on Windows Server 2022
+and Ubuntu 24.04. Both platforms produced the same six outcomes:
+
+| Expected BPM | Actual BPM | Downbeat phase error |
+|---:|---:|---:|
+| 85 | 85 | 2.34 ms |
+| 100 | 100 | 2.49 ms |
+| 120 | 120 | 2.35 ms |
+| 137 | 137 | 2.60 ms |
+| 160 | 160 | 2.48 ms |
+| 174 | 174 | 2.23 ms |
+
+All six controlled baseline cases passed on each platform. This is a narrow synthetic baseline, not a claim of real-music accuracy.
+
+## Runnable Windows prototype
+
+The audit branch now includes a Windows console prototype that compiles the production
+`BpmAnalyzer.cpp` and executes the six baseline cases plus five diagnostic adversarial cases:
+
+- a stronger low-frequency bass accent on beat two;
+- missing kick accents on each true downbeat;
+- syncopated offbeat bass hits;
+- two seconds of silence before the first downbeat;
+- gradual tempo drift from 118 to 122 BPM.
+
+The adversarial cases are deliberately diagnostic rather than CI-gating. Their individual
+measurements are printed even when they fail the 1 BPM / 120 ms criteria. The six controlled
+baseline cases continue to determine the process exit code. This prevents an unresolved
+adversarial weakness from being hidden while still allowing a user to run and inspect the
+prototype.
+
+Windows usage: download the `CHOOM-MI01-Windows-Analyzer-Prototype` workflow artifact,
+extract it, and double-click `Run-CHOOM-Analyzer-Prototype.bat`. It generates all signals
+in memory; it does not open, modify, or upload music files and requires no large corpus
+download. The included README explains every output field.
+
+## Remaining evidence gate
+
+1. Verify the adversarial prototype builds and runs on Windows and Ubuntu.
+2. Inspect every adversarial result, not merely the baseline exit code.
+3. Add further cases only where they isolate a defined property, including mono/stereo
+   equivalence and ambiguous downbeat evidence.
+4. Keep real-audio validation separate. Prefer a small, user-approved sample with
+   documented rights over any multi-gigabyte download.
