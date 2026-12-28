@@ -6,19 +6,20 @@
 
 ## Start here
 
-0. [MI-01 Transition Intelligence Challenge](MI_01_TRANSITION_INTELLIGENCE_CHALLENGE.md) — next product-led research phase: time-varying musical structure, explainable pairwise transition ranking and blinded human evaluation.
-
-1. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
-2. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
-3. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
-4. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
-5. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
-6. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
-7. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
-8. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
-9. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
-10. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
-11. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
+0. [MI-01 Transition Intelligence Challenge](MI_01_TRANSITION_INTELLIGENCE_CHALLENGE.md) — product-led research phase: time-varying musical structure, explainable pairwise transition ranking and blinded human evaluation.
+1. [MI-01A Corpus and Rights Plan](MI_01A_CORPUS_AND_RIGHTS.md) — source assessment, licensing boundaries, dataset roles, leakage controls and acquisition gate.
+2. [MI-01B Human Annotation Protocol](MI_01B_HUMAN_ANNOTATION_PROTOCOL.md) — blinded dual-rater procedure, rating dimensions, pairwise preferences and agreement reporting.
+3. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
+4. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
+5. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
+6. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
+7. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
+8. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
+9. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
+10. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
+11. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
+12. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
+13. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
 
 ## Workstream labels
 
@@ -30,6 +31,11 @@
 - `AUDIT-REALTIME`
 - `AUDIT-QUALITY`
 - `AUDIT-DECISION`
+- `AUDIT-MIX-INTELLIGENCE`
+- `AUDIT-CORPUS`
+- `AUDIT-RIGHTS`
+- `AUDIT-ANNOTATION`
+- `AUDIT-HUMAN-EVAL`
 
 These are stable audit identifiers in the documents and experiment records.
 
@@ -38,6 +44,8 @@ These are stable audit identifiers in the documents and experiment records.
 - C++17/JUCE 8 remains the production baseline and owns the real-time audio engine.
 - Rust has verified standalone parity for selected AutoMix timing primitives, startup reconciliation and state-machine transitions; 7,458 differential cases passed on Windows and Linux. A real linked C++/Rust static-library ABI passed on Windows and Ubuntu (29,499 cases per platform). Its performance varied by platform and no production adoption is approved. Higher-level application orchestration and live playback remain untested.
 - Rust benchmark results are workload-, compiler- and platform-dependent. No production port is authorised.
-- Python remains an offline research candidate pending a legally redistributable, labelled musical corpus and a callable C++ baseline.
+- Python remains an offline research candidate; MI-01 now defines a composite evidence plan rather than assuming one dataset can supply all ground truth.
+- MI-01A source review identifies RWC 2.0 (CC BY-NC 4.0) for isolated non-commercial research, UnmixDB as a conditional transition-mechanics source, SALAMI as annotation-only, and FMA/MTG-Jamendo as per-track rights-checked expansion pools. No audio corpus has yet been acquired or validated.
+- MI-01B specifies blinded independent human ratings and pairwise preferences. Annotation collection has not started; no human preference result is claimed.
 - TypeScript is rejected for the current Field because CHOOM already has a native JUCE implementation connected to real playback state.
 - All source, tests, workflows and findings remain on this audit branch. Nothing here changes `main` or the released v0.1.4 product.
