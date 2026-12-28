@@ -84,4 +84,4 @@ Use the same manifest and local audio windows for B1, B2 and B3:
 python -m tools.mi01.run_pairwise_experiment --input path/to/candidates.jsonl --audio-root path/to/local-audio --output path/to/baseline-comparison.jsonl --compare-baselines
 ```
 
-B1 uses mechanical + grid-phase fit; B2 uses grid-phase + transition-edge energy; B3 uses the full available pairwise evaluator. The output reports scores, ranks, abstentions and coverage per strategy for each identical candidate. Scores remain uncalibrated research rankings, not probabilities or validated musical quality. This mode cannot be combined with `--ablate`.
+B1 uses mechanical + grid-phase fit; B2 uses grid-phase + transition-edge energy; B3 uses the full available pairwise evaluator. The output reports scores, ranks, abstentions and coverage per strategy for each identical candidate. Scores are compared as rankings within each strategy, not subtracted across strategies because their feature denominators differ. Scores remain uncalibrated research rankings, not probabilities or validated musical quality. This mode cannot be combined with `--ablate`.
