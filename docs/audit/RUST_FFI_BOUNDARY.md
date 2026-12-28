@@ -38,7 +38,7 @@ The Rust unit tests check fixed structure sizes and invalid-input non-mutation. 
 
 ## Boundary benchmark
 
-Seven paired trials measure one million calls per side for startup reconciliation and transition-window evaluation. The order alternates each trial. Each measurement uses a volatile checksum to prevent dead-code elimination. Both implementations execute in the same C++ process and on the same hosted runner. Raw timings are retained as a CI artifact.
+Seven paired trials measure one million calls per side for startup reconciliation and transition-window evaluation. The order alternates each trial. Each measurement uses a volatile checksum to prevent dead-code elimination. Both implementations execute in the same C++ process and on the same hosted runner. The C++ reference is wrapped in a no-inline function with the same scalar arguments and caller-owned result structure as the exported Rust function; this prevents the optimizer from inlining away the C++ call while measuring the Rust ABI call. Checksums must match on every trial. The workflow also records the Rust static-library archive, C++ reference executable and linked FFI audit executable sizes. Raw timings are retained as a CI artifact.
 
 The benchmark is a screening measure, not a production performance claim. Hosted-runner noise, compiler differences, and the benchmark's narrow call shapes must be considered. The ABI calls include scalar argument passing and caller-owned result structures, but do not model IPC, serialization, dynamic loading, or an audio callback.
 
