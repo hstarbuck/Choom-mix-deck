@@ -67,3 +67,19 @@ A Python experiment must therefore test a defined alternative or additional capa
 CHOOM is a native JUCE desktop application. Its build disables JUCE web browser and CURL support, and its current UI is native JUCE components. Introducing TypeScript would therefore add a browser/runtime or a separate-process boundary rather than simply changing an existing web frontend.
 
 **Decision at this stage:** Do not create a generic TypeScript demo. First identify a concrete Field or visualisation interaction that is difficult or expensive to express in native JUCE. If such a target is identified, compare a complete native JUCE implementation and a complete TypeScript implementation against the same interaction requirements, then measure input latency, frame time, memory, startup, accessibility and packaging. Until then, TypeScript remains an assessed option, not an implementation target.
+
+## RUST-02 — Paired release microbenchmark
+
+**Labels:** AUDIT-RUST, AUDIT-QUALITY  
+**Status:** Screening benchmark passed; per-primitive follow-up required.  
+**Workflow:** [#52261953587](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52261953587)  
+**Tested commit:** `e1c2f9cdeae59de7412811985617bffa39aaa774`
+
+The C++ and Rust release executables ran seven paired trials of 500,000 iterations of the same six-operation AutoMix primitive workload on each platform. Checksums matched exactly in every trial. The first run was discarded because Rust LTO was enabled while C++ did not use LTO. The corrected run disabled Rust LTO.
+
+- Ubuntu 24.04: C++ median 0.043774 s; Rust median 0.036480 s; paired Rust/C++ median ratio 0.834.
+- Windows Server 2022: C++ median 0.164776 s; Rust median 0.093572 s; paired Rust/C++ median ratio 0.567.
+
+This is a hosted-runner screening result, not a production speed claim. The combined benchmark does not identify which primitive accounts for the difference and excludes integration/interop overhead and real-time audio. Raw results and compiler/runtime metadata are retained in [RUST-02.json](results/RUST-02.json); analysis is in [RUST_BENCHMARK_RESULTS.md](RUST_BENCHMARK_RESULTS.md).
+
+**Next:** Split the benchmark by primitive and repeat on controlled local Windows hardware before drawing any implementation conclusion.
