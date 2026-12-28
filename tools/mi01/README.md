@@ -74,3 +74,14 @@ Each non-empty input line is one JSON object with schema_version 1, unique candi
 Output rows contain rank (null for excluded/abstained candidates), uncalibrated score, feature coverage, confidence, per-family components, risks, hard failures and explanation. The runner preserves explicit abstention. It does not interpret scores as probabilities or make a recommendation about what a DJ should play.
 
 The runner's tests use generated local PCM fixtures and verify deterministic ranking, path containment, strict schema handling, duplicate-ID rejection and recorded ablations. They do not validate musical preference. Only use audio whose rights permit the intended research and keep it outside Git.
+
+
+### Compare transition baselines on the same candidate set
+
+Use the same manifest and local audio windows for B1, B2 and B3:
+
+```text
+python -m tools.mi01.run_pairwise_experiment --input path/to/candidates.jsonl --audio-root path/to/local-audio --output path/to/baseline-comparison.jsonl --compare-baselines
+```
+
+B1 uses mechanical + grid-phase fit; B2 uses grid-phase + transition-edge energy; B3 uses the full available pairwise evaluator. The output reports scores, ranks, abstentions and coverage per strategy for each identical candidate. Scores remain uncalibrated research rankings, not probabilities or validated musical quality. This mode cannot be combined with `--ablate`.
