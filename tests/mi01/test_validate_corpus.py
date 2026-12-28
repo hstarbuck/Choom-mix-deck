@@ -116,6 +116,17 @@ class CorpusManifestValidationTests(unittest.TestCase):
         self.assertFalse(report["valid"])
         self.assertTrue(any("audio_sha256 must match" in error for error in report["errors"]))
 
+    def test_malformed_enum_types_are_reported_not_crashed(self) -> None:
+        manifest = self.manifest()
+        manifest["assets"][0]["split"] = ["development"]
+        manifest["assets"][0]["rights"]["redistribution"] = ["yes"]
+        manifest["assets"][0]["rights"]["classification"] = ["research_only"]
+        report = validate_manifest(manifest, self.audio_root)
+        self.assertFalse(report["valid"])
+        self.assertTrue(any(".split must be one of" in error for error in report["errors"]))
+        self.assertTrue(any("redistribution" in error for error in report["errors"]))
+        self.assertTrue(any("classification" in error for error in report["errors"]))
+
     def test_noncommercial_no_derivatives_requires_explicit_restrictions(self) -> None:
         manifest = self.manifest()
         rights = manifest["assets"][0]["rights"]
