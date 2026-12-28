@@ -14,8 +14,9 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 | Mixer | Trim, three-band isolator EQ with kill, bipolar DJ filter, channel faders, crossfader modes/routing, PFL cue and master limiter |
 | Effects | HPF, LPF, echo, delay, reverb, flanger, phaser, chorus, beat repeat and noise; two effect units with routing and beat-synced timing |
 | Analysis | BPM, beat grid, downbeat and musical-key estimates |
+| AutoMix | Crate-driven continuous two-deck sequencing, queued deck loading and automated OUT / IN transitions; tracks retain their native BPM |
 | Waveforms | Scrolling multicolour waveform, overview, beat/bar grid, cue/loop markers, zoom and drag-to-scratch |
-| Library | File/folder import, search, sorting, crates/playlists, recent tracks, artwork, analysis cache and per-track cue persistence |
+| Library | File/folder import, search, sorting, crates/playlists, recent tracks, artwork, analysis cache, per-track cue persistence, multi-selection, Select All / Clear / Remove Selected |
 | Recording | 24-bit WAV recording using a non-blocking writer |
 | MIDI | Device discovery, learn mode, button/knob/relative-jog mappings and profiles |
 | Keyboard | Shortcuts, shortcut rebinding and an in-app shortcut reference |
@@ -23,15 +24,15 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 
 ## Download the Windows build
 
-The latest **published** Windows x64 preview is **v0.1.2** (GitHub pre-release). Download the [v0.1.2 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.2/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip) from the [v0.1.2 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2). The release asset is 45,684,764 bytes; SHA-256: 80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09. The previous [v0.1.1 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1) remains available.
+The latest published Windows x64 release is **v0.1.3** (28 December 2026). Download the [v0.1.3 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.3/CHOOM-MIX-DECK-Windows-x64-v0.1.3.zip) from the [v0.1.3 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.3). This is a regular GitHub release, not a pre-release. The ZIP is 45,660,942 bytes; SHA-256: `a65b16f85add8753e2a8fde41a5d3d0e057b6844e6cdc37baa6ba42a613c8e1a`. The previous [v0.1.2 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.2) and [v0.1.1 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1) remain available.
 
-1. The direct v0.1.2 download link above is the simplest route. Alternatively, open the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases) and choose **v0.1.2 — Windows x64 preview** (marked *Pre-release*).
+1. The direct v0.1.3 download link above is the simplest route. Alternatively, open the [CHOOM MIX DECK Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases) and choose **CHOOM MIX DECK v0.1.3**.
 2. Download the **Windows x64 ZIP** asset.
-3. (Recommended) Verify the ZIP against the SHA-256 digest below. The same digest is provided in the [v0.1.2 release checksum sidecar](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.2/CHOOM-MIX-DECK-Windows-x64-v0.1.2.zip.sha256).
+3. (Recommended) Verify the ZIP against the SHA-256 digest below. The digest is also recorded in the GitHub release asset metadata.
 
    **SHA-256**
    ~~~text
-   80a4f2d7283ead9f8252291c7d39efec3051d5ac412639ef76a9dbc154cf8a09
+   a65b16f85add8753e2a8fde41a5d3d0e057b6844e6cdc37baa6ba42a613c8e1a
    ~~~
 
 4. Extract the complete folder.
@@ -41,7 +42,7 @@ Keep the executable and its accompanying files together—particularly ffmpeg.ex
 
 ## Project and source status
 
-The canonical project version is **0.1.2** (see VERSION), and the v0.1.2 Windows x64 preview is published. The later MP3/reliability audit was merged to main after the v0.1.2 tag, so the current main branch contains additional fixes that are not included in the fixed v0.1.2 release ZIP. The v0.1.2 release tag points to commit 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6; the audit merge is commit dcbbbf8b564724ed9779a11011bf414b96d79f4a. A newer source commit does not change an already-published release asset.
+The canonical project version is **0.1.4** (see VERSION), currently being prepared as a reliability patch. The latest published Windows x64 release remains v0.1.3. Its tag points to commit a58661380ba1f1e3c9ac35bca6be677ed76d287a, the v0.1.3 mainline release snapshot, and includes the crate-driven AutoMix and Library multi-selection work described above. Later source changes do not alter an already-published release asset; fixes receive a new version and release.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and merged-but-unreleased work, [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for current behaviour and verification boundaries, and [docs/AUDIT_STATUS.md](docs/AUDIT_STATUS.md) for engineering evidence.
 
@@ -49,7 +50,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release history and merged-but-unreleased w
 
 ## Versioning
 
-The canonical project version is stored in VERSION and currently reads 0.1.2. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a v* release tag that does not exactly match it. The project is in the 0.y.z development phase; 1.0.0 will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
+The canonical project version is stored in VERSION and currently reads 0.1.4 (the unreleased reliability-patch candidate). The latest published release remains v0.1.3. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a v* release tag that does not exactly match it. The project is in the 0.y.z development phase; 1.0.0 will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
 
 ## Audio formats and MP3 compatibility
 
@@ -153,4 +154,4 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 
 The application uses **JUCE 8.0.9**. Review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistributing builds, particularly for closed-source distribution.
 
-The published Windows v0.1.2 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes --enable-gpl and --enable-version3, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under licenses/ffmpeg/ and summarised in THIRD_PARTY_NOTICES.txt inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.
+The published Windows v0.1.3 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes --enable-gpl and --enable-version3, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under licenses/ffmpeg/ and summarised in THIRD_PARTY_NOTICES.txt inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.

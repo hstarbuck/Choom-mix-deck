@@ -485,6 +485,18 @@ void testBrakeAndStart()
     const double mid = r.d.status.speed.load();
     r.run (0.2);
     check (mid > 0.1 && mid < 0.9 && r.d.status.speed.load() > 0.98, "Vinyl release: platter accelerates up to speed", "mid-ramp speed=" + juce::String (mid, 2));
+
+    Rig stopped (rampTrack());
+    stopped.d.post (Cmd::Brake, 1); stopped.run (0.1);
+    stopped.d.post (Cmd::Brake, 0); stopped.run (0.1);
+    check (! stopped.d.status.playing.load() && std::abs (stopped.d.status.speed.load()) < 0.001,
+           "Vinyl brake: releasing brake on a stopped deck does not start playback");
+
+    stopped.d.post (Cmd::Play); stopped.run (0.4);
+    stopped.d.post (Cmd::Brake, 1); stopped.run (0.1);
+    stopped.d.post (Cmd::Brake, 0); stopped.run (0.2);
+    check (stopped.d.status.playing.load() && stopped.d.status.speed.load() > 0.95,
+           "Vinyl brake: releasing brake restores playback when the motor was running before press");
 }
 
 void testScratch()
@@ -805,6 +817,45 @@ void testLibrarySaveIntegrity()
                "Library recovery: malformed XML is preserved before a valid replacement is saved",
                "backups=" + juce::String (backups.size()) + " recovered=" + juce::String (recoveredSave ? "true" : "false"));
     }
+    dir.deleteRecursively();
+}
+
+void testLibraryAnalysisFailurePreservesManualBpm()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_library_analysis_failure_test");
+    dir.deleteRecursively(); dir.createDirectory();
+    const auto file = dir.getChildFile ("manual-bpm.wav");
+    file.replaceWithText ("test fixture");
+
+    Library lib (dir);
+    PreparedTrackInfo prepared; prepared.path = file.getFullPathName(); prepared.title = "Manual BPM";
+    prepared.size = file.getSize(); prepared.mtime = file.getLastModificationTime().toMilliseconds();
+    lib.importPrepared ({ prepared });
+    auto* info = lib.find (prepared.path);
+    if (info != nullptr)
+    {
+        info->bpm = 127.5;
+        info->gridOffset = 0.321;
+        info->key = 4;
+        info->analysed = false;
+    }
+
+    Analysis failed;
+    lib.storeAnalysis (prepared.path, failed, file);
+    const bool manualTempoPreserved = info != nullptr
+        && std::abs (info->bpm - 127.5) < 1.0e-9
+        && std::abs (info->gridOffset - 0.321) < 1.0e-9
+        && ! info->analysed;
+
+    failed.key = 9;
+    lib.storeAnalysis (prepared.path, failed, file);
+    const bool independentKeyStored = info != nullptr && info->key == 9
+        && std::abs (info->bpm - 127.5) < 1.0e-9
+        && std::abs (info->gridOffset - 0.321) < 1.0e-9
+        && ! info->analysed;
+
+    check (manualTempoPreserved && independentKeyStored,
+           "Library analysis: invalid BPM preserves manual tempo/grid while a valid key can update independently");
     dir.deleteRecursively();
 }
 
@@ -1382,6 +1433,26 @@ void pumpUi (AudioEngine& e, int ms)
     for (int t = 0; t < ms; t += 20) { juce::MessageManager::getInstance()->runDispatchLoopUntil (10); e.renderOffline (b); }
 }
 
+void testMonoOutput()
+{
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    auto track = clickTrack (120.0, 0.04, 8.0);
+    engine.deck (0).loadTrack (track);
+    float mono[512] {};
+    float* outputs[1] = { mono };
+    engine.processBlock (outputs, 1, 512);
+    engine.deck (0).post (Cmd::Play);
+    bool audible = false;
+    for (int block = 0; block < 160; ++block)
+    {
+        std::fill (std::begin (mono), std::end (mono), 0.0f);
+        engine.processBlock (outputs, 1, 512);
+        for (float sample : mono) if (std::abs (sample) > 1.0e-5f) { audible = true; break; }
+    }
+    check (audible, "Audio output: mono-only device receives a downmixed master programme");
+}
+
 void testSurface()
 {
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("choom_surface_test"); dir.deleteRecursively(); dir.createDirectory();
@@ -1390,6 +1461,17 @@ void testSurface()
     { auto t = clickTrack (124.0, 0.3, 40.0); juce::WavAudioFormat wav; auto f = dir.getChildFile ("t124.wav");
       std::unique_ptr<juce::FileOutputStream> os (f.createOutputStream()); std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), 44100.0, 2, 16, {}, 0)); os.release(); w->writeFromAudioSampleBuffer (t->audio, 0, (int) t->numFrames); }
     AudioEngine eng; eng.prepare (SR, 512);
+    DecodeOptions forcePaged; forcePaged.forcePagedForTesting = true;
+    juce::String pagedError;
+    auto pagedTrack = TrackData::decode (dir.getChildFile ("t124.wav"), fm, pagedError, {}, nullptr, forcePaged);
+    Analysis pagedAnalysis;
+    const bool pagedAnalysisOk = pagedTrack != nullptr && pagedTrack->audio.getNumSamples() == 0
+        && BpmAnalyzer::analyseTrack (*pagedTrack, fm, pagedAnalysis)
+        && pagedAnalysis.valid && std::abs (pagedAnalysis.bpm - 124.0) < 0.06;
+    check (pagedAnalysisOk, "Paged Library analysis: forced-paged 124 BPM WAV is analysed from its backing reader",
+           pagedAnalysisOk ? juce::String (pagedAnalysis.bpm, 2) + " BPM" : pagedError);
+    pagedTrack.reset();
+
     juce::ThreadPool pool (1);
     auto lib = std::make_unique<Library> (dir);
     DeckController d0 (0, eng, *lib, fm, pool), d1 (1, eng, *lib, fm, pool);
@@ -1401,6 +1483,17 @@ void testSurface()
     for (int i = 0; i < 300 && ! eng.deck (0).status.loaded.load(); ++i) { pumpUi (eng, 100); }
     const bool loaded = eng.deck (0).status.loaded.load();
     check (loaded && std::abs (eng.deck (0).gridBpm.load() - 124.0) < 0.06, "App pipeline: file -> decode -> BPM/grid analysis -> deck loaded", "grid " + juce::String (eng.deck (0).gridBpm.load(), 2) + " BPM");
+
+    eng.deck (0).setGrid (124.0, 0.3);
+    eng.deck (1).status.effBpm.store (128.0);
+    if (const auto* tempoOnly = reg.find ("deck1.sync.tempo")) tempoOnly->fn (1.0f);
+    eng.deck (0).drainCommands();
+    const bool tempoOnlyDidNotQueueBeat = ! eng.deck (0).takeSyncRequest();
+    if (const auto* fullSync = reg.find ("deck1.sync")) fullSync->fn (1.0f);
+    eng.deck (0).drainCommands();
+    const bool fullSyncQueuedBeat = eng.deck (0).takeSyncRequest();
+    check (tempoOnlyDidNotQueueBeat && fullSyncQueuedBeat,
+           "Control surface: tempo-only sync changes tempo without beat alignment; full sync still requests beat alignment");
     auto* info = lib->find (dir.getChildFile ("t124.wav").getFullPathName());
     check (info != nullptr && info->analysed && info->cacheValid() && std::abs (info->bpm - 124.0) < 0.06, "Library: analysis cached against file size + mtime (no re-analysis needed)");
 
@@ -2490,8 +2583,8 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
-                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "mono-output", testMonoOutput }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
     {
