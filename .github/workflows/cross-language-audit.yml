@@ -165,6 +165,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Package Windows analyzer prototype
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p mi01-windows-prototype
+          cp build/mi01-synthetic/Release/mi01_synthetic_baseline.exe mi01-windows-prototype/
+          cp tests/mi01/synthetic/README-PROTOTYPE.txt mi01-windows-prototype/README.txt
+          cp tests/mi01/synthetic/Run-CHOOM-Analyzer-Prototype.bat mi01-windows-prototype/
+          cp mi01-synthetic-results.jsonl mi01-windows-prototype/CI-baseline-results.jsonl
+
+      - name: Retain downloadable Windows analyzer prototype
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHOOM-MI01-Windows-Analyzer-Prototype
+          path: mi01-windows-prototype/
+          if-no-files-found: error
+          retention-days: 30
+
   mi-corpus-validator:
     name: MI-01 corpus manifest validator (${{ matrix.os }})
     strategy:
