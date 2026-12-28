@@ -8,18 +8,18 @@
 
 0. [MI-01 Transition Intelligence Challenge](MI_01_TRANSITION_INTELLIGENCE_CHALLENGE.md) — product-led research phase: time-varying musical structure, explainable pairwise transition ranking and blinded human evaluation.
 1. [MI-01A Corpus and Rights Plan](MI_01A_CORPUS_AND_RIGHTS.md) — source assessment, licensing boundaries, dataset roles, leakage controls and acquisition gate.
-2. [MI-01B Human Annotation Protocol](MI_01B_HUMAN_ANNOTATION_PROTOCOL.md) — blinded dual-rater procedure, rating dimensions, pairwise preferences and agreement reporting.\n3. [MI-01 local corpus validator](../../tools/mi01/README.md) — rights-field, SHA-256, annotation mapping and artist-disjoint split checks.
-4. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
-5. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
-6. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
-7. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
-8. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
-9. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
-10. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
-11. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
-12. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
-13. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
-14. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
+2. [MI-01B Human Annotation Protocol](MI_01B_HUMAN_ANNOTATION_PROTOCOL.md) — blinded dual-rater procedure, rating dimensions, pairwise preferences and agreement reporting.\n3. [MI-01 local corpus validator and RWC-P builder](../../tools/mi01/README.md) — rights-field, SHA-256, annotation mapping, artist-disjoint split checks and local RWC manifest generation.\n4. [MI-01C Baseline Evaluation](MI_01C_BASELINE_EVALUATION.md) — pre-registered comparison against CHOOM's current BPM/beat-grid/downbeat analyzer.
+5. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
+6. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
+7. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
+8. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
+9. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
+10. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
+11. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
+12. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
+13. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
+14. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
+15. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
 
 ## Workstream labels
 
