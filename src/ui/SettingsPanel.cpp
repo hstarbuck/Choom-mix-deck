@@ -30,7 +30,7 @@ struct AudioTab : public juce::Component, private juce::Timer
     AudioTab (SettingsContext& ctx) : c (ctx), selector (ctx.devices, 0, 0, 2, 16, false, false, true, false)
     {
         addAndMakeVisible (selector);
-        for (auto* l : { &routingLabel, &l1, &l2, &l3, &status }) { addAndMakeVisible (*l); l->setColour (juce::Label::textColourId, Col::text); }
+        for (auto* l : { &routingLabel, &l0, &l1, &l2, &l3, &status }) { addAndMakeVisible (*l); l->setColour (juce::Label::textColourId, Col::text); }
         routingLabel.setFont (choom::mkFont (choom::FO (13.0f, juce::Font::bold))); routingLabel.setColour (juce::Label::textColourId, Col::deckA);
         outputLayout.addItem ("Stereo (2.0)", 1);
         outputLayout.addItem ("5.1 speaker fill", 2);
