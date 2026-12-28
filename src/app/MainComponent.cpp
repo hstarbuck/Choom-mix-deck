@@ -523,8 +523,6 @@ void MainComponent::tickAutoMix()
             autoMixPanel->setStatus ("FAULT  /  incoming track has insufficient playable runway after its IN cue", false, false);
             return;
         }
-        const bool shortTrackAdjusted = timing.outgoingSeconds + 1.0e-6 < requestedTiming.outgoingSeconds
-            || timing.incomingSeconds + 1.0e-6 < requestedTiming.incomingSeconds;
         const double remaining = std::max (0.0, (frames - position) / (sr * speed));
         if (incoming.engine.status.sourceFailure.load (std::memory_order_acquire))
         {
