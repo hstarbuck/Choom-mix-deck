@@ -1,0 +1,38 @@
+{
+  "experiment": "RUST-04",
+  "workflow_run": "https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52263195536",
+  "tested_commit": "628306b0a2a9873937d63fcc409738980f7271d0",
+  "platforms": [
+    "Ubuntu 24.04",
+    "Windows Server 2022"
+  ],
+  "total_deterministic_cases_per_platform": 7458,
+  "coverage": {
+    "original_primitive_cases": 1643,
+    "startup_reconciliation_cases": 3136,
+    "manual_pause_cases": 16,
+    "exhaustive_state_sequences_length_1_to_3": 1463,
+    "seeded_state_sequences_length_1_to_12": 1200
+  },
+  "rust_unit_tests": [
+    "octave-equivalent tempo match",
+    "crate-end handoff does not wrap",
+    "equal-power fade envelopes preserve power",
+    "late bar boundary treated as current boundary",
+    "state machine hold/resume restores previous state",
+    "startup chooses earlier crate item when both decks play",
+    "manual pause requires playback to have been observed"
+  ],
+  "assertions": [
+    "Every C++ and Rust process exited successfully.",
+    "Every case returned exactly one output row.",
+    "Numeric fields agreed within 1e-10 relative/absolute tolerance.",
+    "State-machine acceptance traces were compared as exact prefixed string tokens.",
+    "Both platform jobs passed C++ Release build, Rust tests/build, differential comparison and per-primitive benchmark."
+  ],
+  "limitations": [
+    "Covers pure deterministic AutoMixCore logic only.",
+    "Does not cover MainComponent orchestration, timers, live deck loading, audio callback deadlines, FFI or physical playback.",
+    "No Rust code is linked into the CHOOM application."
+  ]
+}
