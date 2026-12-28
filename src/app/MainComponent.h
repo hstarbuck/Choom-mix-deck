@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "../engine/AudioEngine.h"
 #include "DeckController.h"
@@ -10,6 +11,9 @@
 #include "../ui/FxPanel.h"
 #include "../ui/LibraryPanel.h"
 #include "../ui/WaveformView.h"
+#include "../ui/LivingFieldView.h"
+#include "../ui/AutoMixPanel.h"
+#include "../engine/AutoMixCore.h"
 #include "../ui/SettingsPanel.h"
 #include "../ui/PanelHost.h"
 #include "../util/AppPaths.h"
@@ -38,6 +42,17 @@ private:
     void toggleRecord();
     void openSettings();
     void showShortcuts();
+    void setFieldMode (bool enabled);
+    void startAutoMix (const juce::String& crate, const juce::StringArray& sequence, int outBars, int inBars);
+    void tickAutoMix();
+    void autoMixHoldOrResume();
+    void autoMixTakeover (const juce::String& changedParam = {});
+    void autoMixNext();
+    void autoMixStop();
+    void autoMixPrimeNext();
+    void autoMixStartIncoming();
+    void autoMixBeginTransition();
+    void autoMixReleaseToManual (int activeDeck, bool preserveTransition, const juce::String& changedParam = {});
     void loadState();
     void persist() { stateRevision.fetch_add (1, std::memory_order_release); }
     struct SilentClock : public juce::HighResolutionTimer
@@ -62,13 +77,33 @@ private:
     std::unique_ptr<ui::DeckPanel> deckPanels[kNumDecks];
     std::unique_ptr<ui::WaveformView> waves[kNumDecks];
     std::unique_ptr<ui::OverviewView> overviews[kNumDecks];
+    std::unique_ptr<ui::LivingFieldView> livingField;
+    bool fieldMode = false;
     std::unique_ptr<ui::MixerPanel> mixer;
     std::unique_ptr<ui::FxPanel> fxPanel;
     std::unique_ptr<ui::LibraryPanel> libraryPanel;
+    std::unique_ptr<ui::AutoMixPanel> autoMixPanel;
     // Hosts own presentation only; the audio/UI content objects above remain MainComponent-owned.
-    std::unique_ptr<ui::PanelHost> panelHosts[9];
+    std::unique_ptr<ui::PanelHost> panelHosts[10];
+    AutoMixStateMachine autoMixState;
+    AutoMixTransitionDefinition autoMixDefinition;
+    juce::StringArray autoMixSequence;
+    int autoMixTrackIndex = -1, autoMixTargetIndex = -1;
+    int autoMixActiveDeck = 0, autoMixOutgoingDeck = 0, autoMixIncomingDeck = 1;
+    bool autoMixInitialLoad = false, autoMixHeld = false, autoMixTransitionStarted = false;
+    bool autoMixIncomingStarted = false, autoMixNextRequested = false, autoMixTempoMatched = false;
+    bool autoMixLateWindowRecovery = false;
+    std::uint32_t autoMixPrerollStartMs = 0;
+    int autoMixAlignmentStableTicks = 0;
+    float autoMixOriginalPitch[kNumDecks] = { 0.0f, 0.0f };
+    float autoMixOriginalRange[kNumDecks] = { 0.0f, 0.0f };
+    // A queued Play command is asynchronous. Only treat a stopped deck as a
+    // manual pause after playback has actually been observed for that load.
+    bool autoMixPlaybackObserved[kNumDecks] = { false, false };
+    bool autoMixControlSnapshotValid = false;
+    std::vector<float> autoMixControlSnapshot;
     juce::Label statusLabel, recTime, midiLabel, toast;
-    juce::TextButton recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
+    juce::TextButton fieldBtn { "FIELD" }, recBtn { "REC" }, settingsBtn { "SETTINGS" }, keysBtn { "KEYS" }, folderBtn { "..." };
     juce::StringArray midiDevices;
     juce::File recDir { juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("CHOOM Recordings") };
     std::atomic<juce::uint64> stateRevision { 0 };

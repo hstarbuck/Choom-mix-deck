@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.1.3 — 2026-12-28
+
+**Windows x64 preview release candidate.** This release brings the current AutoMix development line and Library workflow improvements onto the mainline.
+
+### AutoMix
+
+- Adds the two-deck AutoMix performance tile and crate-driven track progression.
+- Queues the next track on the available deck and automates the transition between outgoing and incoming tracks.
+- Keeps each track at its own BPM; AutoMix does not automatically alter deck pitch to force tempo matching.
+- Fits transition timing to short incoming-track runway so short tracks can still be handed off safely.
+- Adds regression coverage for AutoMix sequencing, asynchronous deck loading, audio automation and short-track handoff.
+
+### Library
+
+- Adds multi-selection, Select All, Clear and Remove Selected for the visible Library list.
+- Preserves selected tracks when right-clicking an already-selected row.
+- Preserves selection by track identity across refreshes and sorting.
+- Removes selected tracks from CHOOM's library, crate membership and recent history without deleting the source audio files.
+- Adds persistence and source-file-preservation regression coverage.
+
+### CHOOM field
+
+- Adds the Native Living Field view as an experimental, more exploratory way to navigate the music collection.
+
+### Verification
+
+- Release-candidate verification is being run against the exact v0.1.3 source revision. Final Windows package details and checksums will be recorded after the tag-triggered build completes.
+- Manual playback testing by the maintainer has reported stable AutoMix progression through a large crate; this does not replace the release CI checks or certify every audio device and file.
+
 Notable changes to CHOOM MIX DECK are recorded here. This file captures published release history and significant changes made after a published release; it is not a substitute for the current [known limitations and verification status](docs/KNOWN_LIMITATIONS.md).
 
 ## Post-v0.1.2 mainline reliability audit — 2026-12-21

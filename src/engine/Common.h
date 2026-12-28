@@ -74,6 +74,7 @@ enum class Cmd : uint8_t
     LoopIn, LoopOut, LoopToggle, AutoLoop /*d = beats*/, LoopHalve, LoopDouble, LoopClear,
     SetCueHere,
     SyncBeat,            // phase-align to the other deck
+    AutoMixPrime,        // spin the platter to speed while holding the IN position
     NudgeFrames          // d = frames, instantaneous position nudge (beat-grid alignment by ear)
 };
 
