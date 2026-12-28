@@ -10,6 +10,11 @@
 #include <limits>
 #include <vector>
 
+static_assert(sizeof(ChoomState)==8, "Rust/C++ state ABI size mismatch");
+static_assert(sizeof(ChoomStartupPlan)==20, "Rust/C++ startup ABI size mismatch");
+static_assert(sizeof(ChoomTransitionWindow)==32, "Rust/C++ window ABI size mismatch");
+static_assert(sizeof(ChoomHandoffPlan)==16, "Rust/C++ handoff ABI size mismatch");
+
 using namespace choom;
 
 static bool closeEnough(double a, double b)
