@@ -1,7 +1,7 @@
 # MI-01E — Explainable Pairwise Transition Evaluator
 
 **Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-PAIRWISE, AUDIT-QUALITY  
-**Status:** First offline evaluator core implemented; real feature extraction and human validation remain gated.  
+**Status:** First offline evaluator core and bounded PCM window extractor implemented; real-audio validity and human validation remain gated.  
 **Branch:** `audit/cross-language-workshop`  
 **Production impact:** None. No production CHOOM code or playback path is changed.
 
@@ -23,7 +23,7 @@ Each candidate carries:
 
 A feature value of `None` means unavailable. It is not silently converted to zero. This prevents an unsupported measurement from masquerading as a poor musical fit.
 
-The current module validates IDs, duration consistency and numeric ranges. The module does not extract these features from PCM; extraction is a separate work package.
+The current module validates IDs, duration consistency and numeric ranges. The evaluator remains separate from extraction. `tools/mi01/window_features.py` now reads bounded 4–60 second mono/stereo integer-PCM WAV windows (maximum 32 MiB per window), measures RMS trajectory, a 150 Hz low-band proxy, zero-crossing rate and crest factor, and combines these with supplied BPM/grid metadata. It produces mechanical, phrase, bass-balance, energy-edge and texture fit proxies. The energy comparison uses the outgoing window tail against the incoming window head. No pitch matching is applied. Vocal fit remains `None` because there is no vocal detector or source-separation model. The extractor's confidence value is a conservative duration-derived heuristic, not a calibrated probability or signal-quality estimate.
 
 ## Ranking and explanation
 
@@ -57,7 +57,7 @@ The present implementation provides the scoring mechanism only. It does not yet 
 
 ## Tests
 
-The unit tests cover:
+The evaluator unit tests cover:
 
 - complete evidence and explanation output;
 - hard-failure exclusion;
@@ -67,11 +67,11 @@ The unit tests cover:
 - stable ranking with excluded candidates retained;
 - malformed values and invalid durations.
 
-These tests establish evaluator invariants only. They do not establish feature validity, human preference, ranking improvement or musical usefulness.
+Five additional extractor tests cover deterministic PCM measurements, bounded normalized outputs, explicit unknown vocal evidence, tempo-difference behaviour, window bounds and silence rejection. These tests establish implementation invariants only. They do not establish feature validity on commercial music, human preference, ranking improvement or musical usefulness.
 
 ## Evidence still required
 
-1. Define and implement reproducible extractors for each feature family, with time alignment and bounded resource use.
+1. Validate the current heuristic extractors against diverse, rights-cleared audio; improve or remove weak proxies. Add a real vocal-activity measurement only if its error characteristics can be independently tested.
 2. Establish track/window feature-map fixtures from lawful sources.
 3. Implement B1 and B2 using the same candidate windows and data splits as B3.
 4. Collect blinded, independent human judgements under MI-01B.
@@ -81,4 +81,4 @@ These tests establish evaluator invariants only. They do not establish feature v
 
 ## Exit status
 
-MI-01E is **not passed**. The first evaluator core is implemented and testable, but it is not yet connected to measured real-audio features or human judgements. No production integration is authorized.
+MI-01E is **not passed**. The evaluator is connected to measured PCM window descriptors, but the resulting feature fits are heuristic and have no real-corpus or human-judgement validation. Vocal overlap remains unmeasured. No production integration is authorized.
