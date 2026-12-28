@@ -38,3 +38,18 @@ Potential causes include compiler lowering of floating-point remainder, transcen
 - A real integration proposal must include boundary overhead, ownership, failure isolation, test burden, and actual AutoMix orchestration—not just function-level timing.
 
 Full medians, ratios, toolchain metadata and checksums are retained in [RUST-03-summary.json](results/RUST-03-summary.json). The complete seven-trial raw measurements are also retained as GitHub Actions artifacts for 30 days in the linked run.
+
+## Independent repeat
+
+The same six-mode benchmark was rerun as part of [workflow #52263195536](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52263195536), alongside the expanded state/startup parity suite. The sign of each result was consistent with the first run on each platform, although the magnitude varied across hosted runner images:
+
+| Primitive | Ubuntu repeat Rust/C++ | Windows repeat Rust/C++ |
+|---|---:|---:|
+| Bar-boundary | 1.167x — slower | 0.885x — faster |
+| Tempo match | 0.753x — faster | 0.636x — faster |
+| OUT/IN timing | 1.298x — slower | 0.591x — faster |
+| Crate handoff | 0.786x — faster | 0.438x — faster |
+| Fade envelope | 0.659x — faster | 0.544x — faster |
+| Transition window | 0.831x — faster | 0.491x — faster |
+
+This repeat strengthens the directional observation (two slower primitives on Ubuntu; all six faster on Windows) but also demonstrates that exact ratios vary. The results remain hosted-runner screening evidence only. The raw second-run artifacts are retained in the linked workflow for 30 days; summary ratios are included in [RUST-03-summary.json](results/RUST-03-summary.json).
