@@ -429,10 +429,8 @@ void LibraryPanel::analyseRow (int row)
         juce::String err;
         auto t = TrackData::decode (f, *fm, err, cancelled);     // reserves from the shared decode budget; failure is logged by decode()
         if (! t || cancelled()) return;
-        auto r = BpmAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate, cancelled);
-        if (cancelled()) return;
-        Analysis a; a.valid = r.valid; a.bpm = r.bpm; a.gridOffsetSec = r.gridOffsetSec;
-        a.key = KeyAnalyzer::analyse (t->audio.getReadPointer (0), t->audio.getReadPointer (1), t->numFrames, t->sampleRate);
+        Analysis a;
+        if (! BpmAnalyzer::analyseTrack (*t, *fm, a, cancelled) || cancelled()) return;
         t.reset();   // free the decoded audio and its budget reservation before queuing UI work
         juce::MessageManager::callAsync ([=] { if (cancelled()) return; self->lib.storeAnalysis (f.getFullPathName(), a, f); self->lib.save(); self->dirtyTick = true; });
     });
