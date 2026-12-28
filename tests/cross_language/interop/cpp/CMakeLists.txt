@@ -12,7 +12,7 @@ target_include_directories(choom_automix_ffi_audit PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}")
 target_link_libraries(choom_automix_ffi_audit PRIVATE "${RUST_STATIC_LIB}")
 if(MSVC)
-  target_compile_options(choom_automix_ffi_audit PRIVATE /W4 /permissive-)
+  target_compile_options(choom_automix_ffi_audit PRIVATE /W4 /WX /permissive-)
   target_link_libraries(choom_automix_ffi_audit PRIVATE ws2_32 userenv bcrypt ntdll advapi32 shell32 ole32)
 else()
   target_compile_options(choom_automix_ffi_audit PRIVATE -Wall -Wextra -Wpedantic -Werror)
