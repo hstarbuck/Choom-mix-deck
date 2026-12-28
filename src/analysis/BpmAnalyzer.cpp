@@ -291,6 +291,8 @@ juce::String KeyAnalyzer::camelot (int key)
 bool BpmAnalyzer::analyseTrack (const TrackData& track, juce::AudioFormatManager& formats, Analysis& result,
                                 std::function<bool()> shouldExit)
 {
+    try
+    {
     result = {};
     if (shouldExit && shouldExit()) return false;
 
@@ -345,5 +347,11 @@ bool BpmAnalyzer::analyseTrack (const TrackData& track, juce::AudioFormatManager
                                        frames, reader->sampleRate);
     return result.valid || result.key >= 0;
 }
+
+    catch (const std::bad_alloc&)
+    {
+        result = {};
+        return false;
+    }
 
 }
