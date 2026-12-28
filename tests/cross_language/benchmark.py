@@ -10,7 +10,7 @@ import sys
 from datetime import datetime, timezone
 
 MODES = ["nextbar", "tempo", "timing", "handoff", "envelope", "window"]
-ITERATIONS = 500_000
+ITERATIONS = 5_000_000
 TRIALS = 7
 
 def execute(binary, mode, iterations):
