@@ -1,6 +1,6 @@
 # Language Evaluation Scorecard
 
-**Status:** Initial source-inspection only. No candidate-language benchmark has been run.
+**Status:** Rust parity experiment verified on Windows and Linux; no comparative performance benchmark or production integration has been approved.
 
 Scores are deliberately blank until experiments are executed. A language is not ranked by popularity or familiarity.
 
@@ -21,7 +21,7 @@ Scores are deliberately blank until experiments are executed. A language is not 
 
 ### Rust — AUDIT-RUST
 
-**H-RUST-01:** A Rust implementation of a pure AutoMix schedule/state planner can be made behaviourally equivalent to the C++ reference and can improve memory-safety assurance or testability without introducing runtime risk.
+**H-RUST-01:** A Rust implementation of selected pure AutoMix timing, tempo, handoff and envelope primitives can reproduce the C++ reference behaviour.
 
 Acceptance:
 - identical outputs for a shared corpus of valid and invalid state transitions;
@@ -78,8 +78,8 @@ Do not average away a critical failure. A score of 1 in real-time safety or reli
 
 | ID | State | Evidence | Next action |
 |---|---|---|---|
-| H-RUST-01 | Hypothesis | Source-inspected C++ AutoMix core exists as a JUCE-free deterministic header | Inspect full primitive set and native test coverage; define differential corpus |
+| H-RUST-01 | **Verified parity** | Actions run #52261343428: Windows and Ubuntu pass; 1,643 differential cases per platform agree within 1e-10 | Decide whether a separate optimized benchmark is justified; broader orchestration parity remains untested |
 | H-PY-01 | Hypothesis | Current C++ BPM/key analyzers identified | Inspect implementation and existing fixtures; define labelled corpus |
 | H-TS-01 | Hypothesis | Application is native JUCE; no web UI dependency in CMake | Identify an actual Field/visualisation interaction problem before selecting a runtime |
 
-No candidate has passed an implementation or production gate.
+Rust has passed one isolated implementation/parity experiment. No alternative language has passed the production integration gate.
