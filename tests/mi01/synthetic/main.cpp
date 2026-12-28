@@ -172,7 +172,7 @@ Measurement evaluate(const Case& c)
 void printResult(const Case& c, const char* family, bool gating, int& failures)
 {
     const auto m = evaluate(c);
-    if (gating && !m.pass) ++failures;
+    if (!m.pass) ++failures;
     std::cout << "{\"family\":\"" << family << "\",\"case\":\"" << c.id
               << "\",\"valid\":" << (m.valid ? "true" : "false")
               << ",\"expected_bpm\":" << m.expectedBpm
