@@ -58,6 +58,9 @@ private:
     void timerCallback() override { if (dirtyTick) { dirtyTick = false; refresh(); } if (wallMode) requestVisibleArtwork(); }
     void loadRow (int row, int deck);
     void rowMenu (int row);
+    void selectAllVisibleRows();
+    void clearTableSelection();
+    void removeSelectedRows();
     void crateMenu (int row);
     void addToCrate (const juce::String& crate, int row);
     void newCrate (const juce::StringArray& paths = {});
@@ -82,6 +85,7 @@ private:
     int wallContentHeight = 0;
     bool wallMode = true;
     juce::TextButton addFiles { "+ FILES" }, addFolder { "+ FOLDER" }, loadA { "LOAD A" }, loadB { "LOAD B" }, newCrateBtn { "+ CRATE" };
+    juce::TextButton selectAllBtn { "SELECT ALL" }, clearSelectionBtn { "CLEAR" }, removeSelectedBtn { "REMOVE SELECTED" };
     std::vector<TrackInfo*> view;
     std::vector<int> wallOrder;
     juce::StringArray wallPositive, wallNegative;
