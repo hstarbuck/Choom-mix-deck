@@ -148,3 +148,40 @@ Seven paired one-million-call trials with matched no-inline C++ wrappers produce
 ### RUST-05 final warning-clean verification
 
 The first `/WX` Windows pass correctly exposed four narrowing conversions in the exhaustive startup test matrix. The harness now converts the 0/1 flags explicitly to the fixed-width ABI byte type. Final [workflow #52266775790](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52266775790), tested commit `3032555e55e94a9c10718d296f9a061bbef51f16`, passed both platforms: MSVC `/W4 /WX` and GCC `-Wall -Wextra -Wpedantic -Werror`, four Rust unit tests and the complete linked FFI differential suite. This is the final warning-clean verification for the phase.
+
+
+## MI-01A — corpus, rights and evidence plan
+
+**Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-CORPUS, AUDIT-RIGHTS, AUDIT-QUALITY  
+**Status:** Source review and corpus architecture specified; acquisition not yet started.  
+**Scope:** Research-only; no audio committed and no production impact.
+
+A source review established that no single public corpus provides all required evidence:
+
+- RWC 2.0 (Zenodo DOI 10.5281/zenodo.17177919) provides real audio and annotations across multiple subsets. The Zenodo record explicitly applies CC BY-NC 4.0. It is suitable only for isolated non-commercial research under its attribution terms, not commercial CHOOM redistribution or product use without separate permission.
+- UnmixDB is a DJ-mix-oriented generated-mix dataset based on CC-licensed electronic tracks with ground truth. It is a conditional candidate for mix-to-track alignment and transition-mechanics validation. Exact record-level licence and source-item provenance must be captured before acquisition. Generated transitions are not human musical-preference ground truth.
+- SALAMI provides more than 2,200 structural annotations across more than 1,300 tracks, but the underlying audio is not generally shareable. It is annotation-only; no audio acquisition is authorised by the annotation access.
+- FMA and MTG-Jamendo are expansion candidates, not blanket-cleared audio sources. Every selected recording needs its own licence and attribution check.
+- The Werthen-Brabants DJ mix evaluation artefact is quarantined until its external download's redistribution rights are established.
+- Published 1001Tracklists DJ-mix analysis is a methodological reference, not permission to scrape or redistribute mixes.
+
+A three-layer design separates (A) track-analysis ground truth, (B) known-construction transition mechanics, and (C) human preference. Artist/composition-disjoint splits, SHA-256 manifests, explicit unknown-rights exclusion and held-out freeze are required. The rights ledger records exact licence, commercial-use, modification and redistribution permissions for each audio item.
+
+**Decision boundary:** The plan is specified, but the corpus is not acquired, hashed, mapped or validated. MI-01A is not marked complete. See [MI_01A_CORPUS_AND_RIGHTS.md](MI_01A_CORPUS_AND_RIGHTS.md).
+
+## MI-01B — blinded human annotation protocol
+
+**Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-ANNOTATION, AUDIT-HUMAN-EVAL, AUDIT-QUALITY  
+**Status:** Protocol specified; pilot and annotation collection have not started.
+
+The protocol defines directed outgoing/incoming track windows, overlap duration and intended transition shape as the annotation unit. At least two independent annotators rate each item without seeing algorithm identity, candidate rank or model score. A separate adjudication record preserves original disagreement.
+
+Ratings cover rhythmic continuity, phrase/structural fit, low-frequency interaction, vocal interaction, energy trajectory, texture/density and overall musical usefulness. Intent and failure-risk tags preserve context. A pairwise preference task compares two candidates for the same directed pair, with balanced presentation order and tie/neither/cannot-judge outcomes.
+
+The protocol sets pilot, development and held-out minimum targets; artist/composition-disjoint splits; randomized presentation manifests; duplicate trials; pseudonymous annotator metadata; weighted agreement and intra-rater consistency reporting. These are design targets, not completed annotations or results.
+
+**Decision boundary:** No human ratings exist yet and no preference metric is claimed. See [MI_01B_HUMAN_ANNOTATION_PROTOCOL.md](MI_01B_HUMAN_ANNOTATION_PROTOCOL.md).
+
+### MI-01 next execution gate
+
+Before feature extraction: verify the exact UnmixDB Zenodo record and file-level provenance, create a rights-reviewed RWC item manifest, map RWC annotation IDs to exact audio versions, and produce a deterministic local corpus validator. Only then can MI-01C establish a reproducible baseline. Do not upload audio to Git or treat non-commercial RWC material as cleared for commercial product use.
