@@ -1,0 +1,68 @@
+name: cross-language-audit
+
+on:
+  push:
+    branches: [ audit/cross-language-workshop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  automix-differential:
+    name: AutoMix C++ / Rust differential (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout exact audit commit
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Record toolchain
+        shell: bash
+        run: |
+          cmake --version
+          python --version
+          rustc --version
+          cargo --version
+          c++ --version || true
+
+      - name: Build C++ production-header reference
+        run: cmake -S tests/cross_language/cpp -B build/reference -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile C++ reference
+        run: cmake --build build/reference --config Release --parallel 2
+
+      - name: Run Rust unit tests
+        working-directory: tests/cross_language/rust
+        run: cargo test --locked
+
+      - name: Build Rust candidate
+        working-directory: tests/cross_language/rust
+        run: cargo build --release --locked
+
+      - name: Differentially compare deterministic cases
+        shell: bash
+        env:
+          RUNNER_OS: ${{ runner.os }}
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            CPP_EXE="build/reference/Release/choom_automix_reference.exe"
+            RUST_EXE="tests/cross_language/rust/target/release/choom-automix-audit.exe"
+          else
+            CPP_EXE="build/reference/choom_automix_reference"
+            RUST_EXE="tests/cross_language/rust/target/release/choom-automix-audit"
+          fi
+          python tests/cross_language/compare.py "$CPP_EXE" "$RUST_EXE"
