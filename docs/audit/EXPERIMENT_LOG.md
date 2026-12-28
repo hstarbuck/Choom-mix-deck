@@ -83,3 +83,27 @@ The C++ and Rust release executables ran seven paired trials of 500,000 iteratio
 This is a hosted-runner screening result, not a production speed claim. The combined benchmark does not identify which primitive accounts for the difference and excludes integration/interop overhead and real-time audio. Raw results and compiler/runtime metadata are retained in [RUST-02.json](results/RUST-02.json); analysis is in [RUST_BENCHMARK_RESULTS.md](RUST_BENCHMARK_RESULTS.md).
 
 **Next:** Split the benchmark by primitive and repeat on controlled local Windows hardware before drawing any implementation conclusion.
+
+## RUST-03 — Per-primitive AutoMix microbenchmark
+
+**Labels:** AUDIT-RUST, AUDIT-QUALITY  
+**Status:** Verified hosted-runner screening benchmark.  
+**Workflow:** [#52262517169](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52262517169)  
+**Tested commit:** `edcfbd8f96e47fffe8f2cf96d0dc33750fe9ea56`
+
+Six primitive groups were measured separately: bar-boundary calculation, tempo matching, OUT/IN timing, crate handoff, fade envelope and transition window. Each ran 5,000,000 iterations per trial, seven paired trials, with alternating order and a checksum equality requirement. Windows and Ubuntu both passed the differential suite and benchmark workflow.
+
+Rust/C++ median runtime ratios (below 1.0 means Rust faster):
+
+| Primitive | Ubuntu 24.04 | Windows Server 2022 |
+|---|---:|---:|
+| Bar-boundary | 1.301x | 0.857x |
+| Tempo match | 0.845x | 0.569x |
+| OUT/IN timing | 1.119x | 0.417x |
+| Crate handoff | 0.788x | 0.419x |
+| Fade envelope | 0.717x | 0.576x |
+| Transition window | 0.683x | 0.452x |
+
+The result is platform/compiler dependent: Rust was slower for two primitives on Ubuntu but faster for all six on Windows. This does not justify a language-wide performance claim or production port. See [RUST_PRIMITIVE_BENCHMARK.md](RUST_PRIMITIVE_BENCHMARK.md) and [RUST-03-summary.json](results/RUST-03-summary.json).
+
+Development correction: run #52262478651 caught a stale Rust benchmark CLI dispatch during the per-primitive refactor. The dispatch was corrected in commit `edcfbd8f96e47fffe8f2cf96d0dc33750fe9ea56`; the subsequent cross-platform run #52262517169 passed. The failed intermediate run remains visible as part of the audit trail.
