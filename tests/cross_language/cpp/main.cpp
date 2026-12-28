@@ -52,7 +52,39 @@ int main (int argc, char** argv)
         std::istringstream in(line);
         std::string op;
         in >> op;
-        if (op == "nextbar")
+        if (op == "startup")
+        {
+            int indexA, indexB, loadedA, loadedB, playingA, playingB, size;
+            if (!(in >> indexA >> indexB >> loadedA >> loadedB >> playingA >> playingB >> size)) return 2;
+            const int indices[2] = { indexA, indexB };
+            const bool loaded[2] = { loadedA != 0, loadedB != 0 };
+            const bool playing[2] = { playingA != 0, playingB != 0 };
+            const auto r = chooseAutoMixStartupPlan(indices, loaded, playing, size);
+            std::cout << r.activeDeck << ' ' << r.activeIndex << ' ' << r.incomingDeck << ' '
+                      << r.incomingIndex << ' ' << (r.valid ? 1 : 0) << ' '
+                      << (r.incomingAlreadyLoaded ? 1 : 0) << '\\n';
+        }
+        else if (op == "pause")
+        {
+            int loaded, playing, ended, observed;
+            if (!(in >> loaded >> playing >> ended >> observed)) return 2;
+            std::cout << (autoMixStoppedDeckIsManualPause(loaded != 0, playing != 0, ended != 0, observed != 0) ? 1 : 0) << '\\n';
+        }
+        else if (op == "state")
+        {
+            int count;
+            if (!(in >> count) || count < 1 || count > 32) return 2;
+            AutoMixStateMachine machine;
+            std::string accepted;
+            for (int n = 0; n < count; ++n)
+            {
+                int event;
+                if (!(in >> event) || event < 0 || event > 10) return 2;
+                accepted += machine.apply(static_cast<AutoMixEvent>(event)) ? '1' : '0';
+            }
+            std::cout << static_cast<int>(machine.state()) << ' ' << accepted << '\\n';
+        }
+        else if (op == "nextbar")
         {
             double beat, bpm, tolerance; int beats;
             if (!(in >> beat >> bpm >> beats >> tolerance)) return 2;
