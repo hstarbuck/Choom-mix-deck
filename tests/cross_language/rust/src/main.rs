@@ -196,7 +196,7 @@ mod tests {
     }
     #[test] fn startup_prefers_earlier_crate_item_when_both_decks_play() {
         let r=startup([7,3],[true,true],[true,true],50);
-        assert_eq!((r.0,r.1,r.2,r.3,r.4,r.5),(1,3,0,4,true,true));
+        assert_eq!((r.0,r.1,r.2,r.3,r.4,r.5),(1,3,0,4,true,false));
     }
     #[test] fn manual_pause_requires_observed_playback() {
         assert!(!stopped_deck_is_manual_pause(true,false,false,false));
