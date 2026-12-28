@@ -259,3 +259,18 @@ The production baseline was inspected directly in `src/analysis/BpmAnalyzer.cpp`
 The RWC-P beat CSV contract is `t;beat`: time in seconds plus beat-in-bar index, with 1 marking the downbeat. The evaluation plan now defines octave-aware tempo error, beat-event precision/recall/F1, downbeat F1, circular bar-phase error, coverage, confidence ranking and artist-cluster uncertainty intervals. Predicted beat events must include negative integer grid indices so the three non-downbeat beats preceding the first downbeat are not omitted. The 240-second cap and narrow J-pop subset are explicit coverage limits.
 
 See [MI_01C_BASELINE_EVALUATION.md](MI_01C_BASELINE_EVALUATION.md). No baseline score has been generated and no C++ analyzer behaviour has been changed.
+
+
+## MI-01D — offline synthetic production-analyzer harness
+
+**Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-OFFLINE, AUDIT-BEAT-GRID, AUDIT-BASELINE  
+**Status:** Implemented; first cross-platform CI execution pending.  
+**Production impact:** None.
+
+The RWC archive download was deferred because its 13.4 GB size is unsuitable for the user's internet plan. The next experiment therefore uses deterministic PCM generated locally at test runtime. No music corpus, external audio file or network download is required.
+
+Added `tests/mi01/synthetic`, a JUCE-backed C++ harness that compiles the production `src/analysis/BpmAnalyzer.cpp` and feeds it six known-tempo, 20-bar drum arrangements at 32/44.1/48 kHz. Fixtures include a strong first-beat low-frequency kick, quieter remaining kicks, snare-like accents, offbeat hats, controlled swing and non-zero first-downbeat offsets. The harness emits per-case JSONL with expected/actual BPM, circular downbeat-phase error and confidence-like score. Thresholds are predeclared at <=1 BPM and <=120 ms phase error.
+
+A Windows/Ubuntu CI job builds and runs the harness and retains only compact numeric JSONL artifacts. The signal generator is controlled test material, not a claim about real music. No pass/fail result is recorded until the first workflow run completes.
+
+**Boundary:** This evaluates a defined synthetic signal family only. It cannot establish real-recording accuracy, human mixing preference or transition quality. No CHOOM production source was modified.
