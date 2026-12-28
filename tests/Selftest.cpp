@@ -1499,16 +1499,28 @@ void testSurface()
     if (tempoOnly != nullptr) tempoOnly->fn (1.0f);
     eng.deck (0).drainCommands();
     const bool tempoOnlyDidNotQueueBeat = ! eng.deck (0).takeSyncRequest();
+    const bool tempoMatchValid = d0.syncTempoOnly();
+    eng.deck (0).drainCommands();
+    const bool directTempoOnlyDidNotQueueBeat = ! eng.deck (0).takeSyncRequest();
     // Keep this test isolated from the subsequent MIDI jog playback-speed assertion.
     eng.params["deck1.pitch"].setActual (0.0f);
     eng.params["deck1.range"].setActual (0.0f);
-    if (fullSync != nullptr) fullSync->fn (1.0f);
+    if (fullSync != nullptr && fullSync->fn) fullSync->fn (1.0f);
     eng.deck (0).drainCommands();
     const bool fullSyncQueuedBeat = eng.deck (0).takeSyncRequest();
-    check (tempoOnly != nullptr && fullSync != nullptr && tempoOnlyDidNotQueueBeat && fullSyncQueuedBeat,
+    const bool directPostAccepted = eng.deck (0).post (Cmd::SyncBeat);
+    eng.deck (0).drainCommands();
+    const bool directBeatCommandWorks = eng.deck (0).takeSyncRequest();
+    check (tempoOnly != nullptr && fullSync != nullptr && (bool) fullSync->fn
+               && tempoOnlyDidNotQueueBeat && tempoMatchValid && directTempoOnlyDidNotQueueBeat
+               && fullSyncQueuedBeat && directPostAccepted && directBeatCommandWorks,
            "Control surface: tempo-only sync changes tempo without beat alignment; full sync still requests beat alignment",
            "tempo action=" + juce::String (tempoOnly != nullptr ? "found" : "missing")
                + ", full action=" + juce::String (fullSync != nullptr ? "found" : "missing")
+               + ", tempo match valid=" + juce::String (tempoMatchValid ? "yes" : "no")
+               + ", no beat after tempo-only=" + juce::String (tempoOnlyDidNotQueueBeat && directTempoOnlyDidNotQueueBeat ? "yes" : "no")
+               + ", full sync queued=" + juce::String (fullSyncQueuedBeat ? "yes" : "no")
+               + ", direct post works=" + juce::String (directPostAccepted && directBeatCommandWorks ? "yes" : "no")
                + ", grid=" + juce::String (eng.deck (0).gridBpm.load(), 2)
                + ", other BPM=" + juce::String (eng.deck (1).effectiveBpm(), 2)
                + ", deck loaded=" + juce::String (eng.deck (0).status.loaded.load() ? "yes" : "no"));
