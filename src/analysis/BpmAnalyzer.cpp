@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <new>
 
 namespace choom
 {
@@ -353,5 +354,6 @@ bool BpmAnalyzer::analyseTrack (const TrackData& track, juce::AudioFormatManager
         result = {};
         return false;
     }
+}
 
 }
