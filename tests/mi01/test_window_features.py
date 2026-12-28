@@ -58,6 +58,10 @@ class WindowFeatureTests(unittest.TestCase):
         far = build_pairwise_evidence(self.spec(self.a, bpm=120), self.spec(self.b, bpm=150))
         self.assertGreater(close.mechanical_fit, far.mechanical_fit)
 
+    def test_pairwise_windows_must_be_time_aligned(self):
+        with self.assertRaisesRegex(ValueError, "matching durations"):
+            build_pairwise_evidence(self.spec(self.a), TrackWindow(self.b, 0.0, 7.0, 120.0, 0.0))
+
     def test_window_bounds_are_checked_before_reading(self):
         with self.assertRaises(ValueError):
             measure_window(TrackWindow(self.a, 10.0, 8.0, 120.0, 0.0))
