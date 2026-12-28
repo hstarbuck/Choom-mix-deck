@@ -1642,7 +1642,9 @@ void testDecode()
             // without a real decoder or waiting for the production ten-minute deadline.
             DecodeOptions fakeOptions;
             fakeOptions.forceMp3FallbackForTesting = true;
-            fakeOptions.ffmpegTimeoutMsForTesting = 750;
+            // Leave enough time for PowerShell startup on Windows; cancellation is tested
+            // after the fake child's version probe, during its deliberately silent decode.
+            fakeOptions.ffmpegTimeoutMsForTesting = 5000;
            #if JUCE_WINDOWS
             auto fakeFfmpeg = dir.getChildFile ("fake-ffmpeg.ps1");
             fakeFfmpeg.replaceWithText ("if ($args -contains '-version') { Write-Output 'ffmpeg version fake'; exit 0 }\nStart-Sleep -Seconds 8\nexit 0\n");
@@ -1659,12 +1661,14 @@ void testDecode()
             juce::String fakeError;
             const auto cancelStart = std::chrono::steady_clock::now();
             auto cancelledFallback = TrackData::decode (mp3, fm, fakeError,
-                [cancelStart] { return std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - cancelStart).count() >= 750; },
+                [cancelStart] { return std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - cancelStart).count() >= 2500; },
                 &cancelReport, fakeOptions);
             const auto cancelMs = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - cancelStart).count();
-            check (cancelledFallback == nullptr && cancelReport.outcome == DecodeOutcome::Cancelled && cancelMs < 4000,
+            check (cancelledFallback == nullptr && cancelReport.outcome == DecodeOutcome::Cancelled && cancelMs < 6000,
                    "FFmpeg fallback: silent child cancellation is serviced independently of blocked pipe reads",
                    "elapsed=" + juce::String ((juce::int64) cancelMs) + " ms; " + fakeError);
+            // Keep the independent timeout case short; this must expire before the fake child exits.
+            fakeOptions.ffmpegTimeoutMsForTesting = 750;
             DecodeReport timeoutReport;
             const auto timeoutStart = std::chrono::steady_clock::now();
             auto timedOutFallback = TrackData::decode (mp3, fm, fakeError, {}, &timeoutReport, fakeOptions);
