@@ -23,8 +23,8 @@ class RwcManifestBuilderTests(unittest.TestCase):
         self.audio.mkdir()
         (self.beats / "RWC-P").mkdir(parents=True)
         self.metadata = self.root / "metadata.csv"
-        self._write_wav(self.audio / "RWC_P001.wav")
-        self._write_wav(self.audio / "RWC_P002.wav")
+        self._write_wav(self.audio / "RWC_P001.wav", 0)
+        self._write_wav(self.audio / "RWC_P002.wav", 1)
         (self.beats / "RWC-P" / "RWC_P001.csv").write_text("0.5;1\n1.0;0\n", encoding="utf-8")
         (self.beats / "RWC-P" / "RWC_P002.csv").write_text("0.4;1\n0.9;0\n", encoding="utf-8")
         rows = [
