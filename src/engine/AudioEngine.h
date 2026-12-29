@@ -4,6 +4,7 @@
 #include "Eq3.h"
 #include "Effects.h"
 #include "Limiter.h"
+#include "SurroundRouting.h"
 
 namespace choom
 {
@@ -32,6 +33,7 @@ public:
     // routing
     std::atomic<int> hpRouting { 1 };       // 0 off, 1 separate pair, 2 split on the master pair (L = cue, R = master)
     std::atomic<int> masterPair { 0 }, hpPair { 1 };     // output channel pair indices (0 -> ch 1/2, 1 -> ch 3/4 ...)
+    std::atomic<MasterOutputLayout> masterOutputLayout { MasterOutputLayout::Stereo };
     std::atomic<int> cpuLoadPermille { 0 };
     std::atomic<bool> limiterEnabled { true };
 
@@ -99,6 +101,7 @@ private:
         bool fadeIn = false;
     } autoMixCached[kNumDecks]; // audio-thread-owned cache
     float autoMixGainAtSample (int deckIndex, std::uint64_t sample) noexcept;
+    float surroundLfeState = 0.0f;
 
     juce::TimeSliceThread writerThread { "CHOOM recorder" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> threadedWriter;
