@@ -106,8 +106,13 @@ def create_blinded_ballots(input_path: Path, audio_root: Path, ballot_path: Path
 
     ballot_path.parent.mkdir(parents=True, exist_ok=True)
     key_path.parent.mkdir(parents=True, exist_ok=True)
-    if ballot_path.resolve() == key_path.resolve():
+    resolved_ballot = ballot_path.resolve()
+    resolved_key = key_path.resolve()
+    resolved_input = input_path.resolve(strict=True)
+    if resolved_ballot == resolved_key:
         raise ValueError("ballot and identity-key outputs must be different files")
+    if resolved_ballot == resolved_input or resolved_key == resolved_input:
+        raise ValueError("outputs must not overwrite the candidate input manifest")
     ballot_path.write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in ballots), encoding="utf-8"
     )
@@ -133,7 +138,7 @@ def summarize_votes(ballot_path: Path, response_path: Path) -> dict[str, Any]:
             raise ValueError(f"response line {index}: unknown ballot_id")
         if not isinstance(listener, str) or not listener.strip():
             raise ValueError(f"response line {index}: listener_id must be non-empty")
-        if choice not in {"left", "right", "tie"}:
+        if not isinstance(choice, str) or choice not in {"left", "right", "tie"}:
             raise ValueError(f"response line {index}: choice must be left, right or tie")
         identity = (listener, ballot_id)
         if identity in seen:
