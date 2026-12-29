@@ -58,6 +58,7 @@ public:
                                     std::uint64_t outgoingDuration, std::uint64_t incomingDuration) noexcept;
     void setAutoMixHeld (bool held) noexcept { autoMixHeld.store (held, std::memory_order_release); }
     void clearAutoMixAutomation() noexcept;
+    void primeManualGainForAutoMixRelease (int deckIndex, float gain) noexcept;
     bool autoMixAutomationEnabled() const noexcept { return autoMixEnabled.load (std::memory_order_acquire); }
     bool autoMixFadeFinished (int deckIndex) const noexcept;
     double autoMixCurrentGain (int deckIndex) const noexcept;
@@ -95,6 +96,8 @@ private:
     } autoMixEnvelope[kNumDecks];
     std::atomic<std::uint64_t> autoMixSampleClock { 0 }, autoMixScheduleSequence { 0 };
     std::atomic<bool> autoMixEnabled { false }, autoMixHeld { false };
+    std::atomic<float> autoMixManualGain[kNumDecks] { 1.0f, 1.0f };
+    std::atomic<bool> autoMixManualGainPending[kNumDecks] { false, false };
     struct AutoMixEnvelopeSnapshot
     {
         std::uint64_t startSample = 0, durationSamples = 0, state = 0;
