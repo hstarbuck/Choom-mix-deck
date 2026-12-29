@@ -107,5 +107,28 @@ class HumanEvaluationTests(unittest.TestCase):
             summarize_votes(self.ballots, responses)
 
 
+    def test_output_cannot_overwrite_candidate_manifest(self):
+        self.write_candidates([
+            {"candidate_id": "A", "comparison_group": "g", "audio_path": "a.wav"},
+            {"candidate_id": "B", "comparison_group": "g", "audio_path": "b.wav"},
+        ])
+        with self.assertRaisesRegex(ValueError, "must not overwrite"):
+            create_blinded_ballots(self.input, self.audio, self.input, self.key, seed=1)
+
+    def test_non_string_vote_choice_is_rejected_without_crashing(self):
+        self.write_candidates([
+            {"candidate_id": "A", "comparison_group": "g", "audio_path": "a.wav"},
+            {"candidate_id": "B", "comparison_group": "g", "audio_path": "b.wav"},
+        ])
+        create_blinded_ballots(self.input, self.audio, self.ballots, self.key, seed=1)
+        ballot_id = json.loads(self.ballots.read_text(encoding="utf-8"))["ballot_id"]
+        responses = self.root / "responses.jsonl"
+        responses.write_text(json.dumps({
+            "ballot_id": ballot_id, "listener_id": "listener", "choice": []
+        }) + "\\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "choice must be"):
+            summarize_votes(self.ballots, responses)
+
+
 if __name__ == "__main__":
     unittest.main()
