@@ -10,8 +10,8 @@ CHOOM is a native dual-deck DJ application built with **C++17, JUCE 8.0.9 and CM
 
 - [Download CHOOM MIX DECK v0.1.8 for Windows x64](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.8/CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip)
 - [View the v0.1.8 release and checksum asset](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8)
-- ZIP size: **45,752,063 bytes**
-- SHA-256: **fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649**
+- ZIP size: **45,752,058 bytes**
+- SHA-256: **ca4c2bb1762b8bbbbd4a9212d89f3c43ab3c7e53f211c10f91da940882447cca**
 - Checksum sidecar: [CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip.sha256](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.8/CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip.sha256)
 - Release CI: [run #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) — Windows and Linux checks passed; release published successfully.
 - Release source: [main commit c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5).
