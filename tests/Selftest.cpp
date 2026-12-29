@@ -1487,6 +1487,16 @@ void testSurroundOutput()
     bool allChannels = true;
     for (bool channelHeard : heard) allChannels = allChannels && channelHeard;
     check (allChannels, "Surround routing: engine sends programme audio to all eight 7.1 outputs");
+
+    float* sparseOutputs[8] = { samples[0], samples[1], samples[2], samples[3],
+                                nullptr, samples[5], samples[6], samples[7] };
+    for (auto& channel : samples) std::fill (std::begin (channel), std::end (channel), 0.0f);
+    engine.processBlock (sparseOutputs, 8, 512);
+    const bool safeFallback = std::any_of (std::begin (samples[0]), std::end (samples[0]),
+                                           [] (float value) { return std::abs (value) > 1.0e-6f; })
+        && std::any_of (std::begin (samples[1]), std::end (samples[1]),
+                        [] (float value) { return std::abs (value) > 1.0e-6f; });
+    check (safeFallback, "Surround routing: a missing device channel safely falls back to the stereo master pair");
 }
 
 void testMonoOutput()
