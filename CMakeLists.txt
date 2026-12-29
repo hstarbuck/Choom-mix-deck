@@ -38,6 +38,9 @@ juce_add_gui_app(ChoomMixDeck
 file(GLOB_RECURSE CHOOM_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp)
+# Standalone audit harnesses have their own build targets and must never be globbed
+# into the desktop application (they may define independent entry points).
+list(FILTER CHOOM_SOURCES EXCLUDE REGEX "/tests/(cross_language|mi01)/")
 target_sources(ChoomMixDeck PRIVATE ${CHOOM_SOURCES})
 target_include_directories(ChoomMixDeck PRIVATE src)
 
