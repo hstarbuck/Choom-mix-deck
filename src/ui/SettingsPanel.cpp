@@ -24,42 +24,95 @@ struct AudioTab : public juce::Component, private juce::Timer
     SettingsContext& c;
     juce::AudioDeviceSelectorComponent selector;
     juce::Label routingLabel { {}, "OUTPUT ROUTING" }, status;
-    juce::ComboBox masterPair, hpMode, hpPair;
-    juce::Label l1 { {}, "Master output pair" }, l2 { {}, "Headphone mode" }, l3 { {}, "Headphone output pair" };
+    juce::ComboBox outputLayout, masterPair, hpMode, hpPair;
+    juce::Label l0 { {}, "Master speaker layout" }, l1 { {}, "Master output pair" }, l2 { {}, "Headphone mode" }, l3 { {}, "Headphone output pair" };
     juce::TextEditor note;
     AudioTab (SettingsContext& ctx) : c (ctx), selector (ctx.devices, 0, 0, 2, 16, false, false, true, false)
     {
         addAndMakeVisible (selector);
-        for (auto* l : { &routingLabel, &l1, &l2, &l3, &status }) { addAndMakeVisible (*l); l->setColour (juce::Label::textColourId, Col::text); }
-        routingLabel.setFont (choom::mkFont (choom::FO (13.0f, juce::Font::bold))); routingLabel.setColour (juce::Label::textColourId, Col::deckA);
-        for (int i = 0; i < 8; ++i) { masterPair.addItem ("Outputs " + juce::String (2 * i + 1) + " / " + juce::String (2 * i + 2), i + 1); hpPair.addItem ("Outputs " + juce::String (2 * i + 1) + " / " + juce::String (2 * i + 2), i + 1); }
-        hpMode.addItem ("Off", 1); hpMode.addItem ("Separate output pair (needs a multi-channel device)", 2); hpMode.addItem ("Split on the master pair: L = cue/headphone mono, R = master mono", 3);
-        masterPair.setSelectedId (c.engine.masterPair.load() + 1, juce::dontSendNotification); hpPair.setSelectedId (c.engine.hpPair.load() + 1, juce::dontSendNotification); hpMode.setSelectedId (c.engine.hpRouting.load() + 1, juce::dontSendNotification);
+        for (auto* l : { &routingLabel, &l0, &l1, &l2, &l3, &status })
+        { addAndMakeVisible (*l); l->setColour (juce::Label::textColourId, Col::text); }
+        routingLabel.setFont (choom::mkFont (choom::FO (13.0f, juce::Font::bold)));
+        routingLabel.setColour (juce::Label::textColourId, Col::deckA);
+
+        outputLayout.addItem ("Stereo (2.0)", 1);
+        outputLayout.addItem ("5.1 speaker fill (6 outputs)", 2);
+        outputLayout.addItem ("7.1 speaker fill (8 outputs)", 3);
+        outputLayout.setSelectedId ((int) c.engine.masterOutputLayout.load() + 1, juce::dontSendNotification);
+        outputLayout.onChange = [this]
+        {
+            const auto layout = (MasterOutputLayout) (outputLayout.getSelectedId() - 1);
+            c.engine.masterOutputLayout.store (layout, std::memory_order_release);
+            masterPair.setEnabled (layout == MasterOutputLayout::Stereo);
+            c.persist();
+        };
+
+        for (int i = 0; i < 8; ++i)
+        {
+            masterPair.addItem ("Outputs " + juce::String (2 * i + 1) + " / " + juce::String (2 * i + 2), i + 1);
+            hpPair.addItem ("Outputs " + juce::String (2 * i + 1) + " / " + juce::String (2 * i + 2), i + 1);
+        }
+        hpMode.addItem ("Off", 1);
+        hpMode.addItem ("Separate output pair (requires spare channels)", 2);
+        hpMode.addItem ("Split stereo master pair (stereo layout only)", 3);
+        masterPair.setSelectedId (c.engine.masterPair.load() + 1, juce::dontSendNotification);
+        masterPair.setEnabled (c.engine.masterOutputLayout.load() == MasterOutputLayout::Stereo);
+        hpPair.setSelectedId (c.engine.hpPair.load() + 1, juce::dontSendNotification);
+        hpMode.setSelectedId (c.engine.hpRouting.load() + 1, juce::dontSendNotification);
         masterPair.onChange = [this] { c.engine.masterPair = masterPair.getSelectedId() - 1; c.persist(); };
         hpPair.onChange = [this] { c.engine.hpPair = hpPair.getSelectedId() - 1; c.persist(); };
         hpMode.onChange = [this] { c.engine.hpRouting = hpMode.getSelectedId() - 1; c.persist(); };
-        for (auto* cb : { &masterPair, &hpMode, &hpPair }) addAndMakeVisible (*cb);
-        note.setMultiLine (true); note.setReadOnly (true); note.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack); note.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-        note.setText ("Separate cue and master buses require an audio device with at least 4 output channels (select 4+ outputs above). With a stereo device use the split mode.\n"
-                      "Low latency: choose the ASIO driver (only present if this build was compiled with ASIO support and a driver is installed) or WASAPI Exclusive, then reduce the buffer size until you hear dropouts. Reported latency is the driver's own figure.", false);
+        for (auto* cb : { &outputLayout, &masterPair, &hpMode, &hpPair }) addAndMakeVisible (*cb);
+
+        note.setMultiLine (true);
+        note.setReadOnly (true);
+        note.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+        note.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+        note.setText ("CHOOM's 5.1 and 7.1 modes expand its stereo master programme to the selected speaker layout. "
+                      "7.1 uses outputs 1-8 in Windows speaker order: front L/R, centre, LFE, back L/R, side L/R. "
+                      "Select a device that exposes at least 8 output channels, then enable all eight in the device selector. "
+                      "The front pair carries the original stereo mix; centre carries a reduced mono sum, LFE a low-passed mono feed, "
+                      "and rear/side pairs carry attenuated left/right ambience. This is speaker-fill, not discrete 7.1 source playback. "
+                      "A separate headphone pair must be outside the surround channels (outputs 9/10 or later).\n"
+                      "Low latency: choose a suitable driver and reduce the buffer size only while playback remains clean.", false);
         addAndMakeVisible (note);
         startTimerHz (4);
     }
     void timerCallback() override
     {
         auto* d = c.devices.getCurrentAudioDevice();
-        if (d == nullptr) { status.setText ("No audio device open - engine is running on a silent internal clock.", juce::dontSendNotification); return; }
-        const double sr = d->getCurrentSampleRate(); const int buf = d->getCurrentBufferSizeSamples();
-        status.setText (d->getTypeName() + " | " + d->getName() + " | " + juce::String (sr / 1000.0, 1) + " kHz | buffer " + juce::String (buf) + " smp (" + juce::String (1000.0 * buf / sr, 1)
-                        + " ms) | output latency " + juce::String (1000.0 * d->getOutputLatencyInSamples() / sr, 1) + " ms | engine load " + juce::String (c.engine.cpuLoadPermille.load() / 10.0, 1) + " %", juce::dontSendNotification);
+        if (d == nullptr)
+        {
+            status.setText ("No audio device open - engine is running on a silent internal clock.", juce::dontSendNotification);
+            return;
+        }
+        const double sr = d->getCurrentSampleRate();
+        const int buf = d->getCurrentBufferSizeSamples();
+        const int outputs = d->getActiveOutputChannels().countNumberOfSetBits();
+        const auto layout = c.engine.masterOutputLayout.load (std::memory_order_acquire);
+        const int required = masterOutputChannelCount (layout);
+        const juce::String layoutName = layout == MasterOutputLayout::Surround71 ? "7.1"
+                                      : layout == MasterOutputLayout::Surround51 ? "5.1" : "stereo";
+        const juce::String routeStatus = outputs < required
+            ? " | NEEDS " + juce::String (required) + " active outputs - stereo fallback"
+            : " | " + layoutName + " speaker routing active";
+        status.setText (d->getTypeName() + " | " + d->getName() + " | "
+                        + juce::String (outputs) + " active outputs" + routeStatus + " | "
+                        + juce::String (sr / 1000.0, 1) + " kHz | buffer "
+                        + juce::String (buf) + " smp (" + juce::String (1000.0 * buf / sr, 1)
+                        + " ms) | output latency " + juce::String (1000.0 * d->getOutputLatencyInSamples() / sr, 1)
+                        + " ms | engine load " + juce::String (c.engine.cpuLoadPermille.load() / 10.0, 1) + " %",
+                        juce::dontSendNotification);
     }
     void resized() override
     {
         auto r = getLocalBounds().reduced (8);
-        auto bottom = r.removeFromBottom (170);
+        auto bottom = r.removeFromBottom (198);
         selector.setBounds (r);
-        status.setBounds (bottom.removeFromTop (22)); routingLabel.setBounds (bottom.removeFromTop (22));
-        auto a = bottom.removeFromTop (26); l1.setBounds (a.removeFromLeft (170)); masterPair.setBounds (a.removeFromLeft (260));
+        status.setBounds (bottom.removeFromTop (22));
+        routingLabel.setBounds (bottom.removeFromTop (22));
+        auto a = bottom.removeFromTop (26); l0.setBounds (a.removeFromLeft (170)); outputLayout.setBounds (a.removeFromLeft (300));
+        a = bottom.removeFromTop (26); l1.setBounds (a.removeFromLeft (170)); masterPair.setBounds (a.removeFromLeft (260));
         a = bottom.removeFromTop (26); l2.setBounds (a.removeFromLeft (170)); hpMode.setBounds (a.removeFromLeft (520));
         a = bottom.removeFromTop (26); l3.setBounds (a.removeFromLeft (170)); hpPair.setBounds (a.removeFromLeft (260));
         note.setBounds (bottom);
