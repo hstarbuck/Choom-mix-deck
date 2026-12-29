@@ -2194,6 +2194,26 @@ void testAutoMixAudioAutomation()
     check (reversedAssignmentsPreserved,
            "AutoMix audio: reversed deck assignments restore the corresponding crossfader position without rewiring");
 
+    // A non-equal-power curve must also retain a live crossfader. The faders
+    // compensate for that curve's gain law rather than bypassing its routing.
+    AudioEngine linearCurve;
+    linearCurve.prepare (SR, 512);
+    linearCurve.params["xf.curve"].setActual (1.0f);
+    linearCurve.armAutoMixMuted (1);
+    const bool linearScheduled = linearCurve.scheduleAutoMixTransition (0, 1, 0, 4096, 4096);
+    linearCurve.renderOffline (reverseOutput);
+    linearCurve.renderOffline (reverseOutput);
+    linearCurve.renderOffline (reverseOutput);
+    const double linearGainA = linearCurve.autoMixCurrentGain (0);
+    const double linearGainB = linearCurve.autoMixCurrentGain (1);
+    linearCurve.releaseAutoMixToManual();
+    check (linearScheduled && linearGainA > 0.0 && linearGainB > 0.0
+               && linearCurve.params["xf.pos"].get() > 0.0f
+               && linearCurve.params["xf.pos"].get() < 1.0f
+               && std::abs (linearCurve.params["deck1.xassign"].get() - 0.0f) < 1.0e-6f
+               && std::abs (linearCurve.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f,
+           "AutoMix audio: linear crossfader curve keeps opposing assignments connected at the handoff balance");
+
     // If the crossfader itself is the takeover gesture, its requested position
     // belongs to the user and must not be overwritten by the release handoff.
     AudioEngine manualGesture;
