@@ -6,7 +6,7 @@ This is the canonical record of current CHOOM behaviour, verification evidence a
 
 - Root `VERSION` declares **0.1.8**; the latest published regular release is [v0.1.8](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8), published 29 December 2026.
 - Release source: [main commit c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5); release workflow [#52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed.
-- Windows ZIP: 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
+- Windows ZIP: 45,752,058 bytes; SHA-256 `ca4c2bb1762b8bbbbd4a9212d89f3c43ab3c7e53f211c10f91da940882447cca`.
 - The published v0.1.7 release corrects the A/B-to-THRU routing regression introduced by v0.1.6.
 - The published v0.1.8 release preserves the physical crossfader position at AutoMix release and normalises each deck against its current routed gain, so programme level remains continuous at that position. The crossfader remains live for manual fades; changes to assignment, curve, slope or reverse restore standard manual routing.
 

@@ -2,7 +2,7 @@
 
 **Status:** movable workspace, versioned geometry persistence and cross-surface track drag-and-drop implemented on main.
 **Foundation milestone:** v0.1.2 source, merged by [PR #4](https://github.com/hstarbuck/Choom-mix-deck/pull/4), merge commit [398f541](https://github.com/hstarbuck/Choom-mix-deck/commit/398f5412423916308f1e62e97b8c777bc07113ae).
-**Persistence and drag/drop milestone:** published in [v0.1.8](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8), source commit [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face) with release-preparation commit [c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5).
+**Persistence and drag/drop milestone:** published in [v0.1.8](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8). Feature implementation merged in [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face); the v0.1.8 tag resolves to [c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5).
 **Scope:** UI workspace and track interaction; no deck/audio component recreation or DSP changes.
 
 This document began as the experimental design contract for the workspace. The initial implementation is now on main. The sections below distinguish delivered behaviour from the remaining roadmap; planned docking/persistence features must not be read as implemented.
