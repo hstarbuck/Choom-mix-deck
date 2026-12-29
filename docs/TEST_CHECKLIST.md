@@ -2,7 +2,7 @@
 
 This checklist separates automated CI evidence, previously reported manual acceptance and tests that remain outstanding. A checked item records evidence already reported; it is not a claim that every future build has been retested.
 
-## A. Published release evidence — v0.1.7
+## A. Historical published release evidence — v0.1.7
 
 - [x] Root `VERSION` is 0.1.7.
 - [x] PR #24 crossfader handoff repair merged to main as [7e5b875](https://github.com/hstarbuck/Choom-mix-deck/commit/7e5b875e595772dbc5db9ddf203b331a0589bd00).
@@ -71,7 +71,8 @@ These are real-device listening checks. Automated CI does not mark them complete
 
 ### Current release CI
 
-- [x] v0.1.7 tag-triggered workflow [#633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully and published the release.
+- [x] v0.1.8 tag-triggered mainline [release workflow #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed Windows and Linux checks and published the regular release.
+- [x] Historical v0.1.7 tag-triggered workflow [#633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully.
 - [x] Crossfader-fix exact PR-head workflow [#629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed Windows and Linux checks.
 
 **Scope note:** automated self-tests and UI smoke do not prove audible playback, device latency, physical jog-wheel behaviour, speaker wiring or compatibility with a particular MIDI controller. Linux CI does not build or launch the desktop application.
