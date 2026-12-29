@@ -58,27 +58,11 @@ and Ubuntu 24.04. Both platforms produced the same six outcomes:
 
 All six controlled baseline cases passed on each platform. This is a narrow synthetic baseline, not a claim of real-music accuracy.
 
-## Runnable Windows prototype
+## Adversarial CI diagnostics
 
-The audit branch now includes a Windows console prototype that compiles the production
-`BpmAnalyzer.cpp` and executes the six baseline cases plus five diagnostic adversarial cases:
+The synthetic harness also contains five diagnostic adversarial signals: a stronger low-frequency bass accent on beat two, missing downbeat kicks, syncopated offbeat bass hits, leading silence, and gradual tempo drift. These cases are run in CI on Windows and Ubuntu and their individual measurements are retained as evidence. They are diagnostic rather than CI-gating; the six controlled baseline cases determine the process exit code.
 
-- a stronger low-frequency bass accent on beat two;
-- missing kick accents on each true downbeat;
-- syncopated offbeat bass hits;
-- two seconds of silence before the first downbeat;
-- gradual tempo drift from 118 to 122 BPM.
-
-The adversarial cases are deliberately diagnostic rather than CI-gating. Their individual
-measurements are printed even when they fail the 1 BPM / 120 ms criteria. The six controlled
-baseline cases continue to determine the process exit code. This prevents an unresolved
-adversarial weakness from being hidden while still allowing a user to run and inspect the
-prototype.
-
-Windows usage: download the `CHOOM-MI01-Windows-Analyzer-Prototype` workflow artifact,
-extract it, and double-click `Run-CHOOM-Analyzer-Prototype.bat`. It generates all signals
-in memory; it does not open, modify, or upload music files and requires no large corpus
-download. The included README explains every output field.
+No user-facing Windows console prototype is maintained. No local BAT launcher, unsigned executable, or SmartScreen troubleshooting is part of this workstream. The synthetic harness remains CI-only.
 
 ## First adversarial findings
 
