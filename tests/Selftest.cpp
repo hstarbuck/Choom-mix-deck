@@ -1493,6 +1493,7 @@ void testMonoOutput()
 {
     AudioEngine engine;
     engine.prepare (SR, 512);
+    engine.masterOutputLayout.store (MasterOutputLayout::Surround71, std::memory_order_release);
     auto track = clickTrack (120.0, 0.04, 8.0);
     engine.deck (0).loadTrack (track);
     float mono[512] {};
