@@ -1,36 +1,44 @@
+# Changelog
+
+Notable changes to CHOOM MIX DECK are recorded here. This file preserves the detailed release history and significant mainline changes; current capability and verification boundaries are maintained in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+
 ## v0.1.7 — AutoMix crossfader handoff repair
 
-**Release candidate prepared 29 December 2026.** This focused follow-up corrects the manual-mixer regression introduced by the v0.1.6 handoff fix.
+**Published regular Windows x64 release on 29 December 2026.** Release tag `v0.1.7` points to main commit [56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb). The release is not a pre-release.
 
 ### Fixed
-- AutoMix STOP, TAKE OVER and end-of-crate release now return control to the physical crossfader without rewriting the user's A/B deck assignments to THRU.
-- The handoff places the crossfader at the position that reproduces the live AutoMix envelope balance for the selected crossfader curve, including reversed deck assignments and reverse mode.
-- A direct crossfader takeover respects the position chosen by the user and compensates channel-strip gain for the actual routing; direct channel-fader gestures are likewise preserved.
-- Channel-strip smoothers are primed to the resulting manual gain to avoid a handoff jump.
+- AutoMix STOP, TAKE OVER and end-of-crate release preserve the user's A/B deck assignments instead of rewriting them to THRU.
+- The handoff restores the physical crossfader position to reproduce the live AutoMix envelope balance for the selected curve, including reversed assignments and reverse mode.
+- Direct crossfader takeover preserves the position chosen by the user and compensates channel-strip gain for actual routing.
+- Direct channel-fader gestures and mixer curve/assignment changes preserve the user's changed control and compensate the remaining manual gain.
+- Manual gain smoothers are primed to the routed handoff gain to avoid a block-level jump.
 
 ### Regression coverage
-- Tests exercise the same `AudioEngine::releaseAutoMixToManual` function called by the application.
+- Tests call the actual `AudioEngine::releaseAutoMixToManual` function used by the application.
 - Coverage includes normal and reversed A/B assignments, linear crossfader curve, direct crossfader takeover, preserved routing and compensated strip gains.
 
-### Verification
-- PR #24 merged to main at [7e5b875](https://github.com/hstarbuck/Choom-mix-deck/commit/7e5b875e595772dbc5db9ddf203b331a0589bd00).
-- Exact PR-head CI run [#629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed the Windows Release build, application self-test, UI smoke test, MSVC standalone tests, generated-MP3 fixtures, staged-package launch, relocation and ZIP verification, plus Linux plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer tests.
-- CI verifies build and automated behaviour; it cannot replace a live physical mixer test. The v0.1.6 release remains affected by the crossfader handoff regression; use v0.1.7 for the correction.
+### Verification and package
+- PR #24 merged as [7e5b875](https://github.com/hstarbuck/Choom-mix-deck/commit/7e5b875e595772dbc5db9ddf203b331a0589bd00).
+- Exact PR-head [CI run #629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed Windows and Linux checks.
+- Release-preparation PR #25 merged in [commit 56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).
+- Tag-triggered [release workflow run #633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully.
+- Published [Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.7/CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip): 45,745,902 bytes; SHA-256 `85c1a41507cc5ec7c1a12b91eeb00965261e60241c080c739f9162a76011a8e6`.
+- Published checksum sidecar: [CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip.sha256](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.7/CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip.sha256).
+
+CI confirms the tagged source built, passed its automated checks and was packaged. It does not replace a live manual crossfader/AutoMix test on the user's audio hardware.
 
 ## v0.1.6 — AutoMix continuity and deck safety
 
-**Release candidate prepared 29 December 2026.** This patch addresses a programme-audio continuity defect in AutoMix manual release and adds focused deck and paged-audio safety improvements.
+**Published regular Windows x64 release on 29 December 2026.** This release added the initial manual gain handoff and deck/paged-audio safety changes. Its handoff also rewrote both deck assignments to THRU, which left the physical crossfader ineffective after AutoMix release. **That regression is corrected in v0.1.7; use v0.1.7 or later for normal physical crossfader control after AutoMix.**
 
-### Fixed
-- AutoMix STOP, takeover, and end-of-crate release now transfer the live envelope balance into the manual channel strips before automation is cleared, preventing the crossfader's resting position from muting the incoming programme.
-- Headphone level, headphone cue/master mix, and PFL cue changes no longer trigger AutoMix manual takeover.
-- Audio-thread envelope completion is guarded against stale schedule snapshots overwriting a newly published transition.
-- Manual track loading now refuses to replace a playing deck, and automatic deck selection chooses the non-playing deck or asks the user to stop one when both are running.
-- Repeated audio-thread requests for an already-queued paged-audio cache page no longer wake the decoder scheduler again.
-
-### Verification
-- PR #22 CI run [#619](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52470360274) passed the Windows Release build, application self-test, UI smoke test, MSVC standalone tests, generated-MP3 fixtures, staged-package launch and relocation checks, plus Linux plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer tests.
-- CI verifies build, packaging and automated tests; it does not replace a real-world audio handoff test on the user's audio hardware.
+- AutoMix release transferred the live envelope gains into manual channel strips.
+- Headphone level, headphone cue/master mix and PFL cue changes no longer triggered AutoMix manual takeover.
+- Generation-tagged envelope completion prevented stale audio-thread completion from marking a newer transition complete.
+- Manual track loading refused to replace a playing deck; automatic loading selected a non-playing deck or reported when both decks were occupied/loading.
+- Repeated requests for an already queued paged-audio cache page no longer woke the decoder scheduler.
+- PR #22 merged at [c55c2b0](https://github.com/hstarbuck/Choom-mix-deck/commit/c55c2b069e3417cb5d99f313ff4a440635d494f3). PR #23 release preparation merged in [commit 3105aed](https://github.com/hstarbuck/Choom-mix-deck/commit/3105aed4d2a7c3f03f07a0d1adaa80d1abeca0e9).
+- CI [run #622](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52488515930) passed Windows and Linux checks.
+- Published [v0.1.6 release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.6).
 
 # Changelog
 
@@ -223,7 +231,7 @@ Windows x64 preview release. This release collects the post-v0.1.0 reliability, 
 - **Release-tagged CI run [#233](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/49709262876)** passed on tag v0.1.1, commit [45a143c](https://github.com/hstarbuck/Choom-mix-deck/commit/45a143cb85432b1bfd874285d82eaa094f7b6ea2). Both windows and linux-standalone jobs completed successfully.
 - **Windows verification:** MSVC Release application build, canonical version check, genuine FFmpeg executable validation, application self-test, real-window UI smoke, standalone policy/scanner tests, generated-MP3 fixture suite, dependency verification, staged-package launch, relocation with spaces/restricted PATH, ZIP finalisation and artifact upload all passed.
 - **Linux verification:** standalone plain, ThreadSanitizer, AddressSanitizer/UndefinedBehaviorSanitizer and generated-MP3 fixture tests passed. This job does not build or launch the JUCE desktop application on Linux.
-- **Published Windows package:** [download the v0.1.1 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip). Size: 45,576,437 bytes. SHA-256: be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716. The checksum is recorded in the repository sidecar [checksum file](CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip.sha256).
+- **Published Windows package:** [download the v0.1.1 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.1/CHOOM-MIX-DECK-Windows-x64-v0.1.1-233-45a143cb85432b1bfd874285d82eaa094f7b6ea2.zip). Size: 45,576,437 bytes. SHA-256: be9c962aa723233f9aa0fc28a28bf3efd79ae0b09a6f2b0e5aa5525868921716. The v0.1.1 package checksum is recorded in the [v0.1.1 GitHub release assets](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.1).
 - The ZIP is an unsigned Windows x64 preview package, not a signed installer. CI validates build, self-test, UI smoke, fixtures, staging, launch and relocation; it does not certify physical audio hardware or prove every real-world MP3 decodes correctly.
 - The Linux job is a standalone decoder/policy and fixture test path; it does not build or run the JUCE desktop application.
 

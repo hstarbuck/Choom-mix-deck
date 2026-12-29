@@ -1,5 +1,8 @@
 # AutoMix Performance Tile — design and engineering contract
 
+> **Document status:** This is the original 27 December 2026 product/engineering design contract. AutoMix subsequently shipped in v0.1.3 and received further implementation work in v0.1.6 and v0.1.7. Treat this file as design rationale, not as a claim that every proposed control or behaviour below is implemented. Current released behaviour is documented in [the AutoMix hands-on guide](AUTOMIX_HANDS_ON_TEST_2026-12-27.md), [the changelog](../../CHANGELOG.md) and [known limitations](../KNOWN_LIMITATIONS.md).
+
+
 Date: 2026-12-27  
 Base: `experiment/native-living-field-2026-12-27`
 

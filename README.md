@@ -1,8 +1,30 @@
 # CHOOM MIX DECK
 
-A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. CHOOM MIX DECK is a real desktop application—not a browser mock-up or Electron wrapper—with a native audio engine, hands-on platter control, mixer, effects, track library, recording and MIDI mapping.
+CHOOM is a native dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. It is a desktop application with a real-time audio engine, hands-on platters, a performance mixer, effects, a track library, recording, MIDI mapping, AutoMix and an experimental Living Field view.
 
 ![CHOOM MIX DECK application screenshot showing the dual-deck interface](screenshot.gif)
+
+## Latest release
+
+**v0.1.7 is the latest published regular Windows x64 release (29 December 2026).** It restores physical crossfader control after AutoMix releases control to the manual mixer.
+
+- [Download CHOOM MIX DECK v0.1.7 for Windows x64](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.7/CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip)
+- [View the v0.1.7 release and checksum asset](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7)
+- ZIP size: **45,745,902 bytes**
+- SHA-256: **85c1a41507cc5ec7c1a12b91eeb00965261e60241c080c739f9162a76011a8e6**
+- Release CI: [run #633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) — completed successfully.
+- Release source: [main commit 56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).
+
+The ZIP is the supported Windows distribution. It is not a signed installer.
+
+### Install and launch
+
+1. Download the Windows x64 ZIP from the release page.
+2. Extract the entire ZIP to a folder you control.
+3. Run **CHOOM MIX DECK.exe** from that extracted folder.
+4. Keep the executable and all accompanying files together. The bundled FFmpeg executable and third-party notices are required for the MP3 compatibility fallback and licence information.
+
+Do not copy only the EXE out of the package.
 
 ## Features
 
@@ -11,52 +33,51 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 | Decks | Two independent decks; play/pause, cue set/return/preview, pitch control, pitch bend, reverse, brake, hot cues and memory cues |
 | Platter | Touch-to-stop, position-following scratch, reverse movement, pitch bend, fine nudge and adjustable response/inertia |
 | Loops | Beat-based and manual loops, halve/double, reloop and quantised placement |
-| Mixer | Trim, three-band isolator EQ with kill, bipolar DJ filter, channel faders, crossfader modes/routing, PFL cue and master limiter |
-| Effects | HPF, LPF, echo, delay, reverb, flanger, phaser, chorus, beat repeat and noise; two effect units with routing and beat-synced timing |
-| Analysis | BPM, beat grid, downbeat and musical-key estimates |
-| AutoMix | Crate-driven two-deck sequencing with automated OUT / IN transitions, gain-preserving manual takeover and STOP with physical crossfader control preserved, headphone-monitor changes that leave automation running, and protection against replacing a playing deck; tracks retain their native BPM |
+| Mixer | Trim, three-band isolator EQ with kill, bipolar DJ filter, channel faders, physical crossfader curves/routing, PFL cue and master limiter |
+| Effects | Two effect units; HPF, LPF, echo, delay, reverb, flanger, phaser, chorus, beat repeat and noise |
+| Analysis | BPM, beat-grid, downbeat and musical-key estimates |
+| AutoMix | Crate-driven two-deck sequencing, separate OUT/IN transition lengths, HOLD, NEXT, TAKE OVER and STOP; tracks retain their native BPM |
 | Waveforms | Scrolling multicolour waveform, overview, beat/bar grid, cue/loop markers, zoom and drag-to-scratch |
-| Library | File/folder import, search, sorting, crates/playlists, recent tracks, artwork, analysis cache, per-track cue persistence, multi-selection, Select All / Clear / Remove Selected |
+| Library | File/folder import, search, sorting, crates/playlists, recent tracks, artwork, analysis cache, per-track cue persistence and multi-selection |
 | Recording | 24-bit WAV recording using a non-blocking writer |
 | MIDI | Device discovery, learn mode, button/knob/relative-jog mappings and profiles |
-| Keyboard | Shortcuts, shortcut rebinding and an in-app shortcut reference |
+| Keyboard | Configurable shortcuts and an in-app shortcut reference |
 | Workspace | Independently movable, resizable and collapsible panels; optional multi-panel selection and group movement |
-| Audio output | Stereo, 5.1 and 7.1 speaker-fill routing; separate headphone output pair where the device exposes spare channels |
+| Audio output | Stereo, 5.1 and 7.1 speaker-fill layouts; separate headphone output pair where the device exposes spare channels |
 
-## Download the Windows build
+## What's new in v0.1.7
 
-The latest published Windows x64 release is **v0.1.5** (29 December 2026). Download the [v0.1.5 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.5/CHOOM-MIX-DECK-Windows-x64-v0.1.5.zip) from the [v0.1.5 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5). This is a regular GitHub release, not a pre-release. The ZIP is 45,742,303 bytes; SHA-256: `aa7360e086dc32c49f584944e8305fa708548d13ecf2951abb195ac8e9407ea2`.
+The v0.1.6 AutoMix release handoff could leave both deck assignments set to THRU, making the physical crossfader ineffective after automation ended. v0.1.7 corrects that regression.
 
-1. Download the **Windows x64 ZIP**.
-2. Extract the complete folder.
-3. Run **CHOOM MIX DECK.exe** from the extracted folder.
-4. Keep the executable and its accompanying files together, particularly ffmpeg.exe and the bundled third-party notices.
+- AutoMix STOP, TAKE OVER and end-of-crate release preserve the user's A/B assignments.
+- The handoff restores the physical crossfader position to reproduce the live AutoMix envelope balance for the selected curve, including reversed assignments and reverse mode.
+- A direct crossfader gesture preserves the position chosen by the user and compensates channel-strip gain for the actual routing.
+- Direct channel-fader gestures and mixer-curve/assignment changes are handled without rewriting the user's routing.
+- Manual gain smoothers are primed to the resulting routed gain to avoid a handoff jump.
+- Regression tests call the same AudioEngine release function used by the application.
 
-The published distribution is a ZIP package, not a signed installer. Previous releases remain available from the [GitHub Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases).
+See [CHANGELOG.md](CHANGELOG.md) for the full release history and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the current capability and verification boundaries.
 
-## Project and source status
+## First steps
 
-The canonical project version is **0.1.5** (see VERSION). v0.1.5 is published and merged to main at [commit 0df3a4a](https://github.com/hstarbuck/Choom-mix-deck/commit/0df3a4ab7c7dca1d782df333ec92df14fd0739eb). The post-merge [CI run #607](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52447920339) passed Windows Release, application self-test, UI smoke, MSVC policy/scanner, MP3 fixtures, staged-package launch and relocation, package verification, and Linux standalone tests. The same workflow published the Windows ZIP and checksum on the [v0.1.5 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5).
+- Import files or folders into the Library. Select a track and use **LOAD A** or **LOAD B**. Track-file drag-and-drop onto decks is not supported.
+- Press **PLAY** to start playback. Press and hold **CUE** to preview from the cue point.
+- Touch a platter to stop audio at the contact point; drag around it to scratch. The outer ring controls pitch bend.
+- Use hot-cue pads to set and trigger cue points. Shift/right-click clears a pad; double-click renames it.
+- Use the BPM readout to tap tempo. GRID sets beat one; nudge controls adjust the beat grid.
+- Open **KEYS** for the shortcut reference. Settings contains audio, jog, mixer, MIDI and shortcut configuration.
 
-See [CHANGELOG.md](CHANGELOG.md) for release history, [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for verification boundaries, and [docs/SURROUND_AUDIO.md](docs/SURROUND_AUDIO.md) for speaker layout and setup guidance.
+## AutoMix
 
-[View the CI workflow and its latest runs](https://github.com/hstarbuck/Choom-mix-deck/actions/workflows/mp3-compat-ci.yml) · [Browse the source](https://github.com/hstarbuck/Choom-mix-deck/tree/main)
+AutoMix uses the two existing deck engines; it is not a third player. Create a crate in the Library and choose it in the AutoMix tile. The crate order supplies the sequence. Set OUT and IN bar lengths independently, then start AutoMix. The next track is loaded to the available non-playing deck and the transition begins at the outgoing OUT window; NEXT can request it sooner.
 
-## Versioning
+HOLD freezes the automation clock while decks continue playing. TAKE OVER and STOP return control to the manual mixer. v0.1.7 specifically repairs physical crossfader behaviour after this handoff. AutoMix follows analysed beat grids and selected bar counts; it does not perform continuous beatmatching, time-stretching, semantic phrase recognition or harmonic compatibility analysis.
 
-The canonical project version is stored in VERSION and currently reads **0.1.5**. CMake uses that value for the native application's version metadata, and Windows CI embeds it in package names/build information and rejects a v* release tag that does not exactly match it. The project is in the 0.y.z development phase; 1.0.0 will mark the first stable public compatibility commitment. See [Semantic Versioning](https://semver.org/) for the versioning rules. Released version contents are immutable: fixes and improvements receive new version numbers rather than replacing an existing release.
+## Surround audio
 
-## Audio formats and MP3 compatibility
+Open **Settings → Audio**, enable the required device outputs, then select **5.1 speaker fill** or **7.1 speaker fill** under Master speaker layout. CHOOM uses outputs in this order: front left/right, centre, LFE, back left/right, side left/right. 5.1 uses the first six; 7.1 uses all eight. A separate headphone pair can use spare outputs beyond the speaker layout.
 
-The application uses JUCE's audio readers for supported formats, including **WAV, AIFF, FLAC, OGG and MP3**. MP3 loading has an additional compatibility path:
-
-1. The application first attempts its normal JUCE decode path and independently checks MP3 frame length against the reader's declared duration.
-2. If decoding fails, or the reader reports a materially inconsistent duration, the application can invoke **FFmpeg as a separate process** to recover the source to a temporary WAV.
-3. The recovered WAV is used as the track's backing audio and retained for the lifetime of that loaded track; it is cleaned up when the owning track data is destroyed.
-
-The published Windows package places a genuine ffmpeg.exe beside the application so the fallback is available without relying on a system-wide FFmpeg installation. If you are running a self-built copy and need the fallback, install FFmpeg or place a compatible FFmpeg executable beside CHOOM MIX DECK.
-
-A deck marked [FFMPEG] used the compatibility fallback. Very long tracks can require substantial temporary disk space: a 50-minute, stereo, 44.1 kHz, 32-bit-float WAV is approximately 529,200,000 bytes (about 505 MiB), excluding filesystem overhead. This disk usage is separate from the in-memory decode budget. Check the reported duration and listen through the track when validating a recovered file: successful fallback playback is not proof that every frame in the original source was intact. If fallback decoding fails, the application writes diagnostic information under the user's application-data directory in CHOOM MIX DECK/Logs.
+This is stereo-to-speaker-fill, not discrete 5.1/7.1 source playback. Maintainer testing confirmed surround playback on a Sound Blaster X3 with Logitech 5.1 speakers. A separate physical 7.1 hardware test has not been recorded. See [docs/SURROUND_AUDIO.md](docs/SURROUND_AUDIO.md).
 
 ## Build from source
 
@@ -64,8 +85,7 @@ A deck marked [FFMPEG] used the compatibility fallback. Very long tracks can req
 
 - Windows 10/11 x64
 - Visual Studio 2022 with **Desktop development with C++** (MSVC v143)
-- CMake 3.22 or later
-- Git
+- CMake 3.22 or later and Git
 - JUCE 8.0.9 (fetched automatically by CMake, or supplied locally)
 
 ### Windows build
@@ -80,80 +100,49 @@ cmake --build build --config Release --parallel
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe"
 ~~~
 
-Check the version embedded in the executable:
+Check the embedded version and run the headless application self-test:
 
 ~~~powershell
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --version
-~~~
-
-Run the application self-test with:
-
-~~~powershell
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --selftest
 ~~~
 
-The self-test does not require an audio device. See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for additional build options and platform notes.
+See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for build details and the exact platform scope of CI.
 
-### Linux test coverage
+### CI scope
 
-Linux CI currently compiles and runs the standalone decoder/policy and MP3 fixture tests under plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer builds. It does **not** compile or launch the JUCE desktop application on Linux. See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) for the exact scope.
-
-## Surround audio setup
-
-Open **Settings → Audio**. Choose your audio device, enable the required output channels in its device selector, then set **Master speaker layout** to **5.1 speaker fill** or **7.1 speaker fill**. The live status line reports whether the required leading output channels are active or whether CHOOM has fallen back to stereo.
-
-CHOOM maps the first eight outputs in this order: front left/right, centre, LFE, back left/right, then side left/right. 5.1 uses the first six outputs; 7.1 uses all eight. The front pair carries the original stereo mix, centre receives a reduced mono sum, LFE receives a low-passed mono feed, and rear/side pairs receive attenuated left/right ambience. This expands a stereo programme into the speaker layout; it is **not discrete 5.1/7.1 source playback**.
-
-For separate headphones while using surround, choose a headphone output pair outside the first eight channels (for example, outputs 9/10) and ensure the device exposes and enables those channels. Full setup notes and channel-order guidance are in [docs/SURROUND_AUDIO.md](docs/SURROUND_AUDIO.md).
-
-## First steps in the app
-
-- Import audio files or folders into the Library, select a track, then use LOAD A or LOAD B to load it onto the chosen deck. Track-file drag-and-drop onto decks is not currently supported.
-- Press **PLAY** to start playback. Press and hold **CUE** to preview from the cue point.
-- Touch the platter to stop the audio at the contact point; drag around it to scratch. The outer ring controls pitch bend.
-- Use the hot-cue pads to set and trigger cue points. Shift/right-click clears a pad; double-click renames it.
-- Use the BPM readout to tap tempo. GRID sets the beat-one position; the nudge controls adjust the beat grid.
-- Open **KEYS** for the shortcut list. Settings contains audio, jog, mixer, MIDI and shortcut configuration. The Audio tab also contains the 5.1 / 7.1 speaker layout controls.
-
-## Workspace
-
-The workspace provides independently movable Deck A/B, Waveform A/B, Overview A/B, Mixer, Effects and Library/Wall panels. Move a panel from its title strip, resize it using its resize grip, or collapse/restore it from the panel chrome. Ctrl-click title strips to select multiple panels for group movement; selected panels remain independently operable. Playback continues while panels are rearranged because the workspace hosts existing content components rather than recreating the decks.
-
-Workspace geometry and group selection are currently session-only. Saved layouts, docking/split layouts, edge snapping, dedicated visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented. CHOOM-WALL remains a mode within Library/Wall, not a separate workspace panel.
-
-## Accessibility
-
-The application includes configurable keyboard shortcuts and an in-app shortcut reference. Comprehensive accessibility support has **not yet been formally assessed**. Screen-reader compatibility, high-contrast presentation, UI scaling and complete keyboard-only operation have not been verified; please do not assume these are supported.
+Windows CI builds the JUCE desktop application with MSVC, runs the application self-test and UI smoke test, standalone policy/scanner and generated-MP3 fixture tests, then validates staged-package launch, relocation and ZIP integrity. Linux CI runs standalone decoder/policy tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer configurations plus generated-MP3 fixtures. **Linux CI does not build or launch the JUCE desktop application.** A UI smoke test is not a physical audio-device or full interactive hardware test.
 
 ## Important limitations
 
-- **No key-lock/time-stretching:** pitch and tempo are coupled, as on a traditional turntable.
-- **Long-track playback uses bounded paging:** small tracks remain resident; tracks above 256 MB decoded PCM or JUCE's int-frame range use a 32-page, 16,384-frame stereo-float cache (4 MiB per paged source). A process-wide page manager shares two decoder workers fairly across up to four source contexts (16 MiB aggregate page-cache ceiling). Both decks also share one waveform-index worker and a two-worker load/analysis pool. Waveforms use a 32-frame fine index plus a 2x peak pyramid. A process-wide decode budget defaults to 25% of physical RAM (clamped to 256–3,000 decimal MB; 1,500 MB fallback) and accounts for source storage, the waveform index, decode scratch and analysis windows. The budget is not a total process-RAM cap and does not include temporary FFmpeg WAV disk usage.
-- **SYNC is one-shot:** it matches tempo and aligns the beat position; it is not continuous phase locking.
-- **Analysis is heuristic:** BPM, beat-grid, downbeat and key estimates have been validated on synthetic material. Always check analysis against the actual track, especially for live, variable-tempo or rhythmically unusual music.
-- **Extreme scratch speeds can alias:** the current interpolation does not include a dedicated anti-alias filter.
-- **Hardware coverage is not exhaustive:** audio-device behaviour, latency/dropouts and individual MIDI controller mappings still need broader testing. ASIO requires the separate Steinberg SDK and is not enabled by default.
+- **No key-lock/time-stretching:** pitch and tempo are coupled.
+- **SYNC is one-shot:** it matches tempo and aligns beat position; it is not continuous phase locking.
+- **Analysis is heuristic:** check BPM, beat-grid, downbeat and key estimates against the actual track, especially for live, variable-tempo or rhythmically unusual material.
+- **Long tracks use bounded paging:** this avoids retaining whole-track decoded PCM for large files, but later pages are decoded on demand and can still fail. The decode admission budget is not a cap on total process memory.
+- **Extreme scratch speeds can alias:** the current interpolation has no dedicated anti-alias filter.
+- **Hardware coverage is not exhaustive:** device-specific latency/dropouts and individual MIDI controller mappings need broader testing. ASIO requires the separate Steinberg SDK and is not enabled by default.
 - Slip mode, sampler, stems, streaming services and cloud sync are not implemented.
+- Workspace geometry is session-only. Saved layouts, docking/split layouts, edge snapping, dedicated visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented.
+
+See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for detailed boundaries and [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) for the test record.
 
 ## Repository map
 
-- src/ — application and audio-engine source
-- tests/ — application self-tests and UI tests
-- tools/ — build and test support
-- docs/ARCHITECTURE.md — application architecture
-- docs/AUDIT_STATUS.md — engineering audit, verification evidence and remaining acceptance gaps
-- docs/BUILD_WINDOWS.md — Windows build instructions and CI platform scope
-- docs/KNOWN_LIMITATIONS.md — canonical verification status and known limitations
-- docs/TEST_CHECKLIST.md — automated and manual test checklist
-- docs/WORKSPACE_SYSTEM_DESIGN.md — workspace design contract and implementation status
-- docs/MP3_COMPAT_AUDIT.md — merged MP3/reliability audit implementation and evidence
-- docs/MP3_COMPATIBILITY_REMEDIATION.md, docs/MP3_INTEGRATION_RISK_REVIEW.md, docs/MP3_SOURCE_AUDIT.md — historical, explicitly scoped MP3 investigations
-- .github/workflows/ — automated Windows and Linux verification
+- `src/` — application, analysis, library, MIDI and audio-engine source
+- `tests/` — application self-tests and UI smoke tests
+- `tools/` — build and test support
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — current application architecture
+- [docs/AUDIO_SOURCE_ARCHITECTURE.md](docs/AUDIO_SOURCE_ARCHITECTURE.md) — paging, waveform and MP3 recovery
+- [docs/AUDIT_STATUS.md](docs/AUDIT_STATUS.md) — current engineering/release status
+- [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) — Windows build and CI platform scope
+- [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) — canonical capability and verification boundaries
+- [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) — automated and manual acceptance checklist
+- [docs/SURROUND_AUDIO.md](docs/SURROUND_AUDIO.md) — speaker layout and setup
+- [docs/WORKSPACE_SYSTEM_DESIGN.md](docs/WORKSPACE_SYSTEM_DESIGN.md) — workspace design contract and implementation status
+- [.github/workflows/](.github/workflows/) — automated Windows and Linux verification
 
-## Dependencies and licensing
+## Licensing
 
-**CHOOM MIX DECK project code is licensed under the [MIT License](LICENSE).** This project licence applies to the project's own code; third-party components retain their separate licences and notices.
+CHOOM MIX DECK project code is licensed under the [MIT License](LICENSE). Third-party components retain their own licences and notices.
 
-The application uses **JUCE 8.0.9**. Review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistributing builds, particularly for closed-source distribution.
-
-The published Windows v0.1.5 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes --enable-gpl and --enable-version3, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under licenses/ffmpeg/ and summarised in THIRD_PARTY_NOTICES.txt inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.
+The application uses JUCE 8.0.9; review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistribution. The published Windows v0.1.7 package bundles FFmpeg 9.1 as a separate executable. The tested FFmpeg configuration enables GPLv3 and version 3; the FFmpeg licence and third-party notice files are included in the ZIP under `licenses/ffmpeg/` and `THIRD_PARTY_NOTICES.txt`. Review those notices and applicable GPL obligations before redistributing the package. The FFmpeg licence does not change the MIT licence for CHOOM's own project code.

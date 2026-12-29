@@ -1,6 +1,6 @@
 # Surround audio setup
 
-CHOOM can route its stereo master programme to stereo, 5.1 or 7.1 speaker layouts.
+CHOOM can route its stereo master programme to stereo, 5.1 or 7.1 speaker layouts. The multichannel feature is stereo-to-speaker-fill; it does not decode discrete surround stems from a multichannel source file.
 
 ## Choose a layout
 
@@ -46,4 +46,6 @@ The split-stereo headphone option is for stereo master layouts; it is not a subs
 
 The implementation includes safe stereo fallback when required channels are unavailable and synthetic tests for the speaker map, eight-channel engine output, sparse/null output slots and mono fallback. Windows CI also builds and packages the application and runs its self-test and UI smoke test.
 
-Those automated checks cannot prove a physical speaker is connected to the intended output. Maintainer testing has confirmed surround playback on the target setup; a separate physical 7.1 setup is required before claiming genuine 7.1 speaker playback. Audio interfaces, driver channel ordering and speaker wiring may differ.
+Maintainer testing confirmed 5.1 surround playback on a **Sound Blaster X3 with Logitech 5.1 speakers**. This is real hardware playback evidence for that setup. A separate physical 7.1 speaker system has not been tested, so the 7.1 layout is implemented and synthetically tested but is not claimed as physically validated.
+
+Automated checks cannot prove that a physical speaker is connected to the intended output. Audio interfaces, driver channel ordering, operating-system speaker configuration and wiring may differ. If a channel is silent or misplaced, verify the channel order and enabled outputs in the device/driver configuration before treating the issue as an application routing defect.

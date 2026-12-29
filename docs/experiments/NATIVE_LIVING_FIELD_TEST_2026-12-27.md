@@ -1,10 +1,11 @@
-# CHOOM Native Living Field — Experimental Test
+# CHOOM Native Living Field — experimental design and test record
 
-Branch: `experiment/native-living-field-2026-12-27`
+**Origin:** 27 December 2026.  
+**Product status:** The Native Living Field view was subsequently incorporated into the main application and shipped as an experimental collection view in [CHOOM v0.1.3](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.3). This file preserves the original experiment's intent and acceptance criteria; it is not a statement that the feature remains on an unmerged branch.
 
-This experiment is deliberately inside the native JUCE application. It reads the same immutable track peak pyramid, deck playback position, beat phase, cue positions and crossfader value that CHOOM already owns. It does not generate pretend tracks or play audio itself.
+The experiment is deliberately inside the native JUCE application. It reads the same immutable track peak pyramid, deck playback position, beat phase, cue positions and crossfader value that CHOOM already owns. It does not generate pretend tracks or play audio itself.
 
-## What is being tested
+## What is being explored
 
 - Whether the actual track can become the dominant visual object rather than another waveform widget.
 - Whether low, mid and high band descriptors give each track a recognisable visual signature.
@@ -16,7 +17,7 @@ This experiment is deliberately inside the native JUCE application. It reads the
 
 1. Open CHOOM and load a real track into Deck A.
 2. Load a contrasting track into Deck B. Choose tracks with noticeably different energy or spectral character if possible.
-3. Start Deck A. Use the new FIELD control in the top bar to enter the full-window view.
+3. Start Deck A. Use the **FIELD** control in the top bar to enter the full-window view.
 4. Confirm that the displayed track name, artist, waveform shape and spectral marks belong to the track actually loaded in Deck A.
 5. Let it play through a quiet passage and a dense passage. The track's actual shape should remain stable while the live position and beat aperture move.
 6. Set several hot cues on Deck A, return to the field, and confirm their positions are visible.
@@ -29,12 +30,12 @@ This experiment is deliberately inside the native JUCE application. It reads the
 - The displayed title or waveform belongs to the wrong deck.
 - The field freezes during normal playback or becomes unresponsive during track changes.
 - Cues are plotted at incorrect positions.
-- Entering or leaving the view changes playback, crossfader, cue, or deck state.
-- Any visual work is moved onto the audio callback or introduces locks, allocation, decoding, or file I/O there.
+- Entering or leaving the view changes playback, crossfader, cue or deck state.
+- Any visual work is moved onto the audio callback or introduces locks, allocation, decoding or file I/O there.
 - The two tracks become visually indistinguishable.
 
 ## Known limits
 
-The current engine exposes waveform peaks with coarse low/mid/high descriptors, BPM/grid timing, playback position and cues. It does not expose reliable semantic section labels. This experiment therefore does not claim to identify breakdowns, drops, or builds. Those need a separate analysis system and must be validated against real tracks.
+The engine exposes waveform peaks with coarse low/mid/high descriptors, BPM/grid timing, playback position and cues. It does not expose reliable semantic section labels. The field therefore does not claim to identify breakdowns, drops or builds. Those require a separate analysis system and validation against real tracks.
 
-This branch is a visual experiment, not a production-ready merge. A native build and Windows runtime test are required before acceptance.
+The view remains an exploratory product surface. Its presence in the released application does not imply semantic track understanding, automatic energy analysis or completed roadmap work beyond the shipped visualisation.
