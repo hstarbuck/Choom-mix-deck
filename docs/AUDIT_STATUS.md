@@ -2,9 +2,9 @@
 
 **Current source version:** `0.1.8` (root `VERSION` file).  
 **Latest published release:** [v0.1.8 Windows x64](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8), published 29 December 2026 as a regular release.  
-**Latest published release commit:** [c03421f65c97db11197e5fb74b56d301e71e38f5](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5).  
+**v0.1.8 tag target:** [c03421f65c97db11197e5fb74b56d301e71e38f5](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5), verified from the Git tag ref. The release API target_commitish metadata reports ae308703; it is not the resolved tag target.  
 **Release workflow:** [run #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598), completed successfully.  
-**Windows package:** 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
+**Windows package:** 45,752,058 bytes; SHA-256 `ca4c2bb1762b8bbbbd4a9212d89f3c43ab3c7e53f211c10f91da940882447cca`.
 
 ## Historical release: v0.1.7 AutoMix crossfader handoff
 
@@ -104,3 +104,8 @@ The current workflow is [mp3-compat-ci.yml](../.github/workflows/mp3-compat-ci.y
 - A signed installer is not published.
 
 Historical audit evidence is retained in [MP3_COMPAT_AUDIT.md](MP3_COMPAT_AUDIT.md) and the release-by-release [CHANGELOG.md](../CHANGELOG.md). Those records describe their original commit/release scope and should not be read as current release status.
+
+
+## Maintainer operations and definitions
+
+The release procedure, repository administration snapshot, provenance rules and definitions of source version, tag target, release asset, CI evidence and manual acceptance are maintained in [MAINTAINER_GUIDE.md](MAINTAINER_GUIDE.md). Use it as the operational reference; this page remains the current engineering snapshot.
