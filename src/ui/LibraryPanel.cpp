@@ -314,8 +314,11 @@ void LibraryPanel::paintCell (juce::Graphics& g, int row, int col, int w, int h,
 
 juce::var LibraryPanel::getDragSourceDescription (const juce::SparseSet<int>& rows)
 {
-    if (rows.size() == 0 || rows[0] >= (int) view.size()) return {};
-    return "choom-track:" + view[(size_t) rows[0]]->path;
+    juce::StringArray paths;
+    for (int i = 0; i < rows.size(); ++i)
+        if (rows[i] >= 0 && rows[i] < (int) view.size())
+            paths.addIfNotAlreadyThere (view[(size_t) rows[i]]->path);
+    return makeTrackDragDescription (paths);
 }
 
 void LibraryPanel::loadRow (int row, int deck)
@@ -898,6 +901,8 @@ void LibraryPanel::resized()
 }
 void LibraryPanel::mouseDown (const juce::MouseEvent& e)
 {
+    wallDragPath.clear();
+    wallDragStarted = false;
     if (! wallMode || ! wallSetupComplete || ! wallBounds.contains (e.getPosition())) return;
     constexpr int tileW = 148, tileH = 178, gap = 12, inset = 12;
     const int columns = juce::jmax (1, (wallBounds.getWidth() - inset * 2 + gap) / (tileW + gap));
@@ -910,6 +915,7 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     if (position < 0 || position >= (int) wallOrder.size()) return;
     const int index = wallOrder[(size_t) position];
     wallSelected = index;
+    wallDragPath = view[(size_t) index]->path;
     rebuildWallOrder();
     loadA.setEnabled (true); loadB.setEnabled (true);
     wallGoodBtn.setToggleState (wallPositive.contains (selectedPath()), juce::dontSendNotification);
@@ -918,6 +924,24 @@ void LibraryPanel::mouseDown (const juce::MouseEvent& e)
     updateArtwork();
     if (e.mods.isPopupMenu()) rowMenu (index);
     repaint();
+}
+
+void LibraryPanel::mouseDrag (const juce::MouseEvent& e)
+{
+    if (wallDragPath.isEmpty() || wallDragStarted || e.getDistanceFromDragStart() < 6) return;
+    if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
+    {
+        juce::StringArray paths;
+        paths.add (wallDragPath);
+        container->startDragging (makeTrackDragDescription (paths), this);
+        wallDragStarted = true;
+    }
+}
+
+void LibraryPanel::mouseUp (const juce::MouseEvent&)
+{
+    wallDragPath.clear();
+    wallDragStarted = false;
 }
 
 void LibraryPanel::mouseDoubleClick (const juce::MouseEvent& e)

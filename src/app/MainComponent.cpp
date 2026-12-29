@@ -1073,28 +1073,44 @@ void MainComponent::resized()
     head.removeFromLeft (190); midiLabel.setBounds (head.removeFromLeft (200)); statusLabel.setBounds (head.removeFromRight (460)); toast.setBounds (head);
     r.reduce (6, 6);
     if (livingField != nullptr) livingField->setBounds (r);
-    const int gap = 6;
-    auto top = r.removeFromTop (juce::jmax (260, (int) (r.getHeight() * 0.43f)));
-    auto bottom = r.removeFromBottom (juce::jmax (170, (int) (r.getHeight() * 0.28f)));
-    auto middle = r;
-    const int col = (top.getWidth() - 2 * gap) / 3;
-    panelHosts[0]->setBounds (top.removeFromLeft (col)); top.removeFromLeft (gap);
-    panelHosts[6]->setBounds (top.removeFromLeft (col)); top.removeFromLeft (gap);
-    panelHosts[1]->setBounds (top);
-    const int halfH = (middle.getHeight() - gap) / 2;
-    auto waveA = middle.removeFromTop (halfH); middle.removeFromTop (gap); auto waveB = middle;
-    const int waveW = (waveA.getWidth() - 2 * gap) / 3;
-    panelHosts[2]->setBounds (waveA.removeFromLeft (waveW)); waveA.removeFromLeft (gap);
-    panelHosts[4]->setBounds (waveA.removeFromLeft (waveW)); waveA.removeFromLeft (gap);
-    panelHosts[7]->setBounds (waveA);
-    panelHosts[3]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
-    panelHosts[5]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
-    const int autoMixWidth = juce::jlimit (330, 460, bottom.getWidth() / 3);
-    panelHosts[8]->setBounds (bottom.removeFromLeft (bottom.getWidth() - autoMixWidth - gap));
-    bottom.removeFromLeft (gap);
-    panelHosts[9]->setBounds (bottom);
-}
 
+    if (! workspaceLayoutRestored)
+    {
+        const int gap = 6;
+        auto top = r.removeFromTop (juce::jmax (260, (int) (r.getHeight() * 0.43f)));
+        auto bottom = r.removeFromBottom (juce::jmax (170, (int) (r.getHeight() * 0.28f)));
+        auto middle = r;
+        const int col = (top.getWidth() - 2 * gap) / 3;
+        panelHosts[0]->setBounds (top.removeFromLeft (col)); top.removeFromLeft (gap);
+        panelHosts[6]->setBounds (top.removeFromLeft (col)); top.removeFromLeft (gap);
+        panelHosts[1]->setBounds (top);
+        const int halfH = (middle.getHeight() - gap) / 2;
+        auto waveA = middle.removeFromTop (halfH); middle.removeFromTop (gap); auto waveB = middle;
+        const int waveW = (waveA.getWidth() - 2 * gap) / 3;
+        panelHosts[2]->setBounds (waveA.removeFromLeft (waveW)); waveA.removeFromLeft (gap);
+        panelHosts[4]->setBounds (waveA.removeFromLeft (waveW)); waveA.removeFromLeft (gap);
+        panelHosts[7]->setBounds (waveA);
+        panelHosts[3]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
+        panelHosts[5]->setBounds (waveB.removeFromLeft (waveW)); waveB.removeFromLeft (gap);
+        const int autoMixWidth = juce::jlimit (330, 460, bottom.getWidth() / 3);
+        panelHosts[8]->setBounds (bottom.removeFromLeft (bottom.getWidth() - autoMixWidth - gap));
+        bottom.removeFromLeft (gap);
+        panelHosts[9]->setBounds (bottom);
+        workspaceLayoutRestored = true;
+    }
+    else
+    {
+        // Preserve free placement across Field toggles and window resizes.
+        for (auto& host : panelHosts)
+        {
+            if (host == nullptr) continue;
+            auto bounds = host->getBounds();
+            bounds.setX (juce::jlimit (r.getX() - bounds.getWidth() + 48, r.getRight() - 48, bounds.getX()));
+            bounds.setY (juce::jlimit (r.getY(), r.getBottom() - 25, bounds.getY()));
+            host->setBounds (bounds);
+        }
+    }
+}
 void MainComponent::openSettings()
 {
     if (settingsWin != nullptr) { settingsWin->toFront (true); return; }
@@ -1134,6 +1150,19 @@ bool MainComponent::saveState()
     auto* r = s.createNewChildElement ("Routing"); r->setAttribute ("master", engine.masterPair.load()); r->setAttribute ("hp", engine.hpPair.load()); r->setAttribute ("mode", engine.hpRouting.load()); r->setAttribute ("layout", (int) engine.masterOutputLayout.load());
     s.createNewChildElement ("Midi")->setAttribute ("devices", midiDevices.joinIntoString ("\n"));
     s.createNewChildElement ("Rec")->setAttribute ("dir", recDir.getFullPathName());
+    auto* workspace = s.createNewChildElement ("Workspace");
+    workspace->setAttribute ("version", 1);
+    for (int i = 0; i < 10; ++i)
+    {
+        if (panelHosts[i] == nullptr) continue;
+        const auto bounds = panelHosts[i]->getBounds();
+        auto* panel = workspace->createNewChildElement ("Panel");
+        panel->setAttribute ("slot", i);
+        panel->setAttribute ("x", bounds.getX()); panel->setAttribute ("y", bounds.getY());
+        panel->setAttribute ("w", bounds.getWidth()); panel->setAttribute ("h", bounds.getHeight());
+        panel->setAttribute ("collapsed", panelHosts[i]->isCollapsed());
+        panel->setAttribute ("expandedHeight", panelHosts[i]->expandedHeightForState());
+    }
     if (getWindowState) s.createNewChildElement ("Window")->setAttribute ("state", getWindowState());
     if (auto dev = deviceManager.createStateXml()) s.createNewChildElement ("Audio")->addChildElement (dev.release());
     if (! writeXmlAtomically (s, appDataDir().getChildFile ("state.xml")))
@@ -1156,6 +1185,24 @@ void MainComponent::loadState()
     if (auto* r = st->getChildByName ("Routing")) { engine.masterPair = r->getIntAttribute ("master", 0); engine.hpPair = r->getIntAttribute ("hp", 1); engine.hpRouting = r->getIntAttribute ("mode", 1); engine.masterOutputLayout.store ((MasterOutputLayout) juce::jlimit (0, 2, r->getIntAttribute ("layout", 0)), std::memory_order_release); }
     if (auto* m = st->getChildByName ("Midi")) midiDevices = juce::StringArray::fromLines (m->getStringAttribute ("devices"));
     if (auto* r = st->getChildByName ("Rec")) { juce::File f (r->getStringAttribute ("dir")); if (f != juce::File()) recDir = f; }
+    if (auto* workspace = st->getChildByName ("Workspace"))
+    {
+        int restoredPanels = 0;
+        for (auto* panel : workspace->getChildWithTagNameIterator ("Panel"))
+        {
+            const int slot = panel->getIntAttribute ("slot", -1);
+            if (slot < 0 || slot >= 10 || panelHosts[slot] == nullptr) continue;
+            const int width = panel->getIntAttribute ("w", 0);
+            const int height = panel->getIntAttribute ("h", 0);
+            if (width < 180 || height < 25) continue;
+            panelHosts[slot]->restoreWorkspaceState (
+                { panel->getIntAttribute ("x"), panel->getIntAttribute ("y"), width, height },
+                panel->getBoolAttribute ("collapsed"),
+                panel->getIntAttribute ("expandedHeight", juce::jmax (100, height)));
+            ++restoredPanels;
+        }
+        workspaceLayoutRestored = restoredPanels == 10;
+    }
     if (auto* w = st->getChildByName ("Window")) pendingWindowState = w->getStringAttribute ("state");
 }
 

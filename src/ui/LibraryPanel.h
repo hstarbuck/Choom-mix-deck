@@ -2,6 +2,7 @@
 #include "Controls.h"
 #include "../library/Library.h"
 #include "../analysis/BpmAnalyzer.h"
+#include "TrackDrag.h"
 
 namespace choom::ui
 {
@@ -19,6 +20,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -111,5 +114,7 @@ private:
     std::shared_ptr<std::atomic<bool>> alive { std::make_shared<std::atomic<bool>> (true) };
     std::shared_ptr<std::atomic<unsigned>> importGeneration { std::make_shared<std::atomic<unsigned>> (0) };
     bool dirtyTick = false;
+    juce::String wallDragPath;
+    bool wallDragStarted = false;
 };
 }

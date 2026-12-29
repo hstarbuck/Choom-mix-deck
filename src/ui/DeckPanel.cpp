@@ -1,5 +1,6 @@
 #include "DeckPanel.h"
 #include "../analysis/BpmAnalyzer.h"
+#include "TrackDrag.h"
 
 namespace choom::ui
 {
@@ -60,6 +61,34 @@ SettingKnob::SettingKnob (const juce::String& cap, double lo, double hi, double 
 }
 
 // -------------------------------------------------------------------- deck panel
+void DeckPanel::mouseDown (const juce::MouseEvent& e)
+{
+    const auto local = e.getEventRelativeTo (this).getPosition();
+    if (bpmLabel.getBounds().contains (local)) dc.tapTempo();
+    dragTrackPath.clear();
+    dragStarted = false;
+    if (title.getBounds().contains (local))
+        if (auto track = dc.track()) dragTrackPath = track->path;
+}
+
+void DeckPanel::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragTrackPath.isEmpty() || dragStarted || e.getDistanceFromDragStart() < 6) return;
+    if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
+    {
+        juce::StringArray paths;
+        paths.add (dragTrackPath);
+        container->startDragging (makeTrackDragDescription (paths), this);
+        dragStarted = true;
+    }
+}
+
+void DeckPanel::mouseUp (const juce::MouseEvent&)
+{
+    dragTrackPath.clear();
+    dragStarted = false;
+}
+
 static juce::String fmtTime (double s, bool neg = false)
 {
     if (s < 0) s = 0; const int m = (int) s / 60; const double sec = s - m * 60;

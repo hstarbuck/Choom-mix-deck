@@ -79,6 +79,7 @@ private:
     std::unique_ptr<ui::OverviewView> overviews[kNumDecks];
     std::unique_ptr<ui::LivingFieldView> livingField;
     bool fieldMode = false;
+    bool workspaceLayoutRestored = false;
     std::unique_ptr<ui::MixerPanel> mixer;
     std::unique_ptr<ui::FxPanel> fxPanel;
     std::unique_ptr<ui::LibraryPanel> libraryPanel;

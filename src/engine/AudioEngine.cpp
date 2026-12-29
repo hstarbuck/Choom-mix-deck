@@ -457,50 +457,10 @@ void AudioEngine::releaseAutoMixToManual (const juce::String& changedParam) noex
     const float gainB = (float) juce::jlimit (0.0, 1.0, autoMixCurrentGain (1));
     const int assignA = (int) std::lround (params["deck1.xassign"].get());
     const int assignB = (int) std::lround (params["deck2.xassign"].get());
-    const bool opposingAssignments = (assignA == 0 && assignB == 2) || (assignA == 2 && assignB == 0);
-    const bool userMovedCrossfader = changedParam == "xf.pos";
-    const bool userChangedRouting = changedParam == "deck1.xassign" || changedParam == "deck2.xassign"
-        || changedParam == "xf.curve" || changedParam == "xf.reverse";
-    const bool userChangedFader = changedParam == "deck1.fader" || changedParam == "deck2.fader";
-
-    // With opposing A/B assignments, solve the physical crossfader position
-    // that reproduces the current AutoMix envelope ratio for the selected
-    // curve. Keep assignments connected to A/B; never strand the mixer on THRU.
-    if (opposingAssignments && ! userMovedCrossfader && ! userChangedRouting && ! userChangedFader)
-    {
-        const float targetLeft = assignA == 0 ? gainA : gainB;
-        const float targetRight = assignA == 2 ? gainA : gainB;
-        const int curve = (int) std::lround (params["xf.curve"].get());
-        const float slope = params["xf.slope"].get();
-        const bool reverse = params["xf.reverse"].get() > 0.5f;
-        double position = 0.5;
-        if (targetLeft <= 1.0e-7f)
-            position = reverse ? 0.0 : 1.0;
-        else if (targetRight <= 1.0e-7f)
-            position = reverse ? 1.0 : 0.0;
-        else
-        {
-            const double targetRatio = (double) targetRight / (double) targetLeft;
-            double lo = 0.0, hi = 1.0;
-            for (int i = 0; i < 48; ++i)
-            {
-                const double mid = 0.5 * (lo + hi);
-                float left = 1.0f, right = 1.0f;
-                crossGains ((float) mid, curve, slope, reverse, left, right);
-                const double ratio = (double) right / std::max (1.0e-9, (double) left);
-                if ((! reverse && ratio < targetRatio) || (reverse && ratio > targetRatio))
-                    lo = mid;
-                else
-                    hi = mid;
-            }
-            position = 0.5 * (lo + hi);
-        }
-        params["xf.pos"].setActual ((float) juce::jlimit (0.0, 1.0, position));
-    }
-
-    // Preserve the user's direct fader gesture, if any. For every other strip,
-    // compensate for the actual physical crossfader gain so the handoff does
-    // not multiply the old envelope by a second, unintended attenuation.
+    // AutoMix is an independent two-deck envelope, not a motorised crossfader.
+    // Never move the performer's physical crossfader as a side effect of a
+    // completed transition or takeover. Keep A/B assignments intact and
+    // compensate channel-strip gains against the current physical routing.
     float crossLeft = 1.0f, crossRight = 1.0f;
     const int curve = (int) std::lround (params["xf.curve"].get());
     const float slope = params["xf.slope"].get();

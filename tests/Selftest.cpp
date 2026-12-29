@@ -2156,24 +2156,20 @@ void testAutoMixAudioAutomation()
     check (allAudioHandoffsCompleted && finalPlan.valid && ! finalPlan.hasNext,
            "AutoMix audio: real envelope scheduler completes 49 consecutive alternating handoffs without stale state");
 
-    // Exercise the exact AudioEngine handoff called by MainComponent. With
-    // the standard A/B assignments, the envelope balance must move to the
-    // physical crossfader; assignments and channel faders must remain intact.
+    // The physical crossfader belongs to the performer and must not jump to
+    // an endpoint when the incoming deck becomes the programme deck.
     const double releaseGainA = engine.autoMixCurrentGain (0);
     const double releaseGainB = engine.autoMixCurrentGain (1);
-    const double expectedCrossfader = engine.autoMixCrossfadePosition (0, 1);
-    engine.params["xf.pos"].setActual (0.0f); // deliberately hard A before release
+    engine.params["xf.pos"].setActual (0.37f);
     engine.releaseAutoMixToManual();
     const bool released = ! engine.autoMixAutomationEnabled()
         && std::abs (engine.params["deck1.xassign"].get() - 0.0f) < 1.0e-6f
         && std::abs (engine.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f
-        && std::abs (engine.params["deck1.fader"].get() - 1.0f) < 1.0e-6f
-        && std::abs (engine.params["deck2.fader"].get() - 1.0f) < 1.0e-6f
-        && std::abs (engine.params["xf.pos"].get() - expectedCrossfader) < 1.0e-4f
+        && std::abs (engine.params["xf.pos"].get() - 0.37f) < 1.0e-6f
         && releaseGainA < 1.0e-5 && releaseGainB > 0.99999;
     check (released && ! engine.scheduleAutoMixTransition (0, 0, 0, 100, 100)
                    && ! engine.scheduleAutoMixTransition (0, 1, 0, 0, 100),
-           "AutoMix audio: real manual handoff restores the physical crossfader, preserves A/B assignments and rejects invalid schedules");
+            "AutoMix audio: manual handoff preserves the performer's crossfader position, A/B assignments and rejects invalid schedules");
 
     // A reversed A/B assignment must map the same programme balance in the
     // opposite physical direction, without rewriting either assignment.

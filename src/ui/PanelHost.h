@@ -73,6 +73,16 @@ public:
 
     bool isGroupSelected() const noexcept { return groupSelected; }
     bool isCollapsed() const noexcept { return collapsed; }
+    int expandedHeightForState() const noexcept { return expandedHeight; }
+    void restoreWorkspaceState (juce::Rectangle<int> bounds, bool shouldCollapse, int savedExpandedHeight)
+    {
+        collapsed = shouldCollapse;
+        expandedHeight = juce::jmax (minimumHeight, savedExpandedHeight);
+        if (collapsed) bounds.setHeight (headerHeight);
+        else bounds.setHeight (juce::jmax (minimumHeight, bounds.getHeight()));
+        setBounds (bounds);
+        resized();
+    }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
