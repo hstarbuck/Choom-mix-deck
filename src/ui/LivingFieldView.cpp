@@ -355,7 +355,7 @@ void LivingFieldView::paint (juce::Graphics& g)
                 juce::Justification::centredLeft);
     g.setColour (Col::dim.withAlpha (0.7f));
     g.setFont (choom::mkFont (choom::FO (10.0f)));
-    g.drawText ("ESC OR RETURN TO RESTORE THE DECK",
+    g.drawText ("DRAG THE BRIDGE TO MIX  •  ESC TO RESTORE THE DECK",
                 juce::Rectangle<int> ((int) pad, (int) bounds.getHeight() - 24,
                                       (int) bounds.getWidth() - 2 * (int) pad, 16),
                 juce::Justification::centredRight);
