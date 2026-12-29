@@ -41,7 +41,9 @@ class HumanEvaluationTests(unittest.TestCase):
         self.assertEqual(count, 3)
         self.assertEqual(first, self.ballots.read_text(encoding="utf-8"))
         self.assertNotIn('"candidate_id"', first)
-        self.assertIn('"candidate_id"', self.key.read_text(encoding="utf-8"))
+        identity_key = self.key.read_text(encoding="utf-8")
+        self.assertIn('"left_candidate_id"', identity_key)
+        self.assertIn('"right_candidate_id"', identity_key)
 
     def test_every_pair_is_compared_once_within_group(self):
         self.write_candidates([
