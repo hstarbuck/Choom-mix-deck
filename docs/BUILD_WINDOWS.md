@@ -36,8 +36,8 @@ The generated executable is a development build. It is not the same as the verif
 The current source version and latest published regular release are both 0.1.8: [CHOOM MIX DECK v0.1.8](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8), published 29 December 2026.
 
 - Asset: [CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.8/CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip)
-- Size: 45,752,063 bytes
-- SHA-256: `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`
+- Size: 45,752,058 bytes
+- SHA-256: `ca4c2bb1762b8bbbbd4a9212d89f3c43ab3c7e53f211c10f91da940882447cca`
 - Checksum sidecar: [download .sha256](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.8/CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip.sha256)
 - Release workflow: [run #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598), completed successfully.
 - Tag target: [c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5).
@@ -63,6 +63,8 @@ A UI smoke test checks that the application window/component tree can launch; it
 The Windows application uses JUCE's WASAPI and DirectSound backends. ASIO is optional and disabled by default; enabling it requires the separate Steinberg ASIO SDK and a compatible driver. ASIO has not been validated in this project. Real audio-device latency, callback behaviour and dropout performance require broader hardware testing. MIDI mapping logic has synthetic coverage, but individual controller encodings and device behaviour have not all been tested.
 
 ## Versioning and release integrity
+
+See [MAINTAINER_GUIDE.md](MAINTAINER_GUIDE.md) for the release checklist, metadata definitions, provenance rules and repository administration snapshot.
 
 The root `VERSION` file is the canonical source and currently contains `0.1.8`. CMake passes it into the native application's version metadata. The v0.1.8 release workflow validated the matching version, built and tested the application, and published the versioned ZIP. The generated ZIP and checksum filenames include the version; `BUILD_INFO.txt` records the version and source commit.
 
