@@ -88,13 +88,16 @@ struct AudioTab : public juce::Component, private juce::Timer
         }
         const double sr = d->getCurrentSampleRate();
         const int buf = d->getCurrentBufferSizeSamples();
-        const int outputs = d->getActiveOutputChannels().countNumberOfSetBits();
+        const auto activeChannels = d->getActiveOutputChannels();
+        const int outputs = activeChannels.countNumberOfSetBits();
+        int contiguousOutputs = 0;
+        while (contiguousOutputs < 16 && activeChannels[contiguousOutputs]) ++contiguousOutputs;
         const auto layout = c.engine.masterOutputLayout.load (std::memory_order_acquire);
         const int required = masterOutputChannelCount (layout);
         const juce::String layoutName = layout == MasterOutputLayout::Surround71 ? "7.1"
                                       : layout == MasterOutputLayout::Surround51 ? "5.1" : "stereo";
-        const juce::String routeStatus = outputs < required
-            ? " | NEEDS " + juce::String (required) + " active outputs - stereo fallback"
+        const juce::String routeStatus = contiguousOutputs < required
+            ? " | NEEDS first " + juce::String (required) + " outputs enabled - stereo fallback"
             : " | " + layoutName + " speaker routing active";
         status.setText (d->getTypeName() + " | " + d->getName() + " | "
                         + juce::String (outputs) + " active outputs" + routeStatus + " | "
