@@ -137,6 +137,7 @@ See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for detailed boundari
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — current application architecture
 - [docs/AUDIO_SOURCE_ARCHITECTURE.md](docs/AUDIO_SOURCE_ARCHITECTURE.md) — paging, waveform and MP3 recovery
 - [docs/AUDIT_STATUS.md](docs/AUDIT_STATUS.md) — current engineering/release status
+- [docs/MAINTAINER_GUIDE.md](docs/MAINTAINER_GUIDE.md) — release operations, repository administration, evidence definitions and documentation ownership
 - [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) — Windows build and CI platform scope
 - [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) — canonical capability and verification boundaries
 - [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) — automated and manual acceptance checklist
