@@ -286,41 +286,68 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         }
     }
 
-    // ---- headphones
-    const int routing = hpRouting.load();
-    const int mp = masterPair.load() * 2, hpp = hpPair.load() * 2;
-    if (mp + 1 < numOuts)
+    // ---- master speaker routing + headphones
+    const int routing = hpRouting.load (std::memory_order_relaxed);
+    const auto layout = masterOutputLayout.load (std::memory_order_acquire);
+    const int surroundChannels = masterOutputChannelCount (layout);
+    const int mp = layout == MasterOutputLayout::Stereo ? masterPair.load() * 2 : 0;
+    const int hpp = hpPair.load() * 2;
+
+    if (layout != MasterOutputLayout::Stereo && numOuts >= surroundChannels)
     {
+        float frame[8] {};
+        const float lfeAlpha = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 120.0f
+                                                / (float) juce::jmax (1.0, sampleRate));
+        for (int i = 0; i < n; ++i)
+        {
+            encodeStereoSpeakerFill (mL[i], mR[i], layout, surroundLfeState, lfeAlpha, frame);
+            for (int ch = 0; ch < surroundChannels; ++ch)
+                outs[ch][i] = clampv (frame[ch], -1.0f, 1.0f);
+        }
+    }
+    else if (mp + 1 < numOuts)
+    {
+        // A requested surround layout falls back to the configured stereo pair
+        // unless the device actually has every required channel enabled.
         juce::FloatVectorOperations::copy (outs[mp], mL, n);
         juce::FloatVectorOperations::copy (outs[mp + 1], mR, n);
     }
     else if (numOuts == 1)
     {
-        // A mono-only device still receives the programme as a downmixed master.
         for (int i = 0; i < n; ++i) outs[0][i] = 0.5f * (mL[i] + mR[i]);
     }
+
     if (routing != 0)
     {
         hpGain.setTargetValue (dbToGain (pHpVol->get()));
         const float mix = pHpMix->get();
         float* cL = cueBus.getWritePointer (0); float* cR = cueBus.getWritePointer (1);
         float hpk = 0;
-        if (routing == 1 && hpp + 1 < numOuts && hpp != mp)
+        const bool headphonePairOutsideMaster = layout == MasterOutputLayout::Stereo
+            ? hpp != mp : hpp >= surroundChannels;
+        if (routing == 1 && hpp + 1 < numOuts && headphonePairOutsideMaster)
         {
             for (int i = 0; i < n; ++i)
             {
                 const float g = hpGain.getNextValue();
-                const float a = (cL[i] * (1.0f - mix) + mL[i] * mix) * g, b = (cR[i] * (1.0f - mix) + mR[i] * mix) * g;
-                outs[hpp][i] = clampv (a, -1.0f, 1.0f); outs[hpp + 1][i] = clampv (b, -1.0f, 1.0f); hpk = std::max (hpk, std::max (std::abs (a), std::abs (b)));
+                const float a = (cL[i] * (1.0f - mix) + mL[i] * mix) * g;
+                const float b = (cR[i] * (1.0f - mix) + mR[i] * mix) * g;
+                outs[hpp][i] = clampv (a, -1.0f, 1.0f);
+                outs[hpp + 1][i] = clampv (b, -1.0f, 1.0f);
+                hpk = std::max (hpk, std::max (std::abs (a), std::abs (b)));
             }
         }
-        else if (routing == 2 && mp + 1 < numOuts)
-        {   // single stereo output: L = headphone (cue/master blend, mono), R = master (mono)
+        else if (routing == 2 && layout == MasterOutputLayout::Stereo && mp + 1 < numOuts)
+        {
+            // Legacy split mode is meaningful only for a stereo master pair.
             for (int i = 0; i < n; ++i)
             {
                 const float g = hpGain.getNextValue();
-                const float h = (0.5f * (cL[i] + cR[i]) * (1.0f - mix) + 0.5f * (mL[i] + mR[i]) * mix) * g;
-                outs[mp][i] = clampv (h, -1.0f, 1.0f); outs[mp + 1][i] = 0.5f * (mL[i] + mR[i]); hpk = std::max (hpk, std::abs (h));
+                const float h = (0.5f * (cL[i] + cR[i]) * (1.0f - mix)
+                               + 0.5f * (mL[i] + mR[i]) * mix) * g;
+                outs[mp][i] = clampv (h, -1.0f, 1.0f);
+                outs[mp + 1][i] = 0.5f * (mL[i] + mR[i]);
+                hpk = std::max (hpk, std::abs (h));
             }
         }
         hpPeak.store (std::max (hpPeak.load(), hpk));
