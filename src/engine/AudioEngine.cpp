@@ -393,13 +393,6 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
 void AudioEngine::armAutoMixMuted (int deckIndex) noexcept
 {
     if (deckIndex < 0 || deckIndex >= kNumDecks) return;
-    for (auto& reference : manualCrossfadeReference)
-        reference.store (1.0f, std::memory_order_release);
-    manualRouteCurve.store ((int) std::lround (pXfCurve->get()), std::memory_order_release);
-    manualRouteReverse.store (pXfRev->get() > 0.5f ? 1 : 0, std::memory_order_release);
-    manualRouteSlope.store (pXfSlope->get(), std::memory_order_release);
-    for (int d = 0; d < kNumDecks; ++d)
-        manualRouteAssignment[d].store ((int) std::lround (dp[d].xassign->get()), std::memory_order_release);
     auto& envelope = autoMixEnvelope[deckIndex];
     autoMixScheduleSequence.fetch_add (1, std::memory_order_acq_rel);
     const auto generation = (envelope.state.load (std::memory_order_relaxed) >> 2) + 1;
@@ -480,6 +473,14 @@ void AudioEngine::primeManualGainForAutoMixRelease (int deckIndex, float gain) n
 
 void AudioEngine::releaseAutoMixToManual (const juce::String& changedParam) noexcept
 {
+    // A stop during initial priming can arrive before any envelope is armed.
+    // Do not manufacture a manual crossfader reference when no AutoMix mix
+    // actually needs to be handed back.
+    if (! autoMixEnabled.load (std::memory_order_acquire))
+    {
+        clearAutoMixAutomation();
+        return;
+    }
     const float gainA = (float) juce::jlimit (0.0, 1.0, autoMixCurrentGain (0));
     const float gainB = (float) juce::jlimit (0.0, 1.0, autoMixCurrentGain (1));
     const int assignA = (int) std::lround (params["deck1.xassign"].get());
