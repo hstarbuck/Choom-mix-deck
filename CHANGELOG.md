@@ -24,7 +24,6 @@ Notable changes to CHOOM MIX DECK are recorded here. This file preserves the det
 ### Verification
 - Implementation PR #27 merged to main at [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face).
 - Exact PR-head Windows application, self-test, UI smoke, scanner, MP3 fixture, staging, launch and relocation checks passed in [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074).
-- Mainline verification and published package details are recorded once the release workflow completes.
 
 ## v0.1.7 — AutoMix crossfader handoff repair
 
