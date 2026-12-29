@@ -122,8 +122,8 @@ MainComponent::MainComponent()
         if (err.isNotEmpty()) { toast.setText ("Audio: " + err, juce::dontSendNotification); toastTicks = 200; }
 
         // Some drivers reopen with their old stereo mask even when they expose
-        // more channels. Explicitly negotiate 8, then 6, then 2 outputs; never
-        // leave the device in a partially configured state.
+        // more channels. Negotiate the largest common even channel set first,
+        // preserving spare pairs for headphones; never leave a partial mask.
         if (auto* currentDevice = deviceManager.getCurrentAudioDevice())
         {
             const auto originalSetup = deviceManager.getAudioDeviceSetup();
