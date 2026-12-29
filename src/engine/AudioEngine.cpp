@@ -143,9 +143,10 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
     const bool autoMix = autoMixEnabled.load (std::memory_order_acquire);
     const bool autoMixPaused = autoMixHeld.load (std::memory_order_acquire);
     const std::uint64_t autoMixBlockStart = autoMixSampleClock.load (std::memory_order_acquire);
+    std::uint64_t autoMixEnvelopeSequence = autoMixScheduleSequence.load (std::memory_order_acquire);
     if (autoMix)
     {
-        const auto before = autoMixScheduleSequence.load (std::memory_order_acquire);
+        const auto before = autoMixEnvelopeSequence;
         if ((before & 1u) == 0u)
         {
             AutoMixEnvelopeSnapshot next[kNumDecks];
@@ -157,8 +158,11 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
                 next[d].fadeIn = autoMixEnvelope[d].fadeIn.load (std::memory_order_relaxed);
             }
             const auto after = autoMixScheduleSequence.load (std::memory_order_acquire);
-            if (before == after)
+            if (before == after && (after & 1u) == 0u)
+            {
+                autoMixEnvelopeSequence = after;
                 for (int d = 0; d < kNumDecks; ++d) autoMixCached[d] = next[d];
+            }
         }
     }
     for (int c = 0; c < numOuts; ++c)
@@ -236,7 +240,12 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
                 {
                     fade = endpoint;
                     envelope.phase = 2;
-                    autoMixEnvelope[d].phase.store (2, std::memory_order_release);
+                    // A new transition may be published while this block is
+                    // rendering. Never let completion from the old snapshot
+                    // overwrite the newly scheduled envelope.
+                    if (autoMixScheduleSequence.load (std::memory_order_acquire) == autoMixEnvelopeSequence
+                        && (autoMixEnvelopeSequence & 1u) == 0u)
+                        autoMixEnvelope[d].phase.store (2, std::memory_order_release);
                 }
                 else
                 {
