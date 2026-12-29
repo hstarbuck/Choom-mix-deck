@@ -125,7 +125,7 @@ class HumanEvaluationTests(unittest.TestCase):
         responses = self.root / "responses.jsonl"
         responses.write_text(json.dumps({
             "ballot_id": ballot_id, "listener_id": "listener", "choice": []
-        }) + "\\n", encoding="utf-8")
+        }) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "choice must be"):
             summarize_votes(self.ballots, responses)
 
@@ -147,7 +147,7 @@ class HumanEvaluationTests(unittest.TestCase):
         key.write_text(json.dumps({
             "ballot_id": "b1", "comparison_group": "g",
             "left_candidate_id": "A", "right_candidate_id": "B"
-        }) + "\\n", encoding="utf-8")
+        }) + "\n", encoding="utf-8")
         rankings.write_text("".join(json.dumps({
             "candidate_id": candidate,
             "scores": {"B1": 0.8, "B2": 0.5},
@@ -155,9 +155,9 @@ class HumanEvaluationTests(unittest.TestCase):
             "abstentions": {"B1": False, "B2": False},
             "coverage": {"B1": 1.0, "B2": 1.0},
             "confidence": 0.9,
-        }) + "\\n" for candidate, rank1, rank2 in (("A", 1, 2), ("B", 2, 1))),
+        }) + "\n" for candidate, rank1, rank2 in (("A", 1, 2), ("B", 2, 1))),
             encoding="utf-8")
-        responses.write_text("".join(json.dumps(row) + "\\n" for row in [
+        responses.write_text("".join(json.dumps(row) + "\n" for row in [
             {"ballot_id": "b1", "listener_id": "l1", "choice": "left"},
             {"ballot_id": "b1", "listener_id": "l2", "choice": "tie"},
         ]), encoding="utf-8")
@@ -173,15 +173,15 @@ class HumanEvaluationTests(unittest.TestCase):
         key.write_text(json.dumps({
             "ballot_id": "b1", "comparison_group": "g",
             "left_candidate_id": "A", "right_candidate_id": "B"
-        }) + "\\n", encoding="utf-8")
+        }) + "\n", encoding="utf-8")
         rankings.write_text("".join(json.dumps({
             "candidate_id": candidate, "scores": {"B1": None},
             "ranks": {"B1": rank}, "abstentions": {"B1": True},
             "coverage": {"B1": 0.2}, "confidence": 0.2,
-        }) + "\\n" for candidate, rank in (("A", None), ("B", 1))), encoding="utf-8")
+        }) + "\n" for candidate, rank in (("A", None), ("B", 1))), encoding="utf-8")
         responses.write_text(json.dumps({
             "ballot_id": "b1", "listener_id": "l1", "choice": "left"
-        }) + "\\n", encoding="utf-8")
+        }) + "\n", encoding="utf-8")
         result = evaluate_human_preferences(key, responses, rankings)
         self.assertEqual(result["strategies"]["B1"]["unranked_votes"], 1)
         self.assertIsNone(result["strategies"]["B1"]["pairwise_agreement"])
@@ -193,15 +193,15 @@ class HumanEvaluationTests(unittest.TestCase):
         key.write_text(json.dumps({
             "ballot_id": "b1", "comparison_group": "g",
             "left_candidate_id": "A", "right_candidate_id": "B"
-        }) + "\\n", encoding="utf-8")
+        }) + "\n", encoding="utf-8")
         rankings.write_text("".join(json.dumps({
             "candidate_id": candidate, "scores": {"B1": 1.0},
             "ranks": {"B1": rank}, "abstentions": {"B1": False},
             "coverage": {"B1": 1.0}, "confidence": 0.9,
-        }) + "\\n" for candidate, rank in (("A", 1), ("B", 2))), encoding="utf-8")
+        }) + "\n" for candidate, rank in (("A", 1), ("B", 2))), encoding="utf-8")
         responses.write_text(json.dumps({
             "ballot_id": "unknown", "listener_id": "l1", "choice": "left"
-        }) + "\\n", encoding="utf-8")
+        }) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "unknown ballot"):
             evaluate_human_preferences(key, responses, rankings)
 
