@@ -4,6 +4,8 @@
 - AutoMix STOP, takeover, and end-of-crate release now transfer the live envelope balance into the manual channel strips before automation is cleared, preventing the crossfader's resting position from muting the incoming programme.
 - Headphone level, headphone cue/master mix, and PFL cue changes no longer trigger AutoMix manual takeover.
 - Audio-thread envelope completion is guarded against stale schedule snapshots overwriting a newly published transition.
+- Manual track loading now refuses to replace a playing deck, and automatic deck selection chooses the non-playing deck or asks the user to stop one when both are running.
+- Repeated audio-thread requests for an already-queued paged-audio cache page no longer wake the decoder scheduler again.
 
 # Changelog
 
