@@ -223,6 +223,8 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         const float f = q.fader->get();
         // AutoMix owns the crossfader routing while active, but still respects
         // each channel fader. The automation multiplier is evaluated per sample.
+        if (! autoMix && autoMixManualGainPending[d].exchange (false, std::memory_order_acq_rel))
+            s.gain.setCurrentAndTargetValue (autoMixManualGain[d].load (std::memory_order_acquire));
         s.gain.setTargetValue ((autoMix ? 1.0f : xg) * f * f);
         float* mL = masterBus.getWritePointer (0); float* mR = masterBus.getWritePointer (1);
         auto envelope = autoMixCached[d];
@@ -440,6 +442,13 @@ void AudioEngine::clearAutoMixAutomation() noexcept
         const auto generation = (envelope.state.load (std::memory_order_relaxed) >> 2) + 1;
         envelope.state.store (generation << 2, std::memory_order_release);
     }
+}
+
+void AudioEngine::primeManualGainForAutoMixRelease (int deckIndex, float gain) noexcept
+{
+    if (deckIndex < 0 || deckIndex >= kNumDecks) return;
+    autoMixManualGain[deckIndex].store (clampv (gain, 0.0f, 1.0f), std::memory_order_release);
+    autoMixManualGainPending[deckIndex].store (true, std::memory_order_release);
 }
 
 float AudioEngine::autoMixGainAtSample (int deckIndex, std::uint64_t sample) noexcept
