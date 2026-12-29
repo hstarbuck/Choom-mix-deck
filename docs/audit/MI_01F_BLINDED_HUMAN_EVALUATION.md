@@ -76,3 +76,10 @@ python -m tools.mi01.human_eval evaluate --key restricted-key.jsonl --responses 
 ```
 
 The report gives, per strategy, decisive votes, correctly ordered votes, pairwise agreement, and votes for which the strategy abstained. Ties are counted separately and do not enter the decisive denominator. This is descriptive agreement on the collected sample only; it is not a significance test or a population preference estimate. Preserve the identity key and do not tune weights on the same responses used for final evaluation.
+
+
+## CHOOM render integration boundary
+
+The current ballot tool deliberately accepts already-rendered WAVs and does not claim to produce them. Repository inspection confirms a viable production-engine foundation: `AudioEngine::renderOffline()` drives the same `processBlock()` path without an audio device; `tests/Selftest.cpp` already exercises this path for mixer/crossfader behavior, AutoMix automation and recording. `testRecording()` writes a WAV and checks that decoded samples match the offline engine output. `DeckEngine::loadTrack()`, `setGrid()`, `Cmd::AutoMixPrime` and `AudioEngine::scheduleAutoMixTransition()` provide the relevant deck/transition primitives.
+
+This is not yet a manifest-driven renderer. Before using rendered clips for preference claims, a dedicated headless exporter must be implemented and tested for: correct cue/start positions; identical master, EQ, fader and crossfader settings across candidates; exact fade start/duration; deterministic sample rate and output format; source-file immutability; output hash/manifest integrity; and safe handling of paged tracks (or an explicit fail-closed limitation). The renderer must use the actual engine path, not a parallel Python approximation. No production UI or real-time callback changes are required for this research exporter.
