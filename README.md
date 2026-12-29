@@ -25,11 +25,18 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 
 ## Download the Windows build
 
-The v0.1.5 Windows x64 release is being prepared from the merged surround-output release candidate. Once the tag-triggered package is published, the direct Windows ZIP and SHA-256 will be listed here and on the [v0.1.5 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5). Previous releases remain available from the [GitHub Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases).
+The latest published Windows x64 release is **v0.1.5** (29 December 2026). Download the [v0.1.5 Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.5/CHOOM-MIX-DECK-Windows-x64-v0.1.5.zip) from the [v0.1.5 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5). This is a regular GitHub release, not a pre-release. The ZIP is 45,742,303 bytes; SHA-256: `aa7360e086dc32c49f584944e8305fa708548d13ecf2951abb195ac8e9407ea2`.
+
+1. Download the **Windows x64 ZIP**.
+2. Extract the complete folder.
+3. Run **CHOOM MIX DECK.exe** from the extracted folder.
+4. Keep the executable and its accompanying files together, particularly ffmpeg.exe and the bundled third-party notices.
+
+The published distribution is a ZIP package, not a signed installer. Previous releases remain available from the [GitHub Releases page](https://github.com/hstarbuck/Choom-mix-deck/releases).
 
 ## Project and source status
 
-The canonical project version is **0.1.5** (see VERSION). This release adds selectable stereo, 5.1 and 7.1 master speaker-fill output to the v0.1.4 reliability baseline. The Windows Release build, application self-test, UI smoke test, staged-package launch/relocation checks and Linux standalone suite passed on the exact surround implementation candidate in [CI run #52438836579](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52438836579).
+The canonical project version is **0.1.5** (see VERSION). v0.1.5 is published and merged to main at [commit 0df3a4a](https://github.com/hstarbuck/Choom-mix-deck/commit/0df3a4ab7c7dca1d782df333ec92df14fd0739eb). The post-merge [CI run #607](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52447920339) passed Windows Release, application self-test, UI smoke, MSVC policy/scanner, MP3 fixtures, staged-package launch and relocation, package verification, and Linux standalone tests. The same workflow published the Windows ZIP and checksum on the [v0.1.5 release page](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5).
 
 See [CHANGELOG.md](CHANGELOG.md) for release history, [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for verification boundaries, and [docs/SURROUND_AUDIO.md](docs/SURROUND_AUDIO.md) for speaker layout and setup guidance.
 
@@ -149,4 +156,4 @@ The application includes configurable keyboard shortcuts and an in-app shortcut 
 
 The application uses **JUCE 8.0.9**. Review the [JUCE licence](https://juce.com/legal/juce-licence/) before redistributing builds, particularly for closed-source distribution.
 
-The published Windows v0.1.3 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes --enable-gpl and --enable-version3, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under licenses/ffmpeg/ and summarised in THIRD_PARTY_NOTICES.txt inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.
+The published Windows v0.1.5 release bundles FFmpeg 9.1 as a separate executable. The tested build configuration includes --enable-gpl and --enable-version3, so this bundled FFmpeg build is distributed under GPLv3 terms. Its third-party licence and notice files are included under licenses/ffmpeg/ and summarised in THIRD_PARTY_NOTICES.txt inside the ZIP. Review those materials and the applicable GPL obligations before redistributing the package. This does not change the MIT licence for CHOOM MIX DECK's own project code.
