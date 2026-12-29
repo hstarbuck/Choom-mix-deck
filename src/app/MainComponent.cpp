@@ -195,10 +195,37 @@ void MainComponent::audioDeviceIOCallbackWithContext (const float* const*, int, 
 void MainComponent::loadToDeck (int deck, const juce::File& f)
 {
     if (deck < 0)
-    {   // pick an empty deck, else a stopped deck, else A
-        deck = 0;
-        if (decks[0]->engine.status.loaded.load() || decks[0]->loadStatus() != 0) { if (! decks[1]->engine.status.loaded.load()) deck = 1; else if (decks[0]->engine.status.playing.load() && ! decks[1]->engine.status.playing.load()) deck = 1; }
+    {
+        const bool playingA = decks[0]->engine.status.playing.load (std::memory_order_acquire);
+        const bool playingB = decks[1]->engine.status.playing.load (std::memory_order_acquire);
+        if (playingA && playingB)
+        {
+            toast.setText ("Both decks are playing. Stop one before loading another track.", juce::dontSendNotification);
+            toastTicks = 180;
+            return;
+        }
+        if (playingA) deck = 1;
+        else if (playingB) deck = 0;
+        else if (! decks[0]->engine.status.loaded.load (std::memory_order_acquire)
+                 && decks[0]->loadStatus() == 0) deck = 0;
+        else if (! decks[1]->engine.status.loaded.load (std::memory_order_acquire)
+                 && decks[1]->loadStatus() == 0) deck = 1;
+        else deck = 0;
     }
+
+    if (deck < 0 || deck >= kNumDecks) return;
+    if (decks[deck]->engine.status.playing.load (std::memory_order_acquire))
+    {
+        toast.setText ("Deck " + juce::String (deck + 1) + " is playing. Stop it before replacing its track.",
+                       juce::dontSendNotification);
+        toastTicks = 180;
+        return;
+    }
+
+    const auto state = autoMixState.state();
+    if (state != AutoMixState::Off && state != AutoMixState::Stopped
+        && state != AutoMixState::Fault && state != AutoMixState::ManualTakeover)
+        autoMixTakeover();
     decks[deck]->loadFile (f);
 }
 
