@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHOOM — Track Identity Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#090c12;--ink:#e9f0f7;--muted:#82909e;--line:#283443;--hot:#ffb454;--cyan:#65d9e8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1b2937 0%,#090c12 55%);color:var(--ink);font:14px/1.45 Inter,Segoe UI,sans-serif;min-height:100vh}
+main{max-width:1440px;margin:auto;padding:26px clamp(16px,3vw,42px) 44px}.eyebrow{color:var(--hot);letter-spacing:.2em;font-size:11px;font-weight:800}.top{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap}.top h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.05em;margin:5px 0}.top p{color:var(--muted);max-width:600px;margin:0}.tag{border:1px solid #665038;color:#ffd09b;border-radius:99px;padding:7px 12px;font-size:11px;letter-spacing:.12em}
+.trackhead{display:flex;justify-content:space-between;gap:20px;align-items:center;margin:34px 0 12px}.identity{display:flex;gap:14px;align-items:center}.cover{width:58px;height:58px;border-radius:13px;background:linear-gradient(145deg,#f4b15f,#5b304f 55%,#162b45);box-shadow:0 12px 35px #0008;position:relative;overflow:hidden}.cover:after{content:"";position:absolute;inset:12px;border:1px solid #fff8;border-radius:50%;box-shadow:0 0 0 5px #fff2,0 0 0 11px #fff1}.identity h2{margin:0;font-size:21px}.identity small{color:var(--muted)}.stats{display:flex;gap:22px;color:var(--muted);font-variant-numeric:tabular-nums}.stats b{color:var(--ink);display:block;font-size:17px}
+.stage{border:1px solid #293747;border-radius:22px;background:linear-gradient(160deg,#111b27,#0a1018 72%);padding:12px;box-shadow:0 24px 80px #0007;position:relative}.stage:before{content:"";position:absolute;inset:0;border-radius:22px;pointer-events:none;background:linear-gradient(115deg,#fff08,transparent 30%,transparent 70%,#66d9e808)}canvas{display:block;width:100%;height:min(52vw,480px);min-height:290px;cursor:crosshair;border-radius:14px}.legend{display:flex;justify-content:space-between;color:#718293;font-size:11px;padding:8px 10px 2px;letter-spacing:.1em}.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0}.button{border:1px solid #3a4a5a;background:#172431;color:var(--ink);padding:10px 15px;border-radius:10px;cursor:pointer;font-weight:700}.button.primary{background:var(--hot);color:#17110a;border-color:var(--hot)}.button:hover{filter:brightness(1.15)}label{color:var(--muted);display:flex;align-items:center;gap:10px;margin-left:auto}input{accent-color:var(--hot)}.cue{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 24px}.cue span{border:1px solid #354657;border-radius:8px;padding:6px 10px;color:#b5c4d0;font-size:12px}.cue strong{color:var(--hot)}.note{border-left:2px solid var(--hot);padding:10px 15px;color:#aab7c2;background:#ffffff06;max-width:850px}.note b{color:var(--ink)}
+</style></head><body><main>
+<div class="top"><div><div class="eyebrow">CHOOM / EXPERIMENT 01</div><h1>Track Identity</h1><p>A track is not a card containing metadata. It is a continuous musical object with its own shape, structure, memory and behaviour.</p></div><div class="tag">SYNTHETIC AUDIO STUDY · NOT CONNECTED TO THE ENGINE</div></div>
+<div class="trackhead"><div class="identity"><div class="cover"></div><div><h2>Glass Current</h2><small>North Arcade · Fictional track / identity study</small></div></div><div class="stats"><div><b>124.0</b>BPM</div><div><b>06:18</b>Duration</div><div><b>F♯m</b>Key</div></div></div>
+<section class="stage"><canvas id="scene" aria-label="Interactive track identity visualisation"></canvas><div class="legend"><span>INTRO</span><span>BUILD</span><span>DROP</span><span>BREAK</span><span>RETURN</span><span>OUTRO</span></div></section>
+<div class="controls"><button class="button primary" id="play">Ⅱ Pause</button><button class="button" id="cue">＋ Drop cue</button><button class="button" id="reset">↺ Reset view</button><label>Structure scale <input id="scale" type="range" min="1" max="3" step=".01" value="1"></label></div>
+<div class="cue" id="cues"><span><strong>01</strong> Opening · 00:00</span><span><strong>02</strong> First lift · 01:04</span><span><strong>03</strong> Main body · 02:08</span><span><strong>04</strong> Breakdown · 04:12</span></div>
+<div class="note"><b>Try this:</b> click anywhere on the track body to move through its time. Drop cues at meaningful moments. Zoom into a passage. The track should remain recognisably itself at every scale — not dissolve into a generic waveform strip.</div>
+</main>
+<script>
+const c=document.getElementById('scene'),ctx=c.getContext('2d'),play=document.getElementById('play'),scale=document.getElementById('scale'),cueBtn=document.getElementById('cue'),cues=document.getElementById('cues');
+let t=.22,running=true,zoom=1,marks=[0,.17,.34,.67],last=performance.now();
+const phases=[.10,.18,.42,.17,.32,.12];
+function resize(){const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*d;c.height=h*d;ctx.setTransform(d,0,0,d,0,0)}
+function amp(x){let p=x*6,section=Math.floor(p),local=p-section;let base=[.22,.38,.82,.16,.58,.20][section]||.2;let pulse=Math.pow(Math.max(0,Math.sin(local* Math.PI*16)),5);return .08+base*(.25+.75*Math.abs(Math.sin(local*18+section)))*(.55+.45*pulse)}
+function draw(now){const w=c.clientWidth,h=c.clientHeight;ctx.clearRect(0,0,w,h);let g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'#172a39');g.addColorStop(.55,'#101b28');g.addColorStop(1,'#0b1119');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ctx.strokeStyle='#9eb6c014';ctx.lineWidth=1;for(let y=30;y<h;y+=42){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+const left=32,right=w-24,mid=h*.54,span=(right-left)*zoom,offset=t*span*.18;
+ctx.save();ctx.beginPath();ctx.rect(left,15,right-left,h-30);ctx.clip();
+let points=[];for(let i=0;i<=800;i++){let x=i/800,xx=left+x*span-offset;let a=amp(x);let wobble=Math.sin(x*94)*.035+Math.sin(x*221)*.018;points.push([xx,mid-(a+wobble)*(h*.40)])}
+let grad=ctx.createLinearGradient(0,mid-h*.4,0,mid+h*.4);grad.addColorStop(0,'#ffca7a');grad.addColorStop(.48,'#ff9b5d');grad.addColorStop(1,'#6dd7e5');
+ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));for(let i=points.length-1;i>=0;i--)ctx.lineTo(points[i][0],mid+(mid-points[i][1])*.72);ctx.closePath();ctx.fillStyle=grad;ctx.globalAlpha=.16;ctx.fill();ctx.globalAlpha=1;
+ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.strokeStyle='#ffbd72';ctx.lineWidth=2.4;ctx.shadowBlur=18;ctx.shadowColor='#ff9c54';ctx.stroke();ctx.shadowBlur=0;
+for(let i=0;i<6;i++){let x=left+(i/6)*span-offset;ctx.fillStyle='#d5e2ed17';ctx.fillRect(x,18,1,h-36)}
+marks.forEach((m,i)=>{let x=left+m*span-offset;if(x>left&&x<right){ctx.strokeStyle=i<4?'#6dd7e8':'#ffbd72';ctx.setLineDash([4,7]);ctx.beginPath();ctx.moveTo(x,24);ctx.lineTo(x,h-25);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#eaf6fa';ctx.fillRect(x-3,24,6,6)}});
+ctx.restore();
+let px=left+t*(right-left);ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(px,12);ctx.lineTo(px,h-12);ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px,mid,5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f4c17f';ctx.font='11px Segoe UI';ctx.fillText('PLAYHEAD',Math.min(px+9,right-68),18);
+ctx.fillStyle='#b4c5d2';ctx.font='12px Segoe UI';ctx.fillText(String(Math.floor(t*378/60)).padStart(2,'0')+':'+String(Math.floor(t*378)%60).padStart(2,'0'),left, h-12);
+if(running){let dt=Math.min(.05,(now-last)/1000);t=(t+dt/378)%1}last=now;requestAnimationFrame(draw)}
+c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect();t=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))});
+play.onclick=()=>{running=!running;play.textContent=running?'Ⅱ Pause':'▶ Play'};
+scale.oninput=()=>zoom=Number(scale.value);
+document.getElementById('reset').onclick=()=>{zoom=1;scale.value=1;t=0;marks=[0,.17,.34,.67];renderCues()};
+function renderCues(){cues.innerHTML='';marks.forEach((m,i)=>{let s=document.createElement('span');s.innerHTML='<strong>'+String(i+1).padStart(2,'0')+'</strong> Cue · '+String(Math.floor(m*378/60)).padStart(2,'0')+':'+String(Math.floor(m*378)%60).padStart(2,'0');cues.append(s)})}
+cueBtn.onclick=()=>{marks.push(t);marks.sort((a,b)=>a-b);renderCues()};
+new ResizeObserver(resize).observe(c);resize();requestAnimationFrame(draw);
+</script></body></html>
