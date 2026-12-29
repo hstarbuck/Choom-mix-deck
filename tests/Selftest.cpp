@@ -1446,10 +1446,12 @@ void testMi01FEngineRenderedTransition()
         && engine.autoMixFadeFinished (1)
         && engine.autoMixCurrentGain (0) < 1.0e-8
         && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-8;
+    const bool recordingIntegrity = recordingStarted && engine.recordingDropoutCount() == 0
+        && std::abs (engine.recordedSeconds() - 2.5) < 0.03;
 
     check (incomingHeldAtCue && mutedBeforeTransition && scheduled,
         "MI-01F engine render: incoming deck is primed at its cue, muted, then released by the real transition scheduler");
-    check (recordingStarted && durationValid && bothChannelsAudible && envelopesCompleted,
+    check (recordingIntegrity && durationValid && bothChannelsAudible && envelopesCompleted,
         "MI-01F engine render: production AudioEngine renders a completed stereo AutoMix transition to a readable WAV",
         "duration=" + juce::String (reader ? (double) reader->lengthInSamples / SR : 0.0, 3)
             + " s; OUT=" + juce::String (engine.autoMixCurrentGain (0), 3)
