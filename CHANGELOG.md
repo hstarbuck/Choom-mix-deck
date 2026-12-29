@@ -1,3 +1,22 @@
+## v0.1.7 — AutoMix crossfader handoff repair
+
+**Release candidate prepared 29 December 2026.** This focused follow-up corrects the manual-mixer regression introduced by the v0.1.6 handoff fix.
+
+### Fixed
+- AutoMix STOP, TAKE OVER and end-of-crate release now return control to the physical crossfader without rewriting the user's A/B deck assignments to THRU.
+- The handoff places the crossfader at the position that reproduces the live AutoMix envelope balance for the selected crossfader curve, including reversed deck assignments and reverse mode.
+- A direct crossfader takeover respects the position chosen by the user and compensates channel-strip gain for the actual routing; direct channel-fader gestures are likewise preserved.
+- Channel-strip smoothers are primed to the resulting manual gain to avoid a handoff jump.
+
+### Regression coverage
+- Tests exercise the same `AudioEngine::releaseAutoMixToManual` function called by the application.
+- Coverage includes normal and reversed A/B assignments, linear crossfader curve, direct crossfader takeover, preserved routing and compensated strip gains.
+
+### Verification
+- PR #24 merged to main at [7e5b875](https://github.com/hstarbuck/Choom-mix-deck/commit/7e5b875e595772dbc5db9ddf203b331a0589bd00).
+- Exact PR-head CI run [#629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed the Windows Release build, application self-test, UI smoke test, MSVC standalone tests, generated-MP3 fixtures, staged-package launch, relocation and ZIP verification, plus Linux plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer tests.
+- CI verifies build and automated behaviour; it cannot replace a live physical mixer test. The v0.1.6 release remains affected by the crossfader handoff regression; use v0.1.7 for the correction.
+
 ## v0.1.6 — AutoMix continuity and deck safety
 
 **Release candidate prepared 29 December 2026.** This patch addresses a programme-audio continuity defect in AutoMix manual release and adds focused deck and paged-audio safety improvements.

@@ -4,15 +4,22 @@ This is the repository's canonical record of implemented behaviour, evidence and
 
 ## Version and release status
 
-- The root VERSION file declares **0.1.6**.
+- The root VERSION file declares **0.1.7**.
 - v0.1.5 adds stereo, 5.1 and 7.1 speaker-fill output to the v0.1.4 reliability baseline.
 - Post-merge mainline [CI run #52447920339](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52447920339) passed Windows Release, application self-tests, UI smoke, MSVC policy/scanner, MP3 fixtures, staged-package launch/relocation and Linux standalone tests.
 - Maintainer manual playback testing has confirmed surround output on the target setup. This is separate from CI, which has no physical audio interface. A physical 7.1 speaker test is not claimed unless performed on a genuine 7.1 setup.
 - Published regular Windows x64 release: [v0.1.5](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5). The ZIP is 45,742,303 bytes; SHA-256: `aa7360e086dc32c49f584944e8305fa708548d13ecf2951abb195ac8e9407ea2`. The Windows package is a ZIP, not a signed installer.
 
+## v0.1.7 AutoMix crossfader handoff repair
+
+- AutoMix STOP, manual TAKE OVER and end-of-crate release preserve the user's A/B deck assignments and return control to the physical crossfader.
+- The release handoff maps the live envelope balance to the selected crossfader curve, including reversed assignments and reverse mode. Direct crossfader and channel-fader gestures are respected and compensated for actual routing.
+- Regression tests call the same AudioEngine release function used by MainComponent and cover normal/reversed assignments, linear curve and direct crossfader takeover.
+- PR #24 merged to main at [7e5b875](https://github.com/hstarbuck/Choom-mix-deck/commit/7e5b875e595772dbc5db9ddf203b331a0589bd00). Exact PR-head [CI run #629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed Windows Release, app self-test, UI smoke, MSVC tests, MP3 fixtures, staged launch/relocation/package verification and Linux plain, TSan and ASan/UBSan.
+
 ## v0.1.6 AutoMix continuity and deck safety
 
-- AutoMix STOP, manual TAKE OVER and end-of-crate release transfer the current per-deck envelope gains to the manual channel strips and set both channel assignments to THRU. This preserves the programme balance independently of the physical crossfader position.
+- AutoMix release transferred envelope gains into manual channel strips and rewrote both deck assignments to THRU. That preserved programme level but disabled physical crossfader control after release; this regression is corrected in v0.1.7.
 - Headphone level, headphone cue/master mix and PFL cue are monitor controls and do not trigger AutoMix takeover.
 - Envelope completion uses a generation-tagged atomic state so an audio-thread completion from an older transition cannot complete a newer schedule.
 - Manual loading refuses to replace a playing deck. Automatic loading chooses the non-playing deck and reports when both decks are occupied or loading.
