@@ -2,7 +2,7 @@
 
 **Status:** movable workspace, versioned geometry persistence and cross-surface track drag-and-drop implemented on main.
 **Foundation milestone:** v0.1.2 source, merged by [PR #4](https://github.com/hstarbuck/Choom-mix-deck/pull/4), merge commit [398f541](https://github.com/hstarbuck/Choom-mix-deck/commit/398f5412423916308f1e62e97b8c777bc07113ae).
-**Persistence and drag/drop milestone:** v0.1.8 source, merged by [PR #27](https://github.com/hstarbuck/Choom-mix-deck/pull/27), main commit [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face).
+**Persistence and drag/drop milestone:** published in [v0.1.8](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8), source commit [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face) with release-preparation commit [c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5).
 **Scope:** UI workspace and track interaction; no deck/audio component recreation or DSP changes.
 
 This document began as the experimental design contract for the workspace. The initial implementation is now on main. The sections below distinguish delivered behaviour from the remaining roadmap; planned docking/persistence features must not be read as implemented.
@@ -58,7 +58,7 @@ The original design principles remain relevant to future work:
 
 ## 4. Verification and acceptance
 
-The v0.1.2 candidate passed Windows and Linux CI in [run #258](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50191150766). The maintainer's manual Windows checks verified playback continuity during panel/group movement, title-strip-only dragging and grouping. The v0.1.8 implementation adds versioned layout serialization and automated payload/audio-handoff regressions; CI compiles and smoke-tests the UI but does not simulate the full mouse-driven drag/drop workflow. Manual interaction acceptance remains outstanding.
+The v0.1.2 candidate passed Windows and Linux CI in [run #258](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50191150766). The maintainer's manual Windows checks verified playback continuity during panel/group movement, title-strip-only dragging and grouping. The v0.1.8 release adds versioned layout serialization and automated payload/audio-handoff regressions; release CI compiles and smoke-tests the UI but does not simulate the full mouse-driven drag/drop workflow. Manual interaction acceptance remains outstanding.
 
 CI compile/smoke evidence is not a substitute for interactive manual testing. Future workspace slices should add deterministic model tests and UI tests for minimum sizes, invalid geometry, persistence migration, multi-monitor/DPI restoration, keyboard accessibility, cancellation and shutdown during gestures.
 

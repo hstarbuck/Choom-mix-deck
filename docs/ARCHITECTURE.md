@@ -49,6 +49,7 @@ The v0.1.6 implementation transferred gain to strip faders but rewrote deck assi
 - `resized` applies the default arrangement only when no complete saved layout has been restored. Subsequent resizes clamp saved/free-placed panels into the visible workspace rather than rebuilding their positions. Field mode overlays Living Field without changing panel geometry.
 - `TrackDrag.h` defines a shared single/multi-track payload used by Library table selections, Living Field tiles, AutoMix queue rows and deck title strips. Decks accept track payloads and external audio-file drops; AutoMix inserts/reorders payload tracks in the selected crate and saves the resulting order.
 - Drag/drop UI interactions are not fully automated by the current UI smoke test. Payload parsing and AutoMix audio handoff are covered by self-tests; actual pointer interactions remain manual acceptance.
+- The v0.1.8 release was built and published by mainline [CI run #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598), which passed Windows and Linux verification.
 
 ## Platter model (DeckEngine::render)
 

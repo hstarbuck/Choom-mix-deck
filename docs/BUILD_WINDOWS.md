@@ -33,14 +33,14 @@ The generated executable is a development build. It is not the same as the verif
 
 ## Current release
 
-The current source version is 0.1.8. The latest published regular release remains [CHOOM MIX DECK v0.1.7](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7) until the v0.1.8 release workflow completes.
+The current source version and latest published regular release are both 0.1.8: [CHOOM MIX DECK v0.1.8](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8), published 29 December 2026.
 
-- Asset: [CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.7/CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip)
-- Size: 45,745,902 bytes
-- SHA-256: `85c1a41507cc5ec7c1a12b91eeb00965261e60241c080c739f9162a76011a8e6`
-- Checksum sidecar: [download .sha256](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.7/CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip.sha256)
-- Release workflow: [run #633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472), completed successfully.
-- Tag target: [56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).
+- Asset: [CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.8/CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip)
+- Size: 45,752,063 bytes
+- SHA-256: `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`
+- Checksum sidecar: [download .sha256](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.8/CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip.sha256)
+- Release workflow: [run #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598), completed successfully.
+- Tag target: [c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5).
 
 The release is a ZIP package, not a signed installer. Extract the complete ZIP and run `CHOOM MIX DECK.exe` from the extracted folder. Keep the bundled files together.
 
@@ -64,7 +64,7 @@ The Windows application uses JUCE's WASAPI and DirectSound backends. ASIO is opt
 
 ## Versioning and release integrity
 
-The root `VERSION` file is the canonical source and currently contains `0.1.8`. CMake passes it into the native application's version metadata. Windows CI validates the version and the release workflow publishes the versioned ZIP when the matching release-preparation commit reaches main. The generated ZIP and checksum filenames include the version; `BUILD_INFO.txt` records the version and source commit.
+The root `VERSION` file is the canonical source and currently contains `0.1.8`. CMake passes it into the native application's version metadata. The v0.1.8 release workflow validated the matching version, built and tested the application, and published the versioned ZIP. The generated ZIP and checksum filenames include the version; `BUILD_INFO.txt` records the version and source commit.
 
 Published tags and release assets are fixed snapshots. Do not move a published tag or replace an existing release asset. A correction requires a new version and release. A repository version number alone is not proof of publication; confirm the matching GitHub Release and uploaded assets.
 

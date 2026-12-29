@@ -1,13 +1,12 @@
 # CHOOM MIX DECK — engineering and release status
 
 **Current source version:** `0.1.8` (root `VERSION` file).  
-**Latest published release:** [v0.1.7 Windows x64](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7), published 29 December 2026 as a regular release.  
-**Latest published release commit:** [56a5990a409b684b86c540d0f4c9677503656bbb](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).  
-**Current v0.1.8 mainline commit:** [95e6b3453873130057b8d3f4d8c38c74f565face](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face).  
-**Release workflow:** [run #633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472), completed successfully.  
-**Windows package:** 45,745,902 bytes; SHA-256 `85c1a41507cc5ec7c1a12b91eeb00965261e60241c080c739f9162a76011a8e6`.
+**Latest published release:** [v0.1.8 Windows x64](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8), published 29 December 2026 as a regular release.  
+**Latest published release commit:** [c03421f65c97db11197e5fb74b56d301e71e38f5](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5).  
+**Release workflow:** [run #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598), completed successfully.  
+**Windows package:** 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
 
-## Current release: v0.1.7 AutoMix crossfader handoff
+## Historical release: v0.1.7 AutoMix crossfader handoff
 
 PR #24 ([crossfader handoff repair](https://github.com/hstarbuck/Choom-mix-deck/pull/24)) merged to main as [7e5b875](https://github.com/hstarbuck/Choom-mix-deck/commit/7e5b875e595772dbc5db9ddf203b331a0589bd00). Release-preparation PR #25 merged as commit [56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).
 
@@ -24,20 +23,23 @@ Exact PR-head [CI run #629](https://github.com/hstarbuck/Choom-mix-deck/actions/
 
 Automated tests validate the handoff logic and release package. They do not replace a live physical crossfader test during AutoMix on the user's audio device. Do not claim that manual hardware acceptance has occurred until it is reported.
 
-## v0.1.8 mainline implementation
+## Current release: v0.1.8 workspace, AutoMix handoff and drag/drop
 
-PR #27 ([workspace persistence, AutoMix crossfader continuity and track drag/drop](https://github.com/hstarbuck/Choom-mix-deck/pull/27)) merged to main at [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face). The root `VERSION` is now 0.1.8; the latest published release remains v0.1.7 until the release-preparation push publishes the matching package.
+PR #27 ([workspace persistence, AutoMix crossfader continuity and track drag/drop](https://github.com/hstarbuck/Choom-mix-deck/pull/27)) merged to main at [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face). Release-preparation PR #28 merged at [c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5), and the regular v0.1.8 release was published successfully.
 
 - All ten panel bounds, collapsed state and expanded height are persisted in versioned application state. Switching between main CHOOM and Living Field no longer rebuilds the default panel layout; window resize clamps free-placed panels back into view.
 - The physical crossfader no longer moves to an automatically solved endpoint when AutoMix releases control. The current routed gain becomes the unity reference at handoff, preserving programme level at the slider's existing position; the crossfader remains live for manual fades. Routing/curve/slope/reverse changes restore normal manual routing.
 - A shared drag payload connects Library table multi-selection, Living Field tiles, AutoMix queue rows and deck title strips. AutoMix queue insertion/reordering persists to the selected crate; decks accept Library/AutoMix payloads and external audio files.
-- Exact PR-head [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed Windows application build, self-tests (including audio-level continuity), real-window UI smoke, scanner, MP3 fixtures, staging, launch, relocation and package checks. Mainline verification is tracked separately.
+- Exact PR-head [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed Windows application build, self-tests (including audio-level continuity), real-window UI smoke, scanner, MP3 fixtures, staging, launch, relocation and package checks.
+- Tag-triggered mainline [release workflow #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed Windows and Linux verification and published the regular v0.1.8 release.
+- Published Windows ZIP: 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
 - Automated UI smoke does not simulate mouse-driven drag/drop. Manual pointer interaction and live crossfader/AutoMix listening remain acceptance checks.
 
 ## Recent release lineage
 
 | Version | Date | Scope |
 |---|---|---|
+| [v0.1.8](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8) | 29 Dec 2026 | Persistent workspace, anchored AutoMix crossfader handoff and track drag/drop |
 | [v0.1.7](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7) | 29 Dec 2026 | AutoMix-to-manual crossfader handoff repair |
 | [v0.1.6](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.6) | 29 Dec 2026 | AutoMix continuity and deck loading/paged-audio safety; crossfader regression corrected in v0.1.7 |
 | [v0.1.5](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5) | 29 Dec 2026 | Stereo, 5.1 and 7.1 speaker-fill output |
@@ -89,7 +91,7 @@ The current workflow is [mp3-compat-ci.yml](../.github/workflows/mp3-compat-ci.y
 
 ## Remaining verification and product limits
 
-- Physical crossfader/AutoMix handoff testing on a real audio device remains a manual acceptance check for v0.1.7.
+- Physical crossfader/AutoMix handoff listening on the user's audio device remains a manual acceptance check for v0.1.8.
 - Audio-device callback stability, latency and dropout behaviour need broader hardware testing.
 - Individual MIDI controller mappings and device encodings need physical-device coverage.
 - Long-file random-seek parity across WAV, AIFF, FLAC, OGG and MP3, including damaged/VBR inputs, is not comprehensively verified.
