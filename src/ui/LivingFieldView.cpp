@@ -310,6 +310,17 @@ void LivingFieldView::drawMixBridge (juce::Graphics& g, juce::Rectangle<float> a
                 juce::Justification::centredLeft);
     g.drawText ("B  /  LIVE SPECTRUM", juce::Rectangle<int> ((int) area.getRight() - 162, (int) area.getY() + 5, 150, 13),
                 juce::Justification::centredRight);
+
+    // Make the equal-power blend visible as a live readout. These values are
+    // the same gains shaping the two spectral ribbons above, not a second
+    // interpretation of the crossfader position.
+    const auto blendText = "A  " + juce::String (gainA * 100.0f, 0) + "%     /     B  "
+                         + juce::String (gainB * 100.0f, 0) + "%";
+    g.setColour (juce::Colours::white.withAlpha (0.82f));
+    g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+    g.drawText (blendText,
+                juce::Rectangle<int> ((int) area.getCentreX() - 110, (int) area.getBottom() - 18, 220, 13),
+                juce::Justification::centred);
 }
 
 void LivingFieldView::paint (juce::Graphics& g)
