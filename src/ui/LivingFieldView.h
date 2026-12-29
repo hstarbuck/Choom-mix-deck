@@ -21,7 +21,9 @@ public:
 
 private:
     void timerCallback() override { repaint(); }
-    void drawMixBridge (juce::Graphics&, juce::Rectangle<float>, const std::shared_ptr<TrackData>&,\n                       const std::shared_ptr<TrackData>&, float crossfade);\n    void drawTrack (juce::Graphics&, juce::Rectangle<float>, const juce::String&,
+    void drawMixBridge (juce::Graphics&, juce::Rectangle<float>, const std::shared_ptr<TrackData>&,
+                       const std::shared_ptr<TrackData>&, float crossfade);
+    void drawTrack (juce::Graphics&, juce::Rectangle<float>, const juce::String&,
                     DeckEngine&, const std::shared_ptr<TrackData>&, int deckIndex);
     static juce::Colour spectralColour (const WavePeak&, float gain);
 
