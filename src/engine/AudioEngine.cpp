@@ -465,9 +465,7 @@ void AudioEngine::releaseAutoMixToManual (const juce::String& changedParam) noex
 
     // With opposing A/B assignments, solve the physical crossfader position
     // that reproduces the current AutoMix envelope ratio for the selected
-    // curve (equal-power, linear or cut). Keep assignments connected to A/B.
-    // For non-equal-power curves, the channel faders provide the remaining
-    // common gain correction so the handoff stays sample-level continuous.
+    // curve. Keep assignments connected to A/B; never strand the mixer on THRU.
     if (opposingAssignments && ! userMovedCrossfader && ! userChangedRouting && ! userChangedFader)
     {
         const float targetLeft = assignA == 0 ? gainA : gainB;
@@ -498,34 +496,31 @@ void AudioEngine::releaseAutoMixToManual (const juce::String& changedParam) noex
             position = 0.5 * (lo + hi);
         }
         params["xf.pos"].setActual ((float) juce::jlimit (0.0, 1.0, position));
-
-        float crossLeft = 1.0f, crossRight = 1.0f;
-        crossGains (params["xf.pos"].get(), curve, slope, reverse, crossLeft, crossRight);
-        const float routeA = assignA == 0 ? crossLeft : crossRight;
-        const float routeB = assignB == 0 ? crossLeft : crossRight;
-        const float faderA = routeA > 1.0e-7f ? std::sqrt (gainA / routeA) : 1.0f;
-        const float faderB = routeB > 1.0e-7f ? std::sqrt (gainB / routeB) : 1.0f;
-        params["deck1.fader"].setActual (clampv (faderA, 0.0f, 1.0f));
-        params["deck2.fader"].setActual (clampv (faderB, 0.0f, 1.0f));
     }
-    else
+
+    // Preserve the user's direct fader gesture, if any. For every other strip,
+    // compensate for the actual physical crossfader gain so the handoff does
+    // not multiply the old envelope by a second, unintended attenuation.
+    float crossLeft = 1.0f, crossRight = 1.0f;
+    const int curve = (int) std::lround (params["xf.curve"].get());
+    const float slope = params["xf.slope"].get();
+    const bool reverse = params["xf.reverse"].get() > 0.5f;
+    crossGains (params["xf.pos"].get(), curve, slope, reverse, crossLeft, crossRight);
+    const float routeA = assignA == 0 ? crossLeft : assignA == 2 ? crossRight : 1.0f;
+    const float routeB = assignB == 0 ? crossLeft : assignB == 2 ? crossRight : 1.0f;
+    if (changedParam != "deck1.fader")
     {
-        // A direct mixer gesture belongs to the user. Preserve the changed
-        // control and the existing routing; carry the current envelope into
-        // the channel strips without rewiring either deck to THRU.
-        if (changedParam != "deck1.fader")
-            params["deck1.fader"].setActual (std::sqrt (gainA));
-        if (changedParam != "deck2.fader")
-            params["deck2.fader"].setActual (std::sqrt (gainB));
+        const float fader = routeA > 1.0e-7f ? std::sqrt (gainA / routeA) : 1.0f;
+        params["deck1.fader"].setActual (clampv (fader, 0.0f, 1.0f));
+    }
+    if (changedParam != "deck2.fader")
+    {
+        const float fader = routeB > 1.0e-7f ? std::sqrt (gainB / routeB) : 1.0f;
+        params["deck2.fader"].setActual (clampv (fader, 0.0f, 1.0f));
     }
 
     // Prime the strip smoothers to the exact gain the manual mixer will
     // produce on its next block, avoiding a one-block jump as envelopes stop.
-    float crossLeft = 1.0f, crossRight = 1.0f;
-    crossGains (params["xf.pos"].get(), (int) std::lround (params["xf.curve"].get()),
-                params["xf.slope"].get(), params["xf.reverse"].get() > 0.5f, crossLeft, crossRight);
-    const float routeA = assignA == 0 ? crossLeft : assignA == 2 ? crossRight : 1.0f;
-    const float routeB = assignB == 0 ? crossLeft : assignB == 2 ? crossRight : 1.0f;
     primeManualGainForAutoMixRelease (0, routeA * std::pow (params["deck1.fader"].get(), 2.0f));
     primeManualGainForAutoMixRelease (1, routeB * std::pow (params["deck2.fader"].get(), 2.0f));
     clearAutoMixAutomation();
