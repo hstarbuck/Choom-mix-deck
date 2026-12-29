@@ -4,17 +4,18 @@ This is the repository's canonical record of implemented behaviour, evidence and
 
 ## Version and release status
 
-- The root VERSION file and current mainline source version are **0.1.4**.
-- The latest published Windows release remains [v0.1.3](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.3); v0.1.4 has merged to main but its tag-triggered package/release publication is still pending.
-- The v0.1.4 reliability patch is merged by [PR #18](https://github.com/hstarbuck/Choom-mix-deck/pull/18) as [commit 10eb9b1](https://github.com/hstarbuck/Choom-mix-deck/commit/10eb9b1eb76ccffdb3e09012286e3e688310649c).
-- Exact-candidate Windows Release and Linux standalone CI passed in [run #52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710). The post-merge main confirmation is [run #52248373397](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52248373397); consult it for its final state.
-- A green CI run does not itself publish a GitHub Release. Published release assets remain immutable; later mainline commits do not replace them.
+- The root VERSION file declares **0.1.5**.
+- v0.1.5 adds stereo, 5.1 and 7.1 speaker-fill output to the v0.1.4 reliability baseline.
+- Exact implementation candidate [CI run #52438836579](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52438836579) passed Windows Release, application self-tests, UI smoke, staged-package launch/relocation and Linux standalone tests.
+- Maintainer manual playback testing has confirmed surround output on the target setup. This is separate from CI, which has no physical audio interface. A physical 7.1 speaker test is not claimed unless performed on a genuine 7.1 setup.
+- The release package and public GitHub release asset are produced by the v0.1.5 tag-triggered workflow; the Windows package is a ZIP, not a signed installer.
 
-## v0.1.4 reliability patch
+## v0.1.5 surround output
 
-Merged changes: shared resident/paged analysis with a bounded 240-second analysis window; Brake release restores the prior motor state; tempo-only Sync does not request beat alignment; Library right-click removal honours multi-selection and confirmation without deleting source files; failed BPM analysis preserves manual BPM/grid; mono-only master output downmix. Regression coverage was added for each area. A new feature branch is porting 5.1/7.1 speaker-fill routing into the current engine; it is not part of v0.1.4 and is not yet hardware-verified.
+CHOOM offers three master layouts in **Settings → Audio**: Stereo (2.0), 5.1 speaker fill and 7.1 speaker fill. The first eight Windows output channels are mapped as front L/R, centre, LFE, back L/R and side L/R. 5.1 uses the first six; 7.1 uses all eight. The original stereo mix remains on the front pair; centre is a reduced mono sum, LFE is low-passed mono, and back/side pairs carry attenuated left/right ambience.
 
-Exact candidate CI [#52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710) passed Windows Release, application self-tests, real-window UI smoke, MSVC policy/scanner, MP3 fixtures, staged launch/relocation, and Linux plain/TSan/ASan+UBSan plus MP3 fixtures. This does not certify physical audio hardware, long-duration playback on every device, or the separate surround experiment.
+The output negotiation preserves additional channels where the device exposes them, allowing a separate headphone pair outside the first eight outputs. Incomplete required channel sets safely fall back to stereo. This is stereo-to-speaker-fill, not discrete 5.1/7.1 source playback. See [SURROUND_AUDIO.md](SURROUND_AUDIO.md) for setup and channel-order guidance.
+
 
 ## Verification scope
 
@@ -25,7 +26,7 @@ Exact candidate CI [#52246922710](https://github.com/hstarbuck/Choom-mix-deck/ac
 | Reliability audit | Loop semantics, FFmpeg cancellation, shutdown ordering, batched library commit and deterministic cold-page testing are implemented on main. | Pre-merge run [#285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) passed Windows and Linux; post-merge run #286 is tracked separately. |
 | Workspace | User manually verified title-strip-only panel movement, group movement and uninterrupted playback during rearrangement. | Saved layouts, docking, snapping, keyboard layout commands and multi-monitor/DPI restoration are not implemented. |
 | Manual long-track test | User reported two real 50+ minute MP3s playing simultaneously, then a third long MP3 replacing either deck while both were playing. | Successful functional spot-check on one machine/files; not an extended measured dropout or hardware compatibility study. |
-| Audio hardware | Hosted CI has no physical audio interface. | Device-specific WASAPI/DirectSound behaviour, callback timing, latency and dropouts require extended manual testing. |\n| 5.1 / 7.1 output | Development branch adds selectable stereo speaker-fill routing, multichannel output negotiation and synthetic eight-channel routing tests. | Windows speaker-order negotiation and physical Sound Blaster X3 / 5.1 / 7.1 playback have not been validated. This is not in a published build. |
+| Audio hardware | Hosted CI has no physical audio interface. | Device-specific WASAPI/DirectSound behaviour, callback timing, latency and dropouts require extended manual testing. |\n| 5.1 / 7.1 output | Selectable stereo, 5.1 and 7.1 speaker-fill routing; multichannel output negotiation; synthetic eight-channel engine-output tests; maintainer reports successful surround playback on the target setup. | CI cannot validate physical speaker wiring or channel order. The 7.1 mode is implemented, but genuine 7.1 hardware playback is not claimed without a separate 7.1 device test. This is stereo-to-speaker-fill, not discrete multichannel source playback. |
 | MIDI | Mapping logic is tested with synthetic MIDI messages. | Individual controller encodings and device behaviour require hardware testing. |
 | Installer | An Inno Setup script exists. | No signed or verified installer is published; the Windows distribution is a ZIP. |
 
