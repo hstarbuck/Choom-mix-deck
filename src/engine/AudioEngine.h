@@ -59,6 +59,8 @@ public:
     void setAutoMixHeld (bool held) noexcept { autoMixHeld.store (held, std::memory_order_release); }
     void clearAutoMixAutomation() noexcept;
     void primeManualGainForAutoMixRelease (int deckIndex, float gain) noexcept;
+    /** Transfer AutoMix's current envelope balance back to the manual mixer without changing deck assignments. */
+    void releaseAutoMixToManual (const juce::String& changedParam = {}) noexcept;
     bool autoMixAutomationEnabled() const noexcept { return autoMixEnabled.load (std::memory_order_acquire); }
     bool autoMixFadeFinished (int deckIndex) const noexcept;
     double autoMixCurrentGain (int deckIndex) const noexcept;

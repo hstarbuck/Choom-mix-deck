@@ -2156,25 +2156,87 @@ void testAutoMixAudioAutomation()
     check (allAudioHandoffsCompleted && finalPlan.valid && ! finalPlan.hasNext,
            "AutoMix audio: real envelope scheduler completes 49 consecutive alternating handoffs without stale state");
 
-    // Mirror the UI's manual handoff while the crossfader is hard A. The
-    // current envelope gains must survive after AutoMix stops bypassing it.
+    // Exercise the exact AudioEngine handoff called by MainComponent. With
+    // the standard A/B assignments, the envelope balance must move to the
+    // physical crossfader; assignments and channel faders must remain intact.
     const double releaseGainA = engine.autoMixCurrentGain (0);
     const double releaseGainB = engine.autoMixCurrentGain (1);
-    engine.params["deck1.xassign"].setActual (1.0f);
-    engine.params["deck2.xassign"].setActual (1.0f);
-    engine.params["deck1.fader"].setActual ((float) std::sqrt (releaseGainA));
-    engine.params["deck2.fader"].setActual ((float) std::sqrt (releaseGainB));
-    engine.primeManualGainForAutoMixRelease (0, (float) releaseGainA);
-    engine.primeManualGainForAutoMixRelease (1, (float) releaseGainB);
-    engine.clearAutoMixAutomation();
+    const double expectedCrossfader = engine.autoMixCrossfadePosition (0, 1);
+    engine.params["xf.pos"].setActual (0.0f); // deliberately hard A before release
+    engine.releaseAutoMixToManual();
     const bool released = ! engine.autoMixAutomationEnabled()
-        && std::abs (engine.params["deck1.xassign"].get() - 1.0f) < 1.0e-6f
-        && std::abs (engine.params["deck2.xassign"].get() - 1.0f) < 1.0e-6f
-        && std::abs (std::pow (engine.params["deck1.fader"].get(), 2.0) - releaseGainA) < 1.0e-5
-        && std::abs (std::pow (engine.params["deck2.fader"].get(), 2.0) - releaseGainB) < 1.0e-5;
+        && std::abs (engine.params["deck1.xassign"].get() - 0.0f) < 1.0e-6f
+        && std::abs (engine.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f
+        && std::abs (engine.params["deck1.fader"].get() - 1.0f) < 1.0e-6f
+        && std::abs (engine.params["deck2.fader"].get() - 1.0f) < 1.0e-6f
+        && std::abs (engine.params["xf.pos"].get() - expectedCrossfader) < 1.0e-4f
+        && releaseGainA < 1.0e-5 && releaseGainB > 0.99999;
     check (released && ! engine.scheduleAutoMixTransition (0, 0, 0, 100, 100)
                    && ! engine.scheduleAutoMixTransition (0, 1, 0, 0, 100),
-           "AutoMix audio: manual release preserves both live deck gains with the crossfader hard A and rejects invalid schedules");
+           "AutoMix audio: real manual handoff restores the physical crossfader, preserves A/B assignments and rejects invalid schedules");
+
+    // A reversed A/B assignment must map the same programme balance in the
+    // opposite physical direction, without rewriting either assignment.
+    AudioEngine reversed;
+    reversed.prepare (SR, 512);
+    reversed.params["deck1.xassign"].setActual (2.0f);
+    reversed.params["deck2.xassign"].setActual (0.0f);
+    reversed.armAutoMixMuted (0);
+    const bool reverseScheduled = reversed.scheduleAutoMixTransition (1, 0, 0, 4096, 4096);
+    juce::AudioBuffer<float> reverseOutput (2, 512);
+    for (int block = 0; block < 4; ++block) reversed.renderOffline (reverseOutput);
+    const float reverseExpected = (float) (1.0 - reversed.autoMixCrossfadePosition (0, 1));
+    reversed.releaseAutoMixToManual();
+    const bool reversedAssignmentsPreserved = reverseScheduled
+        && std::abs (reversed.params["deck1.xassign"].get() - 2.0f) < 1.0e-6f
+        && std::abs (reversed.params["deck2.xassign"].get() - 0.0f) < 1.0e-6f
+        && std::abs (reversed.params["xf.pos"].get() - reverseExpected) < 1.0e-4f;
+    check (reversedAssignmentsPreserved,
+           "AutoMix audio: reversed deck assignments restore the corresponding crossfader position without rewiring");
+
+    // A non-equal-power curve must also retain a live crossfader. The faders
+    // compensate for that curve's gain law rather than bypassing its routing.
+    AudioEngine linearCurve;
+    linearCurve.prepare (SR, 512);
+    linearCurve.params["xf.curve"].setActual (1.0f);
+    linearCurve.armAutoMixMuted (1);
+    const bool linearScheduled = linearCurve.scheduleAutoMixTransition (0, 1, 0, 4096, 4096);
+    linearCurve.renderOffline (reverseOutput);
+    linearCurve.renderOffline (reverseOutput);
+    linearCurve.renderOffline (reverseOutput);
+    const double linearGainA = linearCurve.autoMixCurrentGain (0);
+    const double linearGainB = linearCurve.autoMixCurrentGain (1);
+    linearCurve.releaseAutoMixToManual();
+    check (linearScheduled && linearGainA > 0.0 && linearGainB > 0.0
+               && linearCurve.params["xf.pos"].get() > 0.0f
+               && linearCurve.params["xf.pos"].get() < 1.0f
+               && std::abs (linearCurve.params["deck1.xassign"].get() - 0.0f) < 1.0e-6f
+               && std::abs (linearCurve.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f,
+           "AutoMix audio: linear crossfader curve keeps opposing assignments connected at the handoff balance");
+
+    // If the crossfader itself is the takeover gesture, its requested position
+    // belongs to the user and must not be overwritten by the release handoff.
+    AudioEngine manualGesture;
+    manualGesture.prepare (SR, 512);
+    manualGesture.armAutoMixMuted (1);
+    manualGesture.scheduleAutoMixTransition (0, 1, 0, 4096, 4096);
+    manualGesture.renderOffline (reverseOutput);
+    manualGesture.params["xf.pos"].setActual (0.37f);
+    const double gestureGainA = manualGesture.autoMixCurrentGain (0);
+    const double gestureGainB = manualGesture.autoMixCurrentGain (1);
+    const float gestureCrossA = std::cos (0.37f * juce::MathConstants<float>::halfPi);
+    const float gestureCrossB = std::sin (0.37f * juce::MathConstants<float>::halfPi);
+    manualGesture.releaseAutoMixToManual ("xf.pos");
+    const float expectedGestureFaderA = gestureCrossA > 1.0e-7f
+        ? (float) std::sqrt (gestureGainA / gestureCrossA) : 1.0f;
+    const float expectedGestureFaderB = gestureCrossB > 1.0e-7f
+        ? (float) std::sqrt (gestureGainB / gestureCrossB) : 1.0f;
+    check (std::abs (manualGesture.params["xf.pos"].get() - 0.37f) < 1.0e-6f
+               && std::abs (manualGesture.params["deck1.xassign"].get() - 0.0f) < 1.0e-6f
+               && std::abs (manualGesture.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f
+               && std::abs (manualGesture.params["deck1.fader"].get() - juce::jlimit (0.0f, 1.0f, expectedGestureFaderA)) < 1.0e-5f
+               && std::abs (manualGesture.params["deck2.fader"].get() - juce::jlimit (0.0f, 1.0f, expectedGestureFaderB)) < 1.0e-5f,
+           "AutoMix audio: crossfader takeover preserves the user's position, routing and compensated strip gains");
 }
 
 void testAutoMixShortTrackHandoff()

@@ -933,26 +933,7 @@ void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransit
             engine.params[prefix + "range"].setActual (autoMixOriginalRange[d]);
         }
     }
-    // Transfer the exact current AutoMix deck balance into the manual channel
-    // strips before disabling the envelopes. AutoMix deliberately bypasses the
-    // physical crossfader, so leaving its position/assignments in place here can
-    // mute the incoming programme (especially when the crossfader is hard A).
-    // THRU assignments preserve both deck gains; square-root because the strip
-    // gain stage applies the channel fader value twice.
-    const float handoffGainA = (float) juce::jlimit (0.0, 1.0, engine.autoMixCurrentGain (0));
-    const float handoffGainB = (float) juce::jlimit (0.0, 1.0, engine.autoMixCurrentGain (1));
-    engine.params["deck1.xassign"].setActual (1.0f);
-    engine.params["deck2.xassign"].setActual (1.0f);
-    if (changedParam != "deck1.fader")
-        engine.params["deck1.fader"].setActual (std::sqrt (handoffGainA));
-    if (changedParam != "deck2.fader")
-        engine.params["deck2.fader"].setActual (std::sqrt (handoffGainB));
-    // The strip's smoother was held at unity while AutoMix owned the envelopes.
-    // Prime its audio-thread state to the transferred gain before the next
-    // manual block, avoiding a brief jump back to unity on release.
-    engine.primeManualGainForAutoMixRelease (0, std::pow (engine.params["deck1.fader"].get(), 2.0f));
-    engine.primeManualGainForAutoMixRelease (1, std::pow (engine.params["deck2.fader"].get(), 2.0f));
-    engine.clearAutoMixAutomation();
+    engine.releaseAutoMixToManual (changedParam);
 }
 
 void MainComponent::autoMixTakeover (const juce::String& changedParam)
