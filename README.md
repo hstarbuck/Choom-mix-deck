@@ -14,7 +14,7 @@ A native, dual-deck DJ application built with **C++17, JUCE 8.0.9 and CMake**. C
 | Mixer | Trim, three-band isolator EQ with kill, bipolar DJ filter, channel faders, crossfader modes/routing, PFL cue and master limiter |
 | Effects | HPF, LPF, echo, delay, reverb, flanger, phaser, chorus, beat repeat and noise; two effect units with routing and beat-synced timing |
 | Analysis | BPM, beat grid, downbeat and musical-key estimates |
-| AutoMix | Crate-driven two-deck sequencing with automated OUT / IN transitions, gain-preserving manual takeover and STOP, headphone-monitor changes that leave automation running, and protection against replacing a playing deck; tracks retain their native BPM |
+| AutoMix | Crate-driven two-deck sequencing with automated OUT / IN transitions, gain-preserving manual takeover and STOP with physical crossfader control preserved, headphone-monitor changes that leave automation running, and protection against replacing a playing deck; tracks retain their native BPM |
 | Waveforms | Scrolling multicolour waveform, overview, beat/bar grid, cue/loop markers, zoom and drag-to-scratch |
 | Library | File/folder import, search, sorting, crates/playlists, recent tracks, artwork, analysis cache, per-track cue persistence, multi-selection, Select All / Clear / Remove Selected |
 | Recording | 24-bit WAV recording using a non-blocking writer |
