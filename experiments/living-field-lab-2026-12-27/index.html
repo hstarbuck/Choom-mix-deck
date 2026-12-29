@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHOOM — Living Field Lab</title>
+<style>
+:root{color-scheme:dark;--ink:#edf3f6;--muted:#8c9aa8;--edge:#2a3b49;--lime:#c4ed78;--blue:#72cce8}
+*{box-sizing:border-box}body{margin:0;background:#080d12;color:var(--ink);font:14px/1.5 Inter,Segoe UI,sans-serif}main{max-width:1500px;margin:auto;padding:26px clamp(16px,3vw,42px) 44px}.top{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap}.eyebrow{color:var(--lime);letter-spacing:.22em;font-size:11px;font-weight:800}.top h1{font-size:clamp(30px,4vw,50px);letter-spacing:-.055em;margin:6px 0}.top p{color:var(--muted);max-width:680px;margin:0}.tag{border:1px solid #52613a;border-radius:99px;padding:7px 12px;color:#d7f4a4;font-size:11px;letter-spacing:.1em}
+.field{margin-top:28px;border:1px solid #253845;border-radius:24px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#132833,#080e14 78%);box-shadow:0 30px 90px #0008;position:relative}canvas{display:block;width:100%;height:min(65vw,640px);min-height:360px;cursor:crosshair}.overlay{position:absolute;inset:20px 22px auto;display:flex;justify-content:space-between;pointer-events:none;color:#b6c5ce;font-size:11px;letter-spacing:.13em}.overlay strong{color:var(--lime)}.controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0}.btn{border:1px solid #3b505e;border-radius:10px;background:#15242d;color:var(--ink);padding:10px 15px;cursor:pointer;font-weight:700}.btn.primary{background:var(--lime);color:#10160a;border-color:var(--lime)}label{display:flex;align-items:center;gap:10px;color:var(--muted)}input{accent-color:var(--lime)}.readouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}.readouts div{background:#101a22;border:1px solid #243542;border-radius:12px;padding:13px}.readouts small{color:var(--muted);display:block;letter-spacing:.1em;font-size:10px}.readouts b{font-size:18px}.explainer{border-left:2px solid var(--lime);padding:10px 15px;background:#ffffff05;color:#aebdc7;max-width:900px}.explainer b{color:#eff5f5}@media(max-width:700px){.readouts{grid-template-columns:repeat(2,1fr)}}
+</style></head><body><main>
+<div class="top"><div><div class="eyebrow">CHOOM / EXPERIMENT 02</div><h1>Living Field</h1><p>Not a background behind the music. A continuous environment whose structure, density and movement are shaped by musical activity and by the person moving through it.</p></div><div class="tag">SYNTHETIC FIELD STUDY · NOT ENGINE DATA</div></div>
+<section class="field"><canvas id="field" aria-label="Interactive continuous generative music field"></canvas><div class="overlay"><span><strong>FIELD / 01</strong> · CONTINUOUS SPACE</span><span id="state">FLOW ACTIVE</span></div></section>
+<div class="controls"><button class="btn primary" id="toggle">Ⅱ Pause field</button><label>Energy <input id="energy" type="range" min="10" max="100" value="64"></label><label>Density <input id="density" type="range" min="12" max="100" value="58"></label><button class="btn" id="pulse">Trigger passage</button><button class="btn" id="clear">Quiet field</button></div>
+<div class="readouts"><div><small>FIELD ENERGY</small><b id="eout">64%</b></div><div><small>ACTIVE CELLS</small><b id="cells">—</b></div><div><small>STRUCTURAL PHASE</small><b id="phase">BUILD</b></div><div><small>FIELD RESPONSE</small><b id="response">FLOW</b></div></div>
+<div class="explainer"><b>Try this:</b> move your pointer through the field. Click to create a local disturbance. Raise energy and density. Trigger a passage, then quiet the field. Does the environment feel like a place with musical behaviour, or merely an animated screen?</div>
+</main>
+<script>
+const canvas=document.getElementById('field'),ctx=canvas.getContext('2d'),energy=document.getElementById('energy'),density=document.getElementById('density');let w=0,h=0,dpr=1,active=true,E=64,D=58,time=0,pointer={x:-1000,y:-1000},bursts=[],particles=[];
+function resize(){dpr=devicePixelRatio||1;w=canvas.clientWidth;h=canvas.clientHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);seed()}
+function seed(){particles=[];let n=Math.round(D*2.1);for(let i=0;i<n;i++)particles.push({x:Math.random()*w,y:Math.random()*h,v:(.25+Math.random()*1.2),size:1+Math.random()*3,phase:Math.random()*6.28,band:Math.random()})}
+function burst(x,y,power=1){bursts.push({x,y,r:5,life:1,power});if(bursts.length>14)bursts.shift()}
+canvas.addEventListener('pointermove',e=>{let r=canvas.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top}});
+canvas.addEventListener('pointerleave',()=>pointer={x:-1000,y:-1000});
+canvas.addEventListener('pointerdown',e=>{let r=canvas.getBoundingClientRect();burst(e.clientX-r.left,e.clientY-r.top,1.4)});
+function frame(){if(!w)return;time+=active?.012:0;ctx.clearRect(0,0,w,h);let bg=ctx.createRadialGradient(w*.52,h*.5,5,w*.52,h*.5,Math.max(w,h)*.8);bg.addColorStop(0,'#17313b');bg.addColorStop(.55,'#0c1b24');bg.addColorStop(1,'#080e14');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+let phase=(Math.floor(time/16)%5),phaseNames=['OPEN','BUILD','PEAK','BREATH','RETURN'];document.getElementById('phase').textContent=phaseNames[phase];
+let count=0;particles.forEach((p,i)=>{let x=p.x,y=p.y;let nx=x/w,ny=y/h;let flow=Math.sin(ny*7+time*.8+Math.sin(nx*5))*1.15+Math.cos(nx*8-time*.43)*.6;let curve=Math.sin(nx*5+time*.3)*h*.12;let dx=Math.cos(flow)*(.3+p.v*E/55),dy=Math.sin(flow)*(.3+p.v*E/55)+Math.sin(nx*8+time+p.phase)*.35;
+let vx=pointer.x-x,vy=pointer.y-y,dist=Math.hypot(vx,vy);if(dist<150){let force=(1-dist/150)*.9;dx+=vx/(dist||1)*force*2;dy+=vy/(dist||1)*force*2}
+bursts.forEach(b=>{let dd=Math.hypot(x-b.x,y-b.y),ring=Math.abs(dd-b.r);if(ring<45){let f=(1-ring/45)*b.power;dx+= (x-b.x)/(dd||1)*f*2;dy+=(y-b.y)/(dd||1)*f*2}});
+p.x+=dx;p.y+=dy;if(p.x<0)p.x=w;if(p.x>w)p.x=0;if(p.y<0)p.y=h;if(p.y>h)p.y=0;
+let hue=p.band<.5?184:79,alpha=.22+(.48*p.v);ctx.fillStyle='hsla('+hue+',78%,'+(p.band<.5?68:72)+'%,'+alpha+')';ctx.beginPath();ctx.arc(p.x,p.y,p.size*(.7+E/120),0,Math.PI*2);ctx.fill();
+if(i%3===0){ctx.strokeStyle='rgba(124,205,195,.09)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(p.x,p.y);ctx.stroke()}count++});
+bursts.forEach(b=>{b.r+=2.3;b.life-=.009;ctx.strokeStyle='rgba(196,237,120,'+b.life*.65+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.stroke()});bursts=bursts.filter(b=>b.life>0);
+document.getElementById('cells').textContent=count;document.getElementById('response').textContent=pointer.x>-500?'INTERACTION':active?'FLOW':'REST';requestAnimationFrame(frame)}
+energy.oninput=()=>{E=+energy.value;document.getElementById('eout').textContent=E+'%'};
+density.oninput=()=>{D=+density.value;seed()};
+document.getElementById('toggle').onclick=e=>{active=!active;e.target.textContent=active?'Ⅱ Pause field':'▶ Resume field';document.getElementById('state').textContent=active?'FLOW ACTIVE':'FIELD REST'};
+document.getElementById('pulse').onclick=()=>{burst(w*.5,h*.5,2.4);burst(w*.25,h*.55,1.4);burst(w*.75,h*.42,1.4)};
+document.getElementById('clear').onclick=()=>{E=10;energy.value=10;document.getElementById('eout').textContent='10%';bursts=[];pointer={x:-1000,y:-1000}};
+new ResizeObserver(resize).observe(canvas);resize();requestAnimationFrame(frame);
+</script></body></html>
