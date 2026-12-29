@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.1.5 — 5.1 / 7.1 surround output
+
+**Release candidate merged to main.** This release builds on the v0.1.4 reliability baseline and adds configurable multichannel speaker-fill output.
+
+### Surround audio
+
+- Adds selectable Stereo, 5.1 speaker-fill and 7.1 speaker-fill master layouts.
+- Routes the stereo programme to front left/right, centre, filtered LFE, back left/right and side left/right outputs.
+- Negotiates multichannel output configurations up to 16 active channels, preserving spare output pairs for separate headphones where supported.
+- Persists the selected master layout and exposes active output count and routing readiness in Audio Settings.
+- Safely handles null/inactive output slots and falls back to stereo when the required leading channels are not available.
+- Keeps the audio callback allocation-free and lock-free for the surround matrix.
+- Adds synthetic speaker-map, eight-channel engine-output, sparse-channel fallback and mono fallback regression coverage.
+
+### Verification and scope
+
+- Exact implementation candidate [CI run #52438836579](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52438836579) passed Windows Release build, application version check, application self-test, real-window UI smoke, MSVC policy/scanner tests, generated-MP3 fixtures, staged-package launch, relocation and package finalisation/upload.
+- The same run passed Linux standalone tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer configurations, plus generated-MP3 fixtures.
+- Maintainer manual playback testing has confirmed surround output on the target setup. Physical 7.1 speaker playback is not claimed unless tested on a genuine 7.1 device.
+- The implementation is stereo-to-speaker-fill, not discrete multichannel source playback. See [docs/SURROUND_AUDIO.md](docs/SURROUND_AUDIO.md) and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+
+
 ## v0.1.4 — earned reliability patch
 
 **Status: merged to main; release publication pending.** This reliability patch hardens the first regular CHOOM release without changing the established two-deck playback or AutoMix architecture. The exact candidate passed Windows Release and Linux standalone CI; the main-branch post-merge run is being repeated before the final release package is published.

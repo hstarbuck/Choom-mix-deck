@@ -109,8 +109,47 @@ MainComponent::MainComponent()
     {   // audio: restore the saved device, fall back to the default, else run a silent clock so the UI and engine stay alive
         std::unique_ptr<juce::XmlElement> audioXml;
         if (auto st = juce::XmlDocument::parse (appDataDir().getChildFile ("state.xml"))) if (auto* a = st->getChildByName ("Audio")) if (auto* dv = a->getFirstChildElement()) audioXml = std::make_unique<juce::XmlElement> (*dv);
-        const auto err = deviceManager.initialise (0, 2, audioXml.get(), true);
+        // Older saved JUCE states may pin output channels to stereo. Keep the
+        // selected device/rate, but allow the device to expose a multichannel set.
+        if (audioXml != nullptr) audioXml->removeAttribute ("audioDeviceOutChans");
+        auto err = deviceManager.initialise (0, 16, audioXml.get(), true);
+        if (err.isNotEmpty())
+        {
+            const auto stereoError = deviceManager.initialise (0, 2, audioXml.get(), true);
+            if (stereoError.isEmpty()) err.clear();
+            else err = stereoError;
+        }
         if (err.isNotEmpty()) { toast.setText ("Audio: " + err, juce::dontSendNotification); toastTicks = 200; }
+
+        // Some drivers reopen with their old stereo mask even when they expose
+        // more channels. Negotiate the largest common even channel set first,
+        // preserving spare pairs for headphones; never leave a partial mask.
+        if (auto* currentDevice = deviceManager.getCurrentAudioDevice())
+        {
+            const auto originalSetup = deviceManager.getAudioDeviceSetup();
+            const int availableOutputs = currentDevice->getOutputChannelNames().size();
+            bool configured = false;
+            for (const int requested : { 16, 14, 12, 10, 8, 6, 4, 2 })
+            {
+                if (availableOutputs < requested) continue;
+                auto setup = originalSetup;
+                setup.useDefaultOutputChannels = false;
+                setup.outputChannels.clear();
+                for (int ch = 0; ch < requested; ++ch) setup.outputChannels.setBit (ch, true);
+                if (deviceManager.setAudioDeviceSetup (setup, true).isEmpty())
+                {
+                    configured = true;
+                    break;
+                }
+            }
+            if (! configured)
+            {
+                deviceManager.setAudioDeviceSetup (originalSetup, true);
+                toast.setText ("Multichannel output unavailable; using the device's default output setup.",
+                               juce::dontSendNotification);
+                toastTicks = 240;
+            }
+        }
         deviceManager.addAudioCallback (this);
         if (deviceManager.getCurrentAudioDevice() == nullptr) { engine.prepare (48000.0, 480); silent.e = &engine; silent.startTimer (10); }
     }
@@ -1046,7 +1085,7 @@ bool MainComponent::saveState()
         e->setAttribute ("sens", st.jogSensitivity.load()); e->setAttribute ("curve", st.jogCurve.load()); e->setAttribute ("inertia", st.inertia.load()); e->setAttribute ("start", st.startTime.load());
         e->setAttribute ("brake", st.brakeTime.load()); e->setAttribute ("vinyl", st.vinylBrake.load() ? 1 : 0); e->setAttribute ("quant", st.quantize.load() ? 1 : 0); e->setAttribute ("servo", st.scratchHz.load()); e->setAttribute ("bend", st.bendGain.load());
     }
-    auto* r = s.createNewChildElement ("Routing"); r->setAttribute ("master", engine.masterPair.load()); r->setAttribute ("hp", engine.hpPair.load()); r->setAttribute ("mode", engine.hpRouting.load());
+    auto* r = s.createNewChildElement ("Routing"); r->setAttribute ("master", engine.masterPair.load()); r->setAttribute ("hp", engine.hpPair.load()); r->setAttribute ("mode", engine.hpRouting.load()); r->setAttribute ("layout", (int) engine.masterOutputLayout.load());
     s.createNewChildElement ("Midi")->setAttribute ("devices", midiDevices.joinIntoString ("\n"));
     s.createNewChildElement ("Rec")->setAttribute ("dir", recDir.getFullPathName());
     if (getWindowState) s.createNewChildElement ("Window")->setAttribute ("state", getWindowState());
@@ -1068,7 +1107,7 @@ void MainComponent::loadState()
         s.jogSensitivity = (float) e->getDoubleAttribute ("sens", 1.0); s.jogCurve = (float) e->getDoubleAttribute ("curve", 1.0); s.inertia = (float) e->getDoubleAttribute ("inertia", 0.25); s.startTime = (float) e->getDoubleAttribute ("start", 0.15);
         s.brakeTime = (float) e->getDoubleAttribute ("brake", 0.6); s.vinylBrake = e->getBoolAttribute ("vinyl"); s.quantize = e->getBoolAttribute ("quant"); s.scratchHz = (float) e->getDoubleAttribute ("servo", 70.0); s.bendGain = (float) e->getDoubleAttribute ("bend", 0.12);
     }
-    if (auto* r = st->getChildByName ("Routing")) { engine.masterPair = r->getIntAttribute ("master", 0); engine.hpPair = r->getIntAttribute ("hp", 1); engine.hpRouting = r->getIntAttribute ("mode", 1); }
+    if (auto* r = st->getChildByName ("Routing")) { engine.masterPair = r->getIntAttribute ("master", 0); engine.hpPair = r->getIntAttribute ("hp", 1); engine.hpRouting = r->getIntAttribute ("mode", 1); engine.masterOutputLayout.store ((MasterOutputLayout) juce::jlimit (0, 2, r->getIntAttribute ("layout", 0)), std::memory_order_release); }
     if (auto* m = st->getChildByName ("Midi")) midiDevices = juce::StringArray::fromLines (m->getStringAttribute ("devices"));
     if (auto* r = st->getChildByName ("Rec")) { juce::File f (r->getStringAttribute ("dir")); if (f != juce::File()) recDir = f; }
     if (auto* w = st->getChildByName ("Window")) pendingWindowState = w->getStringAttribute ("state");
