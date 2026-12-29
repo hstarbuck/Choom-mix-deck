@@ -2222,11 +2222,21 @@ void testAutoMixAudioAutomation()
     manualGesture.scheduleAutoMixTransition (0, 1, 0, 4096, 4096);
     manualGesture.renderOffline (reverseOutput);
     manualGesture.params["xf.pos"].setActual (0.37f);
+    const double gestureGainA = manualGesture.autoMixCurrentGain (0);
+    const double gestureGainB = manualGesture.autoMixCurrentGain (1);
+    float gestureCrossA = 1.0f, gestureCrossB = 1.0f;
+    AudioEngine::crossGains (0.37f, 0, 0.5f, false, gestureCrossA, gestureCrossB);
     manualGesture.releaseAutoMixToManual ("xf.pos");
+    const float expectedGestureFaderA = gestureCrossA > 1.0e-7f
+        ? (float) std::sqrt (gestureGainA / gestureCrossA) : 1.0f;
+    const float expectedGestureFaderB = gestureCrossB > 1.0e-7f
+        ? (float) std::sqrt (gestureGainB / gestureCrossB) : 1.0f;
     check (std::abs (manualGesture.params["xf.pos"].get() - 0.37f) < 1.0e-6f
                && std::abs (manualGesture.params["deck1.xassign"].get() - 0.0f) < 1.0e-6f
-               && std::abs (manualGesture.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f,
-           "AutoMix audio: crossfader takeover preserves the user's physical position and deck assignments");
+               && std::abs (manualGesture.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f
+               && std::abs (manualGesture.params["deck1.fader"].get() - juce::jlimit (0.0f, 1.0f, expectedGestureFaderA)) < 1.0e-5f
+               && std::abs (manualGesture.params["deck2.fader"].get() - juce::jlimit (0.0f, 1.0f, expectedGestureFaderB)) < 1.0e-5f,
+           "AutoMix audio: crossfader takeover preserves the user's position, routing and compensated strip gains");
 }
 
 void testAutoMixShortTrackHandoff()
