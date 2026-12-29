@@ -109,8 +109,47 @@ MainComponent::MainComponent()
     {   // audio: restore the saved device, fall back to the default, else run a silent clock so the UI and engine stay alive
         std::unique_ptr<juce::XmlElement> audioXml;
         if (auto st = juce::XmlDocument::parse (appDataDir().getChildFile ("state.xml"))) if (auto* a = st->getChildByName ("Audio")) if (auto* dv = a->getFirstChildElement()) audioXml = std::make_unique<juce::XmlElement> (*dv);
-        const auto err = deviceManager.initialise (0, 2, audioXml.get(), true);
+        // Older saved JUCE states may pin output channels to stereo. Keep the
+        // selected device/rate, but allow the device to expose a multichannel set.
+        if (audioXml != nullptr) audioXml->removeAttribute ("audioDeviceOutChans");
+        auto err = deviceManager.initialise (0, 8, audioXml.get(), true);
+        if (err.isNotEmpty())
+        {
+            const auto stereoError = deviceManager.initialise (0, 2, audioXml.get(), true);
+            if (stereoError.isEmpty()) err.clear();
+            else err = stereoError;
+        }
         if (err.isNotEmpty()) { toast.setText ("Audio: " + err, juce::dontSendNotification); toastTicks = 200; }
+
+        // Some drivers reopen with their old stereo mask even when they expose
+        // more channels. Explicitly negotiate 8, then 6, then 2 outputs; never
+        // leave the device in a partially configured state.
+        if (auto* currentDevice = deviceManager.getCurrentAudioDevice())
+        {
+            const auto originalSetup = deviceManager.getAudioDeviceSetup();
+            const int availableOutputs = currentDevice->getOutputChannelNames().size();
+            bool configured = false;
+            for (const int requested : { 8, 6, 2 })
+            {
+                if (availableOutputs < requested) continue;
+                auto setup = originalSetup;
+                setup.useDefaultOutputChannels = false;
+                setup.outputChannels.clear();
+                for (int ch = 0; ch < requested; ++ch) setup.outputChannels.setBit (ch, true);
+                if (deviceManager.setAudioDeviceSetup (setup, true).isEmpty())
+                {
+                    configured = true;
+                    break;
+                }
+            }
+            if (! configured)
+            {
+                deviceManager.setAudioDeviceSetup (originalSetup, true);
+                toast.setText ("Multichannel output unavailable; using the device's default output setup.",
+                               juce::dontSendNotification);
+                toastTicks = 240;
+            }
+        }
         deviceManager.addAudioCallback (this);
         if (deviceManager.getCurrentAudioDevice() == nullptr) { engine.prepare (48000.0, 480); silent.e = &engine; silent.startTimer (10); }
     }
