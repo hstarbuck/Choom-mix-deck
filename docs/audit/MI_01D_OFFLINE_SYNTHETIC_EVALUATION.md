@@ -1,7 +1,7 @@
 # MI-01D — Offline Synthetic Analyzer Evaluation
 
 **Labels:** AUDIT-MIX-INTELLIGENCE, AUDIT-OFFLINE, AUDIT-BEAT-GRID, AUDIT-BASELINE  
-**Status:** Controlled baseline passed on Windows and Ubuntu; adversarial Windows prototype added and awaiting its own CI verification.  
+**Status:** Controlled baseline and adversarial diagnostics are CI-only; no user-facing prototype is maintained.  
 **Production impact:** None. The harness compiles the production `src/analysis/BpmAnalyzer.cpp` directly and does not modify CHOOM runtime behaviour.
 
 ## Why this phase does not need a corpus download
@@ -84,14 +84,14 @@ the strongest bass energy is not on beat one, and that gradual tempo drift can
 leave a single global grid phase outside the current tolerance. The silence
 padding case remains stable.
 
-The prototype prints each case independently. Its exit code is controlled only by
+The CI harness prints each case independently. Its exit code is controlled only by
 the six baseline fixtures; adversarial failures remain visible as diagnostic
 results rather than being suppressed or converted into a false CI failure.
 The summary also reports the true number of adversarial failures.
 
 ## Remaining evidence gate
 
-1. Verify the adversarial prototype builds and runs on Windows and Ubuntu.
+1. Verify the CI-only adversarial harness builds and runs on Windows and Ubuntu.
 2. Inspect every adversarial result, not merely the baseline exit code.
 3. Add further cases only where they isolate a defined property, including mono/stereo
    equivalence and ambiguous downbeat evidence.
