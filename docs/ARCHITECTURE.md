@@ -2,7 +2,7 @@
 
 ```text
 src/engine      real-time core (no UI; no heap allocation or blocking locks in the audio callback)
-  AudioEngine     mixer: trim -> 3-band EQ -> DJ filter -> 2 FX inserts -> meter -> cue(PFL) tap -> fader x crossfader -> master FX -> gain -> limiter -> outputs; recorder; headphone bus
+  AudioEngine     mixer: trim -> 3-band EQ -> DJ filter -> 2 FX inserts -> meter -> cue(PFL) tap -> fader x crossfader -> master FX -> gain -> limiter -> outputs; recorder; headphone bus; AutoMix/manual mixer handoff
   DeckEngine      AudioSource-backed playback + platter model + loops/cues/hot cues/beat grid; one per deck
   AudioSource     resident stereo buffer adapter or bounded PagedAudioSource
   AudioPageManager process-wide page scheduler: two workers, four source contexts, 16 MiB aggregate page-cache ceiling
@@ -37,6 +37,12 @@ tests           Selftest.cpp (headless engine, paging, waveform, transport and a
 - **Recording**: `ThreadedWriter` handles disk writes away from the audio callback.
 - The three application pools therefore provide five bounded workers for loading/analysis, waveform indexing and page decoding. This excludes JUCE/device threads and any internal threads created by codec libraries.
 
+## AutoMix and manual mixer handoff
+
+AutoMix schedules OUT/IN envelopes over the two existing decks. Tracks retain their native BPM; the system does not continuously beatmatch or time-stretch. Manual release is implemented by `AudioEngine::releaseAutoMixToManual`, called by the application and directly exercised by regression tests.
+
+The v0.1.6 implementation transferred gain to strip faders but rewrote deck assignments to THRU, disabling the physical crossfader. v0.1.7 corrects this: it preserves A/B assignments, maps the current envelope ratio to the physical crossfader for the selected curve (including reversed assignments and reverse mode), and compensates strip gains for direct user gestures and actual routing. Smoothers are primed to avoid a handoff jump. See [CHANGELOG.md](../CHANGELOG.md) and [AUDIT_STATUS.md](AUDIT_STATUS.md).
+
 ## Platter model (DeckEngine::render)
 
 - *Motor mode*: speed slews toward `dir*(1+pitch)+bend` - linear spin-up (start time), exponential tail (inertia), linear brake (brake time or 20 ms).
@@ -49,8 +55,7 @@ tests           Selftest.cpp (headless engine, paging, waveform, transport and a
 - **Windows application job**: configures and builds the JUCE desktop application with MSVC; runs the headless `--selftest` suite, real-window `--ui-smoke`, standalone policy/scanner and FFmpeg fixture checks, then staged-package launch, dependency, relocation and checksum validation.
 - **Linux standalone job**: does not build or launch the JUCE desktop application. It runs decoder/policy tests as plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer variants, then the FFmpeg-generated MP3 fixture suite.
 - The Windows `--ui-smoke` check is a window/component-tree smoke test. It is not a mouse-driven end-to-end interaction suite and does not exercise physical audio or MIDI hardware.
-- Verification is commit-specific. See [engineering audit status](AUDIT_STATUS.md) for the v0.1.2 release evidence, post-merge main commit dcbbbf8b564724ed9779a11011bf414b96d79f4a, Windows/Linux CI run #286, user-reported real-track test and remaining hardware acceptance work. Do not cite a successful run on an earlier commit as proof for a later branch head.
-
+- The v0.1.7 tag-triggered [release workflow #633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully for [release commit 56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb). Exact crossfader-fix PR-head [run #629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed Windows and Linux checks. Verification is commit-specific; see [engineering status](AUDIT_STATUS.md).
 
 ## Cancellation, import and shutdown lifecycle
 
