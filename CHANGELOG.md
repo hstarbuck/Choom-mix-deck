@@ -1,3 +1,10 @@
+## [Unreleased]
+
+### Fixed
+- AutoMix STOP, takeover, and end-of-crate release now transfer the live envelope balance into the manual channel strips before automation is cleared, preventing the crossfader's resting position from muting the incoming programme.
+- Headphone level, headphone cue/master mix, and PFL cue changes no longer trigger AutoMix manual takeover.
+- Audio-thread envelope completion is guarded against stale schedule snapshots overwriting a newly published transition.
+
 # Changelog
 
 ## v0.1.5 — 5.1 / 7.1 surround output
