@@ -108,7 +108,7 @@ For separate headphones while using surround, choose a headphone output pair out
 
 ## First steps in the app
 
-- Load a track by dragging it from the library to a deck, using LOAD A/B, or dropping a file onto a deck.
+- Import audio files or folders into the Library, select a track, then use LOAD A or LOAD B to load it onto the chosen deck. Track-file drag-and-drop onto decks is not currently supported.
 - Press **PLAY** to start playback. Press and hold **CUE** to preview from the cue point.
 - Touch the platter to stop the audio at the contact point; drag around it to scratch. The outer ring controls pitch bend.
 - Use the hot-cue pads to set and trigger cue points. Shift/right-click clears a pad; double-click renames it.
