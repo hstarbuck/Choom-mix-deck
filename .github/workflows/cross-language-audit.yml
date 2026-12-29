@@ -165,6 +165,57 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+
+  mi-human-render-integration:
+    name: MI-01F production-engine render integration (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout exact audit commit
+        uses: actions/checkout@v4
+
+      - name: Install JUCE Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxinerama-dev libxrandr-dev libxcursor-dev libgl1-mesa-dev libgtk-3-dev
+
+      - name: Configure full CHOOM application and engine self-tests
+        run: cmake -S . -B build/choom -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile the real CHOOM application and self-test suite
+        run: cmake --build build/choom --config Release --parallel 2
+
+      - name: Render and verify a real AutoMix transition through AudioEngine
+        shell: bash
+        env:
+          RUNNER_OS: ${{ runner.os }}
+          CHOOM_SELFTEST_REPORT: ${{ github.workspace }}/mi01f-render-selftest.txt
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            APP="$(find build/choom -type f -name 'CHOOM MIX DECK.exe' -print -quit)"
+          else
+            APP="$(find build/choom -type f -name 'CHOOM MIX DECK' -print -quit)"
+          fi
+          test -n "$APP"
+          "$APP" --selftest mi01f-render
+          test -s "$CHOOM_SELFTEST_REPORT"
+          grep -F "[PASS] MI-01F engine render:" "$CHOOM_SELFTEST_REPORT"
+          if grep -F "[FAIL] MI-01F engine render:" "$CHOOM_SELFTEST_REPORT"; then
+            exit 1
+          fi
+
+      - name: Retain production-engine render evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: mi01f-engine-render-${{ matrix.os }}
+          path: mi01f-render-selftest.txt
+          if-no-files-found: error
+          retention-days: 30
+
   mi-corpus-validator:
     name: MI-01 corpus manifest validator (${{ matrix.os }})
     strategy:
