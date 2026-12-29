@@ -72,6 +72,7 @@ void AudioEngine::prepare (double sr, int blockSize)
         recordingRateChanged.store (true, std::memory_order_release);
     }
     sampleRate = sr;
+    surroundLfeState = 0.0f;
     for (auto& d : decks) d->prepare (sr);
     for (auto& s : strips)
     {
