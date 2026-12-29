@@ -12,7 +12,7 @@ This is the repository's canonical record of implemented behaviour, evidence and
 
 ## v0.1.4 reliability patch
 
-Merged changes: shared resident/paged analysis with a bounded 240-second analysis window; Brake release restores the prior motor state; tempo-only Sync does not request beat alignment; Library right-click removal honours multi-selection and confirmation without deleting source files; failed BPM analysis preserves manual BPM/grid; mono-only master output downmix. Regression coverage was added for each area. The separate surround-output experiment remains deferred and is not part of v0.1.4.
+Merged changes: shared resident/paged analysis with a bounded 240-second analysis window; Brake release restores the prior motor state; tempo-only Sync does not request beat alignment; Library right-click removal honours multi-selection and confirmation without deleting source files; failed BPM analysis preserves manual BPM/grid; mono-only master output downmix. Regression coverage was added for each area. A new feature branch is porting 5.1/7.1 speaker-fill routing into the current engine; it is not part of v0.1.4 and is not yet hardware-verified.
 
 Exact candidate CI [#52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710) passed Windows Release, application self-tests, real-window UI smoke, MSVC policy/scanner, MP3 fixtures, staged launch/relocation, and Linux plain/TSan/ASan+UBSan plus MP3 fixtures. This does not certify physical audio hardware, long-duration playback on every device, or the separate surround experiment.
 
@@ -25,7 +25,7 @@ Exact candidate CI [#52246922710](https://github.com/hstarbuck/Choom-mix-deck/ac
 | Reliability audit | Loop semantics, FFmpeg cancellation, shutdown ordering, batched library commit and deterministic cold-page testing are implemented on main. | Pre-merge run [#285](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/50916466493) passed Windows and Linux; post-merge run #286 is tracked separately. |
 | Workspace | User manually verified title-strip-only panel movement, group movement and uninterrupted playback during rearrangement. | Saved layouts, docking, snapping, keyboard layout commands and multi-monitor/DPI restoration are not implemented. |
 | Manual long-track test | User reported two real 50+ minute MP3s playing simultaneously, then a third long MP3 replacing either deck while both were playing. | Successful functional spot-check on one machine/files; not an extended measured dropout or hardware compatibility study. |
-| Audio hardware | Hosted CI has no physical audio interface. | Device-specific WASAPI/DirectSound behaviour, callback timing, latency and dropouts require extended manual testing. |
+| Audio hardware | Hosted CI has no physical audio interface. | Device-specific WASAPI/DirectSound behaviour, callback timing, latency and dropouts require extended manual testing. |\n| 5.1 / 7.1 output | Development branch adds selectable stereo speaker-fill routing, multichannel output negotiation and synthetic eight-channel routing tests. | Windows speaker-order negotiation and physical Sound Blaster X3 / 5.1 / 7.1 playback have not been validated. This is not in a published build. |
 | MIDI | Mapping logic is tested with synthetic MIDI messages. | Individual controller encodings and device behaviour require hardware testing. |
 | Installer | An Inno Setup script exists. | No signed or verified installer is published; the Windows distribution is a ZIP. |
 
