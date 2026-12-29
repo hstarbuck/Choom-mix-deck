@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -345,3 +345,33 @@ jobs:
         with:
           name: linux-logs
           path: logs/
+
+
+  publish-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'CHOOM v')
+    needs: [windows, linux-standalone]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read canonical release version
+        id: version
+        run: echo "version=$(tr -d '\\r\\n' < VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Download Windows package from this run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: CHOOM-MIX-DECK-Windows-x64-v${{ steps.version.outputs.version }}-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub release and attach Windows package
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: CHOOM MIX DECK v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*.zip
+            release-assets/*.zip.sha256
