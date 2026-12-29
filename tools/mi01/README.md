@@ -85,3 +85,26 @@ python -m tools.mi01.run_pairwise_experiment --input path/to/candidates.jsonl --
 ```
 
 B1 uses mechanical + grid-phase fit; B2 uses grid-phase + transition-edge energy; B3 uses the full available pairwise evaluator. The output reports scores, ranks, abstentions and coverage per strategy for each identical candidate. Scores are compared as rankings within each strategy, not subtracted across strategies because their feature denominators differ. Scores remain uncalibrated research rankings, not probabilities or validated musical quality. This mode cannot be combined with `--ablate`.
+
+
+### Blinded human preference study
+
+Create seeded, left/right-randomized ballots from already-rendered WAV clips:
+
+```text
+python -m tools.mi01.human_eval create --input candidates.jsonl --audio-root rendered-clips --ballots listener-ballots.jsonl --key restricted-key.jsonl --seed 20261229
+```
+
+Summarize locked listener responses:
+
+```text
+python -m tools.mi01.human_eval summarize --ballots listener-ballots.jsonl --responses listener-responses.jsonl
+```
+
+After responses are frozen, compare them against matched strategy rankings:
+
+```text
+python -m tools.mi01.human_eval evaluate --key restricted-key.jsonl --responses listener-responses.jsonl --rankings baseline-comparison.jsonl
+```
+
+The ballot file omits candidate IDs and strategy scores; keep the identity key restricted until responses are locked. The evaluator reports descriptive pairwise agreement, ties and abstained rankings, not statistical significance. This tooling requires pre-rendered, metadata-scrubbed WAV clips and does not invoke CHOOM or download audio.
