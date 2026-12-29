@@ -2,7 +2,7 @@
 
 This checklist separates automated CI evidence, previously reported manual acceptance and tests that remain outstanding. A checked item records evidence already reported; it is not a claim that every future build has been retested.
 
-## A. Published release evidence — v0.1.7
+## A. Historical published release evidence — v0.1.7
 
 - [x] Root `VERSION` is 0.1.7.
 - [x] PR #24 crossfader handoff repair merged to main as [7e5b875](https://github.com/hstarbuck/Choom-mix-deck/commit/7e5b875e595772dbc5db9ddf203b331a0589bd00).
@@ -28,9 +28,9 @@ These are real-device listening checks. Automated CI does not mark them complete
 - [ ] Let a crate reach END OF CRATE and confirm manual crossfader control remains available.
 - [ ] Restart CHOOM and confirm the saved deck assignments and mixer settings behave as expected.
 
-## B. v0.1.8 mainline candidate — workspace persistence, handoff and drag/drop
+## B. Published release evidence — v0.1.8 workspace persistence, handoff and drag/drop
 
-- [x] Root `VERSION` bumped to 0.1.8 on the release-preparation branch.
+- [x] Root `VERSION` is 0.1.8 and the regular [v0.1.8 GitHub release](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8) is published.
 - [x] PR #27 merged to main as [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face).
 - [x] All ten workspace panel bounds, collapsed state and expanded height are serialized and restored from versioned application state.
 - [x] Field/main switching no longer reapplies the default workspace geometry; window resize clamps free-placed panels into the visible workspace.
@@ -39,6 +39,8 @@ These are real-device listening checks. Automated CI does not mark them complete
 - [x] Crossfader handoff preserves the performer's position and uses a per-deck unity reference to prevent a programme-level jump.
 - [x] Offline audio regression compares programme RMS immediately before and after AutoMix-to-manual release at a non-endpoint crossfader position.
 - [x] Exact PR-head [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed Windows application build, self-tests, real-window UI smoke, scanner, MP3 fixtures, staging, launch, relocation and package checks.
+- [x] Mainline [release workflow #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed Windows and Linux verification and published the release.
+- [x] Published Windows ZIP: 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
 - [ ] Manually verify moving panels, switching Field/main and restarting CHOOM preserves panel geometry.
 - [ ] Manually verify Library single/multi-selection drag to both decks and AutoMix.
 - [ ] Manually verify Living Field tile drag to deck and AutoMix.
@@ -69,7 +71,8 @@ These are real-device listening checks. Automated CI does not mark them complete
 
 ### Current release CI
 
-- [x] v0.1.7 tag-triggered workflow [#633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully and published the release.
+- [x] v0.1.8 tag-triggered mainline [release workflow #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed Windows and Linux checks and published the regular release.
+- [x] Historical v0.1.7 tag-triggered workflow [#633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully.
 - [x] Crossfader-fix exact PR-head workflow [#629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed Windows and Linux checks.
 
 **Scope note:** automated self-tests and UI smoke do not prove audible playback, device latency, physical jog-wheel behaviour, speaker wiring or compatibility with a particular MIDI controller. Linux CI does not build or launch the desktop application.

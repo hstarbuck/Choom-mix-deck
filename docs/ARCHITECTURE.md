@@ -49,6 +49,7 @@ The v0.1.6 implementation transferred gain to strip faders but rewrote deck assi
 - `resized` applies the default arrangement only when no complete saved layout has been restored. Subsequent resizes clamp saved/free-placed panels into the visible workspace rather than rebuilding their positions. Field mode overlays Living Field without changing panel geometry.
 - `TrackDrag.h` defines a shared single/multi-track payload used by Library table selections, Living Field tiles, AutoMix queue rows and deck title strips. Decks accept track payloads and external audio-file drops; AutoMix inserts/reorders payload tracks in the selected crate and saves the resulting order.
 - Drag/drop UI interactions are not fully automated by the current UI smoke test. Payload parsing and AutoMix audio handoff are covered by self-tests; actual pointer interactions remain manual acceptance.
+- The v0.1.8 release was built and published by mainline [CI run #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598), which passed Windows and Linux verification.
 
 ## Platter model (DeckEngine::render)
 
@@ -62,7 +63,7 @@ The v0.1.6 implementation transferred gain to strip faders but rewrote deck assi
 - **Windows application job**: configures and builds the JUCE desktop application with MSVC; runs the headless `--selftest` suite, real-window `--ui-smoke`, standalone policy/scanner and FFmpeg fixture checks, then staged-package launch, dependency, relocation and checksum validation.
 - **Linux standalone job**: does not build or launch the JUCE desktop application. It runs decoder/policy tests as plain, ThreadSanitizer, and AddressSanitizer/UndefinedBehaviorSanitizer variants, then the FFmpeg-generated MP3 fixture suite.
 - The Windows `--ui-smoke` check is a window/component-tree smoke test. It is not a mouse-driven end-to-end interaction suite and does not exercise physical audio or MIDI hardware.
-- The v0.1.7 tag-triggered [release workflow #633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully for [release commit 56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb). Exact crossfader-fix PR-head [run #629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed Windows and Linux checks. Verification is commit-specific; see [engineering status](AUDIT_STATUS.md).
+- The v0.1.8 tag-triggered [release workflow #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) completed successfully for [release commit c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5), publishing the Windows x64 ZIP and checksum sidecar after Windows and Linux verification. Exact crossfader-fix PR-head [run #629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) is historical v0.1.7 evidence. Verification is commit-specific; see [engineering status](AUDIT_STATUS.md).
 
 ## Cancellation, import and shutdown lifecycle
 

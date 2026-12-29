@@ -4,6 +4,12 @@ Notable changes to CHOOM MIX DECK are recorded here. This file preserves the det
 
 ## v0.1.8 — persistent workspace, mixer handoff and track drag-and-drop
 
+**Published regular Windows x64 release on 29 December 2026.** Tag `v0.1.8` points to main commit [c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5). The release is not a pre-release.
+
+- Tag-triggered [release workflow run #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) completed successfully; Windows and Linux checks passed and the release was published.
+- Published [Windows x64 ZIP](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.8/CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip): 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
+- Published checksum sidecar: [CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip.sha256](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.8/CHOOM-MIX-DECK-Windows-x64-v0.1.8.zip.sha256).
+
 ### Workspace
 - Saves the geometry of all ten workspace panels, including collapsed state and expanded height, in versioned application state.
 - Restores panel placement across application restarts and preserves the free-placement layout when switching between the main CHOOM workspace and Living Field.
@@ -24,6 +30,7 @@ Notable changes to CHOOM MIX DECK are recorded here. This file preserves the det
 ### Verification
 - Implementation PR #27 merged to main at [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face).
 - Exact PR-head Windows application, self-test, UI smoke, scanner, MP3 fixture, staging, launch and relocation checks passed in [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074).
+- The tag-triggered mainline release run [#52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed Windows application build/self-test/UI smoke, scanner, MP3 fixtures, staged launch, relocation and package verification; Linux plain, ThreadSanitizer, ASan/UBSan and MP3 fixture checks also passed.
 
 ## v0.1.7 — AutoMix crossfader handoff repair
 

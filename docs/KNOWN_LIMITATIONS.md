@@ -4,21 +4,19 @@ This is the canonical record of current CHOOM behaviour, verification evidence a
 
 ## Current version and release
 
-- Root `VERSION` declares **0.1.8**; the latest published release remains v0.1.7 until the v0.1.8 release workflow completes.
-- Latest published regular Windows x64 release: [v0.1.7](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7), published 29 December 2026.
-- Source commit: [56a5990a409b684b86c540d0f4c9677503656bbb](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).
-- Release workflow [#633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully.
-- Windows ZIP: 45,745,902 bytes; SHA-256 `85c1a41507cc5ec7c1a12b91eeb00965261e60241c080c739f9162a76011a8e6`. The package is an unsigned ZIP, not an installer.
+- Root `VERSION` declares **0.1.8**; the latest published regular release is [v0.1.8](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.8), published 29 December 2026.
+- Release source: [main commit c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5); release workflow [#52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed.
+- Windows ZIP: 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
 - The published v0.1.7 release corrects the A/B-to-THRU routing regression introduced by v0.1.6.
-- The v0.1.8 mainline source preserves the physical crossfader position at AutoMix release and normalises each deck against its current routed gain, so programme level remains continuous at that position. The crossfader remains live for manual fades; changes to assignment, curve, slope or reverse restore standard manual routing.
+- The published v0.1.8 release preserves the physical crossfader position at AutoMix release and normalises each deck against its current routed gain, so programme level remains continuous at that position. The crossfader remains live for manual fades; changes to assignment, curve, slope or reverse restore standard manual routing.
 
 ## AutoMix and mixer handoff
 
 - AutoMix sequences crate tracks across the two existing decks. It follows analysed beat grids and selected OUT/IN bar counts; it does not perform continuous beatmatching or time-stretching.
 - Tracks retain their native BPM; AutoMix does not automatically pitch-match them.
-- v0.1.7 corrected the deck-assignment regression. The v0.1.8 mainline handoff keeps the performer's physical crossfader at its existing position, using the current routed gain as a unity reference for each deck. This preserves programme level at the handoff point without moving the slider.
+- v0.1.7 corrected the deck-assignment regression. The published v0.1.8 handoff keeps the performer's physical crossfader at its existing position, using the current routed gain as a unity reference for each deck. This preserves programme level at the handoff point without moving the slider.
 - The crossfader remains active after release: moving it toward the opposite side fades the programme deck. Changes to assignment, curve, slope or reverse reset the handoff reference to ordinary manual routing.
-- The actual `AudioEngine::releaseAutoMixToManual` function is exercised by regression tests, including an offline audio-level comparison across release. Exact PR-head CI [#52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed the Windows application self-test and package checks.
+- The actual `AudioEngine::releaseAutoMixToManual` function is exercised by regression tests, including an offline audio-level comparison across release. Exact PR-head CI [#52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed the Windows application self-test and package checks. Mainline release workflow [#52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed Windows and Linux checks and published v0.1.8.
 - Automated checks do not replace live physical mixer testing. A real-device test of AutoMix STOP/TAKE OVER, crossfader movement and audible continuity remains manual acceptance work.
 
 ## Audio output
@@ -34,7 +32,8 @@ This is the canonical record of current CHOOM behaviour, verification evidence a
 
 | Area | Verified | Boundary |
 |---|---|---|
-| v0.1.7 release | Tag-triggered Windows/Linux workflow completed; ZIP and checksum sidecar published | Does not replace physical crossfader/AutoMix acceptance |
+| v0.1.8 release | Tag-triggered Windows/Linux workflow completed; ZIP and checksum sidecar published | Does not replace manual pointer-driven drag/drop or physical crossfader/AutoMix acceptance |
+| v0.1.7 release | Tag-triggered Windows/Linux workflow completed; ZIP and checksum sidecar published | Historical release; does not replace physical crossfader/AutoMix acceptance |
 | Windows application | MSVC Release build, application self-test, real-window UI smoke, standalone policy/scanner, MP3 fixtures, staged launch, relocation and ZIP integrity | UI smoke is not a complete interactive or hardware test |
 | Linux | Standalone decoder/policy tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer builds, plus MP3 fixtures | Linux CI does not build or launch the JUCE desktop application |
 | 5.1 / 7.1 | Speaker-map, eight-channel engine-output, sparse/null-channel and mono-fallback synthetic tests | 5.1 hardware playback reported successful; no physical 7.1 validation recorded |
