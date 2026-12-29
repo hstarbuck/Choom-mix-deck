@@ -32,7 +32,7 @@ PR #27 ([workspace persistence, AutoMix crossfader continuity and track drag/dro
 - A shared drag payload connects Library table multi-selection, Living Field tiles, AutoMix queue rows and deck title strips. AutoMix queue insertion/reordering persists to the selected crate; decks accept Library/AutoMix payloads and external audio files.
 - Exact PR-head [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed Windows application build, self-tests (including audio-level continuity), real-window UI smoke, scanner, MP3 fixtures, staging, launch, relocation and package checks.
 - Tag-triggered mainline [release workflow #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed Windows and Linux verification and published the regular v0.1.8 release.
-- Published Windows ZIP: 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
+- Published Windows ZIP: 45,752,058 bytes; SHA-256 `ca4c2bb1762b8bbbbd4a9212d89f3c43ab3c7e53f211c10f91da940882447cca`.
 - Automated UI smoke does not simulate mouse-driven drag/drop. Manual pointer interaction and live crossfader/AutoMix listening remain acceptance checks.
 
 ## Recent release lineage
