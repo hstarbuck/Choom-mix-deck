@@ -1375,6 +1375,88 @@ void testRecordingIntegrity()
     dir.deleteRecursively();
 }
 
+
+void testMi01FEngineRenderedTransition()
+{
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+        .getChildFile ("choom_mi01f_engine_render_test");
+    dir.deleteRecursively();
+    dir.createDirectory();
+
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    auto outgoing = makeTrack ([] (double t, float& l, float& r)
+    {
+        l = 0.22f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 110.0 * t);
+        r = 0.22f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 110.0 * t);
+    }, 8.0, SR);
+    auto incoming = makeTrack ([] (double t, float& l, float& r)
+    {
+        l = 0.18f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * t);
+        r = 0.18f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 660.0 * t);
+    }, 8.0, SR);
+
+    settle (engine, 0, outgoing);
+    settle (engine, 1, incoming);
+    engine.params["deck1.xassign"].setActual (1.0f);
+    engine.params["deck2.xassign"].setActual (1.0f);
+    engine.params["deck1.fader"].setActual (1.0f);
+    engine.params["deck2.fader"].setActual (1.0f);
+    engine.params["master.gain"].setActual (0.0f);
+    engine.deck (0).setGrid (120.0, 0.0);
+    engine.deck (1).setGrid (120.0, 0.0);
+
+    engine.post (Cmd::Play, 0);
+    engine.deck (1).post (Cmd::Seek, 0, 0.25 * SR);
+    engine.armAutoMixMuted (1);
+    engine.deck (1).post (Cmd::AutoMixPrime);
+
+    juce::AudioBuffer<float> block (2, 512);
+    for (int i = 0; i < 24; ++i)
+        engine.renderOffline (block);
+
+    const bool incomingHeldAtCue = engine.deck (1).status.autoMixPositionHeld.load()
+        && std::abs (engine.deck (1).status.pos.load() - 0.25 * SR) < 2.0;
+    const bool mutedBeforeTransition = engine.autoMixCurrentGain (1) == 0.0;
+    const bool scheduled = engine.scheduleAutoMixTransition (0, 1, 0,
+        (std::uint64_t) SR, (std::uint64_t) SR);
+
+    const auto wavFile = dir.getChildFile ("engine-transition.wav");
+    const bool recordingStarted = engine.startRecording (wavFile, 24);
+    juce::AudioBuffer<float> rendered (2, (int) (SR * 2.5));
+    engine.renderOffline (rendered);
+    juce::Thread::sleep (150);
+    engine.stopRecording();
+
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (wavFile));
+    bool bothChannelsAudible = false;
+    if (reader != nullptr)
+    {
+        juce::AudioBuffer<float> decoded (2, (int) reader->lengthInSamples);
+        const bool read = reader->read (&decoded, 0, (int) reader->lengthInSamples, 0, true, true);
+        if (read)
+            bothChannelsAudible = decoded.getMagnitude (0, 0, decoded.getNumSamples()) > 1.0e-4f
+                && decoded.getMagnitude (1, 0, decoded.getNumSamples()) > 1.0e-4f;
+    }
+    const bool durationValid = reader != nullptr
+        && std::abs ((double) reader->lengthInSamples / SR - 2.5) < 0.03;
+    const bool envelopesCompleted = engine.autoMixFadeFinished (0)
+        && engine.autoMixFadeFinished (1)
+        && engine.autoMixCurrentGain (0) < 1.0e-8
+        && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-8;
+
+    check (incomingHeldAtCue && mutedBeforeTransition && scheduled,
+        "MI-01F engine render: incoming deck is primed at its cue, muted, then released by the real transition scheduler");
+    check (recordingStarted && durationValid && bothChannelsAudible && envelopesCompleted,
+        "MI-01F engine render: production AudioEngine renders a completed stereo AutoMix transition to a readable WAV",
+        "duration=" + juce::String (reader ? (double) reader->lengthInSamples / SR : 0.0, 3)
+            + " s; OUT=" + juce::String (engine.autoMixCurrentGain (0), 3)
+            + " IN=" + juce::String (engine.autoMixCurrentGain (1), 3));
+    dir.deleteRecursively();
+}
+
 void testRealtimeSafety()
 {
     AudioEngine e; e.prepare (SR, 512);
@@ -2594,7 +2676,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     struct T { const char* name; void (*fn)(); };
     const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
-                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
+                      { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "mi01f-render", testMi01FEngineRenderedTransition }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "mono-output", testMonoOutput }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
     for (auto& x : all) { if (filter.isEmpty() && juce::String (x.name) == "gaindbg") continue; if (filter.isEmpty() || juce::String (x.name).contains (filter)) x.fn(); }
     logf ("\n%d passed, %d failed\n", g_pass, g_fail);
