@@ -129,7 +129,7 @@ MainComponent::MainComponent()
             const auto originalSetup = deviceManager.getAudioDeviceSetup();
             const int availableOutputs = currentDevice->getOutputChannelNames().size();
             bool configured = false;
-            for (const int requested : { 8, 6, 2 })
+            for (const int requested : { 8, 6, 4, 2 })
             {
                 if (availableOutputs < requested) continue;
                 auto setup = originalSetup;
