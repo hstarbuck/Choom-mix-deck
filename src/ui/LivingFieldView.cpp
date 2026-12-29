@@ -6,9 +6,11 @@ namespace choom::ui
 LivingFieldView::LivingFieldView (DeckEngine& a, DeckEngine& b,
                                   std::function<std::shared_ptr<TrackData>()> trackA,
                                   std::function<std::shared_ptr<TrackData>()> trackB,
-                                  std::function<float()> crossfade)
+                                  std::function<float()> crossfade,
+                                  std::function<void (float)> setCrossfadeValue)
     : deckA (a), deckB (b), getTrackA (std::move (trackA)),
-      getTrackB (std::move (trackB)), getCrossfade (std::move (crossfade))
+      getTrackB (std::move (trackB)), getCrossfade (std::move (crossfade)),
+      setCrossfade (std::move (setCrossfadeValue))
 {
     setOpaque (true);
     startTimerHz (30);
@@ -22,6 +24,51 @@ juce::Colour LivingFieldView::spectralColour (const WavePeak& p, float gain)
     const float energy = juce::jlimit (0.12f, 1.0f, std::max ({ low, mid, high, 0.12f }) * gain);
     const auto channel = [energy] (float v) { return (juce::uint8) juce::jlimit (0, 255, (int) std::round ((24.0f + v * 231.0f) * energy)); };
     return juce::Colour::fromRGB (channel (low), channel (mid), channel (high));
+}
+
+
+juce::Rectangle<int> LivingFieldView::bridgeBounds() const
+{
+    const auto bounds = getLocalBounds();
+    const int pad = 24;
+    const int header = 48;
+    const int footer = 30;
+    const int bridgeHeight = juce::jlimit (76, 112, (int) std::round (bounds.getHeight() * 0.105f));
+    const int laneGap = 13;
+    const int laneHeight = (bounds.getHeight() - header - footer - bridgeHeight - laneGap - pad * 2) / 2;
+    return { pad, header + pad + laneHeight + laneGap / 2,
+             juce::jmax (0, bounds.getWidth() - pad * 2), bridgeHeight };
+}
+
+void LivingFieldView::updateCrossfadeFromX (int x)
+{
+    if (! setCrossfade) return;
+    const auto area = bridgeBounds();
+    if (area.getWidth() <= 0) return;
+    setCrossfade ((float) juce::jlimit (0.0, 1.0,
+        (double) (x - area.getX()) / (double) area.getWidth()));
+}
+
+void LivingFieldView::mouseDown (const juce::MouseEvent& e)
+{
+    draggingCrossfade = bridgeBounds().contains (e.getPosition());
+    if (draggingCrossfade) updateCrossfadeFromX (e.x);
+}
+
+void LivingFieldView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (draggingCrossfade) updateCrossfadeFromX (e.x);
+}
+
+void LivingFieldView::mouseUp (const juce::MouseEvent&)
+{
+    draggingCrossfade = false;
+}
+
+void LivingFieldView::mouseMove (const juce::MouseEvent& e)
+{
+    setMouseCursor (bridgeBounds().contains (e.getPosition())
+        ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
 }
 
 void LivingFieldView::drawTrack (juce::Graphics& g, juce::Rectangle<float> area,
