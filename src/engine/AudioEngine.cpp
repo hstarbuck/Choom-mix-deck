@@ -142,6 +142,23 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
 {
     const bool autoMix = autoMixEnabled.load (std::memory_order_acquire);
     const bool autoMixPaused = autoMixHeld.load (std::memory_order_acquire);
+    if (! autoMix)
+    {
+        const int curve = (int) std::lround (pXfCurve->get());
+        const int reverse = pXfRev->get() > 0.5f ? 1 : 0;
+        const float slope = pXfSlope->get();
+        bool routingChanged = manualRouteCurve.exchange (curve, std::memory_order_acq_rel) != curve;
+        routingChanged = (manualRouteReverse.exchange (reverse, std::memory_order_acq_rel) != reverse) || routingChanged;
+        routingChanged = (std::abs (manualRouteSlope.exchange (slope, std::memory_order_acq_rel) - slope) > 1.0e-6f) || routingChanged;
+        for (int d = 0; d < kNumDecks; ++d)
+        {
+            const int assignment = (int) std::lround (dp[d].xassign->get());
+            routingChanged = (manualRouteAssignment[d].exchange (assignment, std::memory_order_acq_rel) != assignment) || routingChanged;
+        }
+        if (routingChanged)
+            for (auto& reference : manualCrossfadeReference)
+                reference.store (1.0f, std::memory_order_release);
+    }
     const std::uint64_t autoMixBlockStart = autoMixSampleClock.load (std::memory_order_acquire);
     std::uint64_t autoMixEnvelopeSequence = autoMixScheduleSequence.load (std::memory_order_acquire);
     if (autoMix)
@@ -221,11 +238,14 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         const int assign = (int) std::lround (q.xassign->get());
         const float xg = assign == 0 ? gA : assign == 2 ? gB : 1.0f;
         const float f = q.fader->get();
-        // AutoMix owns the crossfader routing while active, but still respects
-        // each channel fader. The automation multiplier is evaluated per sample.
+        // During manual playback, normalise each deck against its own route
+        // at the AutoMix handoff point. The live slider stays stationary and
+        // unity at that point, while still fading normally as it moves.
+        const float reference = manualCrossfadeReference[d].load (std::memory_order_acquire);
+        const float manualXg = reference > 1.0e-7f ? std::min (1.0f, xg / reference) : xg;
         if (! autoMix && autoMixManualGainPending[d].exchange (false, std::memory_order_acq_rel))
             s.gain.setCurrentAndTargetValue (autoMixManualGain[d].load (std::memory_order_acquire));
-        s.gain.setTargetValue ((autoMix ? 1.0f : xg) * f * f);
+        s.gain.setTargetValue ((autoMix ? 1.0f : manualXg) * f * f);
         float* mL = masterBus.getWritePointer (0); float* mR = masterBus.getWritePointer (1);
         auto envelope = autoMixCached[d];
         const float endpoint = envelope.fadeIn ? 1.0f : 0.0f;
@@ -373,6 +393,13 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
 void AudioEngine::armAutoMixMuted (int deckIndex) noexcept
 {
     if (deckIndex < 0 || deckIndex >= kNumDecks) return;
+    for (auto& reference : manualCrossfadeReference)
+        reference.store (1.0f, std::memory_order_release);
+    manualRouteCurve.store ((int) std::lround (pXfCurve->get()), std::memory_order_release);
+    manualRouteReverse.store (pXfRev->get() > 0.5f ? 1 : 0, std::memory_order_release);
+    manualRouteSlope.store (pXfSlope->get(), std::memory_order_release);
+    for (int d = 0; d < kNumDecks; ++d)
+        manualRouteAssignment[d].store ((int) std::lround (dp[d].xassign->get()), std::memory_order_release);
     auto& envelope = autoMixEnvelope[deckIndex];
     autoMixScheduleSequence.fetch_add (1, std::memory_order_acq_rel);
     const auto generation = (envelope.state.load (std::memory_order_relaxed) >> 2) + 1;
@@ -468,21 +495,32 @@ void AudioEngine::releaseAutoMixToManual (const juce::String& changedParam) noex
     crossGains (params["xf.pos"].get(), curve, slope, reverse, crossLeft, crossRight);
     const float routeA = assignA == 0 ? crossLeft : assignA == 2 ? crossRight : 1.0f;
     const float routeB = assignB == 0 ? crossLeft : assignB == 2 ? crossRight : 1.0f;
+    const float referenceA = gainA > 1.0e-5f && routeA > 1.0e-7f ? routeA : 1.0f;
+    const float referenceB = gainB > 1.0e-5f && routeB > 1.0e-7f ? routeB : 1.0f;
+    manualCrossfadeReference[0].store (referenceA, std::memory_order_release);
+    manualCrossfadeReference[1].store (referenceB, std::memory_order_release);
+    const float effectiveRouteA = routeA / referenceA;
+    const float effectiveRouteB = routeB / referenceB;
     if (changedParam != "deck1.fader")
     {
-        const float fader = routeA > 1.0e-7f ? std::sqrt (gainA / routeA) : 1.0f;
+        const float fader = effectiveRouteA > 1.0e-7f ? std::sqrt (gainA / effectiveRouteA) : 1.0f;
         params["deck1.fader"].setActual (clampv (fader, 0.0f, 1.0f));
     }
     if (changedParam != "deck2.fader")
     {
-        const float fader = routeB > 1.0e-7f ? std::sqrt (gainB / routeB) : 1.0f;
+        const float fader = effectiveRouteB > 1.0e-7f ? std::sqrt (gainB / effectiveRouteB) : 1.0f;
         params["deck2.fader"].setActual (clampv (fader, 0.0f, 1.0f));
     }
 
     // Prime the strip smoothers to the exact gain the manual mixer will
     // produce on its next block, avoiding a one-block jump as envelopes stop.
-    primeManualGainForAutoMixRelease (0, routeA * std::pow (params["deck1.fader"].get(), 2.0f));
-    primeManualGainForAutoMixRelease (1, routeB * std::pow (params["deck2.fader"].get(), 2.0f));
+    primeManualGainForAutoMixRelease (0, effectiveRouteA * std::pow (params["deck1.fader"].get(), 2.0f));
+    primeManualGainForAutoMixRelease (1, effectiveRouteB * std::pow (params["deck2.fader"].get(), 2.0f));
+    manualRouteCurve.store (curve, std::memory_order_release);
+    manualRouteReverse.store (reverse ? 1 : 0, std::memory_order_release);
+    manualRouteSlope.store (slope, std::memory_order_release);
+    manualRouteAssignment[0].store (assignA, std::memory_order_release);
+    manualRouteAssignment[1].store (assignB, std::memory_order_release);
     clearAutoMixAutomation();
 }
 

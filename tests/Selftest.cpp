@@ -2234,7 +2234,43 @@ void testAutoMixAudioAutomation()
                && std::abs (manualGesture.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f
                && std::abs (manualGesture.params["deck1.fader"].get() - juce::jlimit (0.0f, 1.0f, expectedGestureFaderA)) < 1.0e-5f
                && std::abs (manualGesture.params["deck2.fader"].get() - juce::jlimit (0.0f, 1.0f, expectedGestureFaderB)) < 1.0e-5f,
-           "AutoMix audio: crossfader takeover preserves the user's position, routing and compensated strip gains");
+           "AutoMix audio: crossfader takeover preserves the user's position, routing and compensated strip gains");    
+    // Keep the physical slider stationary without losing programme level when
+    // the incoming deck is handed back to the manual crossfader.
+    AudioEngine levelHandoff;
+    levelHandoff.prepare (SR, 512);
+    auto constantA = clickTrack (120.0, 0.0, 10.0);
+    auto constantB = clickTrack (120.0, 0.0, 10.0);
+    for (auto* track : { constantA.get(), constantB.get() })
+        for (int ch = 0; ch < track->audio.getNumChannels(); ++ch)
+            juce::FloatVectorOperations::fill (track->audio.getWritePointer (ch), 0.2f, track->audio.getNumSamples());
+    levelHandoff.deck (0).loadTrack (constantA);
+    levelHandoff.deck (1).loadTrack (constantB);
+    juce::AudioBuffer<float> levelBlock (2, 512);
+    for (int i = 0; i < 4; ++i) levelHandoff.renderOffline (levelBlock);
+    levelHandoff.post (Cmd::Play, 0);
+    levelHandoff.post (Cmd::Play, 1);
+    for (int i = 0; i < 4; ++i) levelHandoff.renderOffline (levelBlock);
+    levelHandoff.params["xf.pos"].setActual (0.37f);
+    const bool levelScheduled = levelHandoff.scheduleAutoMixTransition (0, 1, 0, 4096, 4096);
+    for (int i = 0; i < 16; ++i) levelHandoff.renderOffline (levelBlock);
+    juce::AudioBuffer<float> beforeRelease (2, 512), afterRelease (2, 512);
+    levelHandoff.renderOffline (beforeRelease);
+    levelHandoff.releaseAutoMixToManual();
+    levelHandoff.renderOffline (afterRelease);
+    auto rms = [] (const juce::AudioBuffer<float>& buffer)
+    {
+        double sum = 0.0;
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+                sum += (double) buffer.getSample (ch, i) * buffer.getSample (ch, i);
+        return std::sqrt (sum / (double) (buffer.getNumChannels() * buffer.getNumSamples()));
+    };
+    const double beforeRms = rms (beforeRelease), afterRms = rms (afterRelease);
+    check (levelScheduled && std::abs (levelHandoff.params["xf.pos"].get() - 0.37f) < 1.0e-6f
+               && beforeRms > 1.0e-4 && std::abs (afterRms - beforeRms) < beforeRms * 0.04,
+           "AutoMix audio: crossfader stays at the performer's position with no programme-level jump at manual release");
+
 }
 
 void testAutoMixShortTrackHandoff()
