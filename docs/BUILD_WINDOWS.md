@@ -33,7 +33,7 @@ The generated executable is a development build. It is not the same as the verif
 
 ## Current release
 
-The latest published regular release is [CHOOM MIX DECK v0.1.7](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7), published 29 December 2026.
+The current source version is 0.1.8. The latest published regular release remains [CHOOM MIX DECK v0.1.7](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7) until the v0.1.8 release workflow completes.
 
 - Asset: [CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.7/CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip)
 - Size: 45,745,902 bytes
@@ -64,7 +64,7 @@ The Windows application uses JUCE's WASAPI and DirectSound backends. ASIO is opt
 
 ## Versioning and release integrity
 
-The root `VERSION` file is the canonical source and currently contains `0.1.7`. CMake passes it into the native application's version metadata. Windows CI validates the version and requires a pushed `vVERSION` tag to match it exactly. The generated ZIP and checksum filenames include the version; `BUILD_INFO.txt` records the version and source commit.
+The root `VERSION` file is the canonical source and currently contains `0.1.8`. CMake passes it into the native application's version metadata. Windows CI validates the version and the release workflow publishes the versioned ZIP when the matching release-preparation commit reaches main. The generated ZIP and checksum filenames include the version; `BUILD_INFO.txt` records the version and source commit.
 
 Published tags and release assets are fixed snapshots. Do not move a published tag or replace an existing release asset. A correction requires a new version and release. A repository version number alone is not proof of publication; confirm the matching GitHub Release and uploaded assets.
 

@@ -2,6 +2,30 @@
 
 Notable changes to CHOOM MIX DECK are recorded here. This file preserves the detailed release history and significant mainline changes; current capability and verification boundaries are maintained in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
+## v0.1.8 — persistent workspace, mixer handoff and track drag-and-drop
+
+### Workspace
+- Saves the geometry of all ten workspace panels, including collapsed state and expanded height, in versioned application state.
+- Restores panel placement across application restarts and preserves the free-placement layout when switching between the main CHOOM workspace and Living Field.
+- Window resizing clamps panels into the visible workspace without rebuilding the default layout.
+
+### Mixer and AutoMix
+- AutoMix release no longer moves the performer's physical crossfader to an automatically solved endpoint.
+- Each deck's current routed gain becomes its unity reference at handoff, preserving programme level at the existing slider position while keeping the crossfader live for subsequent manual fades.
+- Manual assignment, curve, slope and reverse changes reset the handoff reference to normal manual routing.
+- Adds an offline audio regression verifying programme-level continuity through the actual AutoMix-to-manual handoff.
+
+### Drag and drop
+- Library table selections support single- and multi-track dragging; Living Field tiles can be dragged as individual tracks.
+- AutoMix accepts Library, Field, deck and queue track payloads, supports queue insertion/reordering, and persists the resulting order to the selected crate.
+- Deck title strips act as drag sources; decks accept Library/AutoMix tracks and external audio-file drops.
+- Multi-track drops into AutoMix add the selected tracks in order; a deck loads the first track from a multi-track payload.
+
+### Verification
+- Implementation PR #27 merged to main at [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face).
+- Exact PR-head Windows application, self-test, UI smoke, scanner, MP3 fixture, staging, launch and relocation checks passed in [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074).
+- Mainline verification and published package details are recorded once the release workflow completes.
+
 ## v0.1.7 — AutoMix crossfader handoff repair
 
 **Published regular Windows x64 release on 29 December 2026.** Release tag `v0.1.7` points to main commit [56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb). The release is not a pre-release.

@@ -2,7 +2,7 @@
 
 This checklist separates automated CI evidence, previously reported manual acceptance and tests that remain outstanding. A checked item records evidence already reported; it is not a claim that every future build has been retested.
 
-## A. Current release evidence — v0.1.7
+## A. Published release evidence — v0.1.7
 
 - [x] Root `VERSION` is 0.1.7.
 - [x] PR #24 crossfader handoff repair merged to main as [7e5b875](https://github.com/hstarbuck/Choom-mix-deck/commit/7e5b875e595772dbc5db9ddf203b331a0589bd00).
@@ -28,7 +28,28 @@ These are real-device listening checks. Automated CI does not mark them complete
 - [ ] Let a crate reach END OF CRATE and confirm manual crossfader control remains available.
 - [ ] Restart CHOOM and confirm the saved deck assignments and mixer settings behave as expected.
 
-## B. Automated CI scope
+## B. v0.1.8 mainline candidate — workspace persistence, handoff and drag/drop
+
+- [x] Root `VERSION` bumped to 0.1.8 on the release-preparation branch.
+- [x] PR #27 merged to main as [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face).
+- [x] All ten workspace panel bounds, collapsed state and expanded height are serialized and restored from versioned application state.
+- [x] Field/main switching no longer reapplies the default workspace geometry; window resize clamps free-placed panels into the visible workspace.
+- [x] Shared single/multi-track drag payload connects Library selections, Living Field tiles, AutoMix queue rows and deck title strips.
+- [x] AutoMix queue insertion/reordering persists the selected crate order; decks accept Library/AutoMix track payloads and external audio-file drops.
+- [x] Crossfader handoff preserves the performer's position and uses a per-deck unity reference to prevent a programme-level jump.
+- [x] Offline audio regression compares programme RMS immediately before and after AutoMix-to-manual release at a non-endpoint crossfader position.
+- [x] Exact PR-head [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed Windows application build, self-tests, real-window UI smoke, scanner, MP3 fixtures, staging, launch, relocation and package checks.
+- [ ] Manually verify moving panels, switching Field/main and restarting CHOOM preserves panel geometry.
+- [ ] Manually verify Library single/multi-selection drag to both decks and AutoMix.
+- [ ] Manually verify Living Field tile drag to deck and AutoMix.
+- [ ] Manually verify AutoMix queue insertion/reordering and dragging queue tracks to decks.
+- [ ] Manually verify dragging a loaded deck title to AutoMix and to the other deck.
+- [ ] Manually verify external audio-file drops onto Library and decks.
+- [ ] Listen through AutoMix end-of-crate, STOP and TAKE OVER; confirm the crossfader stays in place, programme level remains continuous and subsequent manual fades work.
+
+**Automation boundary:** Windows `--ui-smoke` creates and paints the real application window; it does not simulate mouse gestures. Payload parsing and audio-level handoff have self-test coverage, but workspace persistence and pointer-driven drag/drop still need manual Windows acceptance.
+
+## C. Automated CI scope
 
 ### Windows application job
 
@@ -53,7 +74,7 @@ These are real-device listening checks. Automated CI does not mark them complete
 
 **Scope note:** automated self-tests and UI smoke do not prove audible playback, device latency, physical jog-wheel behaviour, speaker wiring or compatibility with a particular MIDI controller. Linux CI does not build or launch the desktop application.
 
-## C. Previously reported manual acceptance
+## D. Previously reported manual acceptance
 
 ### AutoMix progression
 
@@ -81,7 +102,7 @@ These are user-reported functional tests on the user's Windows setup. They are n
 
 The user-reported sequence was a functional spot-check. Exact filenames, device/driver/buffer configuration, total playback duration and measured dropout telemetry were not recorded.
 
-## D. Workspace interaction acceptance
+## E. Workspace interaction acceptance
 
 The maintainer manually confirmed these behaviours on the workspace foundation:
 
@@ -96,12 +117,12 @@ Remaining workspace acceptance:
 
 - [ ] Verify layout across multiple monitors and mixed DPI scales.
 - [ ] Test keyboard-accessible panel movement, resize and visibility commands when implemented.
-- [ ] Test persisted layouts, docking and snapping when implemented.
+- [ ] Test docking, snapping and split layouts when implemented.
 - [ ] Verify a future standalone Wall panel without duplicating Library state.
 
-Workspace geometry and group selection are session-only. Saved layouts, docking, snapping, dedicated visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented.
+Panel geometry, collapsed state and expanded height now persist across restarts and main/Field switching. Docking, snapping, dedicated visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented.
 
-## E. Long-track and paged-source acceptance still outstanding
+## F. Long-track and paged-source acceptance still outstanding
 
 - [ ] Repeat long-file tests with WAV, AIFF, FLAC, OGG and MP3, including VBR and damaged/truncated MP3 inputs.
 - [ ] Seek near start, middle and end; compare duration and listen across each seek.
@@ -114,7 +135,7 @@ Workspace geometry and group selection are session-only. Saved layouts, docking,
 - [ ] Test low-disk-space behaviour during FFmpeg fallback for a very long MP3.
 - [ ] Stress repeated source replacement, cancellation, worker starvation and four-source manager pressure.
 
-## F. Mixer, transport and hardware acceptance
+## G. Mixer, transport and hardware acceptance
 
 Each step must be audible through the actual output.
 
