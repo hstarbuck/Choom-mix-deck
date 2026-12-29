@@ -130,7 +130,7 @@ void AudioEngine::processBlock (float* const* outs, int numOuts, int n)
     {
         const int m = std::min (kMaxBlock, n - done);
         float* chunk[64]; const int nc = std::min (numOuts, 64);
-        for (int c = 0; c < nc; ++c) chunk[c] = outs[c] + done;
+        for (int c = 0; c < nc; ++c) chunk[c] = outs[c] != nullptr ? outs[c] + done : nullptr;
         processChunk (chunk, nc, m);
         done += m;
     }
@@ -161,7 +161,8 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
                 for (int d = 0; d < kNumDecks; ++d) autoMixCached[d] = next[d];
         }
     }
-    for (int c = 0; c < numOuts; ++c) juce::FloatVectorOperations::clear (outs[c], n);
+    for (int c = 0; c < numOuts; ++c)
+        if (outs[c] != nullptr) juce::FloatVectorOperations::clear (outs[c], n);
 
     for (int d = 0; d < kNumDecks; ++d)
     {
@@ -294,7 +295,11 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
     const int mp = layout == MasterOutputLayout::Stereo ? masterPair.load() * 2 : 0;
     const int hpp = hpPair.load() * 2;
 
-    if (layout != MasterOutputLayout::Stereo && numOuts >= surroundChannels)
+    bool surroundOutputsAvailable = numOuts >= surroundChannels;
+    for (int ch = 0; ch < surroundChannels && surroundOutputsAvailable; ++ch)
+        surroundOutputsAvailable = outs[ch] != nullptr;
+
+    if (layout != MasterOutputLayout::Stereo && surroundOutputsAvailable)
     {
         float frame[8] {};
         const float lfeAlpha = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 120.0f
@@ -306,14 +311,14 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
                 outs[ch][i] = clampv (frame[ch], -1.0f, 1.0f);
         }
     }
-    else if (mp + 1 < numOuts)
+    else if (mp + 1 < numOuts && outs[mp] != nullptr && outs[mp + 1] != nullptr)
     {
         // A requested surround layout falls back to the configured stereo pair
         // unless the device actually has every required channel enabled.
         juce::FloatVectorOperations::copy (outs[mp], mL, n);
         juce::FloatVectorOperations::copy (outs[mp + 1], mR, n);
     }
-    else if (numOuts == 1)
+    else if (numOuts == 1 && outs[0] != nullptr)
     {
         for (int i = 0; i < n; ++i) outs[0][i] = 0.5f * (mL[i] + mR[i]);
     }
@@ -326,7 +331,7 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
         float hpk = 0;
         const bool headphonePairOutsideMaster = layout == MasterOutputLayout::Stereo
             ? hpp != mp : hpp >= surroundChannels;
-        if (routing == 1 && hpp + 1 < numOuts && headphonePairOutsideMaster)
+        if (routing == 1 && hpp + 1 < numOuts && outs[hpp] != nullptr && outs[hpp + 1] != nullptr && headphonePairOutsideMaster)
         {
             for (int i = 0; i < n; ++i)
             {
@@ -338,7 +343,7 @@ void AudioEngine::processChunk (float* const* outs, int numOuts, int n)
                 hpk = std::max (hpk, std::max (std::abs (a), std::abs (b)));
             }
         }
-        else if (routing == 2 && layout == MasterOutputLayout::Stereo && mp + 1 < numOuts)
+        else if (routing == 2 && layout == MasterOutputLayout::Stereo && mp + 1 < numOuts && outs[mp] != nullptr && outs[mp + 1] != nullptr)
         {
             // Legacy split mode is meaningful only for a stereo master pair.
             for (int i = 0; i < n; ++i)
