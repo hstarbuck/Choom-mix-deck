@@ -1,8 +1,9 @@
 # CHOOM MIX DECK — engineering and release status
 
-**Current source version:** `0.1.7` (root `VERSION` file).  
+**Current source version:** `0.1.8` (root `VERSION` file).  
 **Latest published release:** [v0.1.7 Windows x64](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7), published 29 December 2026 as a regular release.  
-**Main release commit:** [56a5990a409b684b86c540d0f4c9677503656bbb](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).  
+**Latest published release commit:** [56a5990a409b684b86c540d0f4c9677503656bbb](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).  
+**Current v0.1.8 mainline commit:** [95e6b3453873130057b8d3f4d8c38c74f565face](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face).  
 **Release workflow:** [run #633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472), completed successfully.  
 **Windows package:** 45,745,902 bytes; SHA-256 `85c1a41507cc5ec7c1a12b91eeb00965261e60241c080c739f9162a76011a8e6`.
 
@@ -22,6 +23,16 @@ The v0.1.6 release handoff set both deck assignments to THRU. This retained prog
 Exact PR-head [CI run #629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed Windows and Linux checks. Tag-triggered release workflow [#633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully and published both the Windows ZIP and checksum sidecar.
 
 Automated tests validate the handoff logic and release package. They do not replace a live physical crossfader test during AutoMix on the user's audio device. Do not claim that manual hardware acceptance has occurred until it is reported.
+
+## v0.1.8 mainline implementation
+
+PR #27 ([workspace persistence, AutoMix crossfader continuity and track drag/drop](https://github.com/hstarbuck/Choom-mix-deck/pull/27)) merged to main at [95e6b34](https://github.com/hstarbuck/Choom-mix-deck/commit/95e6b3453873130057b8d3f4d8c38c74f565face). The root `VERSION` is now 0.1.8; the latest published release remains v0.1.7 until the release-preparation push publishes the matching package.
+
+- All ten panel bounds, collapsed state and expanded height are persisted in versioned application state. Switching between main CHOOM and Living Field no longer rebuilds the default panel layout; window resize clamps free-placed panels back into view.
+- The physical crossfader no longer moves to an automatically solved endpoint when AutoMix releases control. The current routed gain becomes the unity reference at handoff, preserving programme level at the slider's existing position; the crossfader remains live for manual fades. Routing/curve/slope/reverse changes restore normal manual routing.
+- A shared drag payload connects Library table multi-selection, Living Field tiles, AutoMix queue rows and deck title strips. AutoMix queue insertion/reordering persists to the selected crate; decks accept Library/AutoMix payloads and external audio files.
+- Exact PR-head [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed Windows application build, self-tests (including audio-level continuity), real-window UI smoke, scanner, MP3 fixtures, staging, launch, relocation and package checks. Mainline verification is tracked separately.
+- Automated UI smoke does not simulate mouse-driven drag/drop. Manual pointer interaction and live crossfader/AutoMix listening remain acceptance checks.
 
 ## Recent release lineage
 
@@ -59,7 +70,7 @@ The synthetic regression creates a 50-minute MP3 with deliberately inconsistent 
 
 The v0.1.2 workspace foundation remains in the current application. Deck A/B, Waveform A/B, Overview A/B, Mixer, Effects and Library/Wall content can be moved from title strips, resized, collapsed/restored and optionally moved as a selected group. Existing content components are hosted rather than recreated, so playback continues during layout changes.
 
-Workspace geometry and group selection are session-only. Saved layouts, docking/split trees, edge/corner snapping, dedicated visibility controls, keyboard layout commands, monitor/DPI-aware restoration and a standalone Wall panel are not implemented. Wall remains a mode within Library/Wall.
+Workspace geometry, collapsed state and expanded height are persisted across restarts and Field/main switching. Docking/split trees, edge/corner snapping, dedicated visibility controls, keyboard layout commands, monitor/DPI-aware restoration and a standalone Wall panel are not implemented. Wall remains a mode within Library/Wall.
 
 ## Audio output status
 

@@ -4,20 +4,21 @@ This is the canonical record of current CHOOM behaviour, verification evidence a
 
 ## Current version and release
 
-- Root `VERSION` declares **0.1.7**.
+- Root `VERSION` declares **0.1.8**; the latest published release remains v0.1.7 until the v0.1.8 release workflow completes.
 - Latest published regular Windows x64 release: [v0.1.7](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7), published 29 December 2026.
 - Source commit: [56a5990a409b684b86c540d0f4c9677503656bbb](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).
 - Release workflow [#633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472) completed successfully.
 - Windows ZIP: 45,745,902 bytes; SHA-256 `85c1a41507cc5ec7c1a12b91eeb00965261e60241c080c739f9162a76011a8e6`. The package is an unsigned ZIP, not an installer.
-- The v0.1.7 release corrects the AutoMix-to-manual crossfader regression introduced by v0.1.6. Use v0.1.7 or later when testing physical crossfader control after AutoMix release.
+- The published v0.1.7 release corrects the A/B-to-THRU routing regression introduced by v0.1.6.
+- The v0.1.8 mainline source preserves the physical crossfader position at AutoMix release and normalises each deck against its current routed gain, so programme level remains continuous at that position. The crossfader remains live for manual fades; changes to assignment, curve, slope or reverse restore standard manual routing.
 
 ## AutoMix and mixer handoff
 
 - AutoMix sequences crate tracks across the two existing decks. It follows analysed beat grids and selected OUT/IN bar counts; it does not perform continuous beatmatching or time-stretching.
 - Tracks retain their native BPM; AutoMix does not automatically pitch-match them.
-- v0.1.7 preserves the user's A/B assignments on STOP, TAKE OVER and end-of-crate release, and restores the physical crossfader position to reproduce the live automation balance for the selected crossfader curve.
-- Reversed assignments and reverse mode are included in the handoff calculation. Direct crossfader and channel-fader gestures are respected and compensated for actual routing.
-- Regression tests exercise the same `AudioEngine::releaseAutoMixToManual` function called by the application. Exact PR-head CI [#629](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52487131292) passed Windows and Linux checks.
+- v0.1.7 corrected the deck-assignment regression. The v0.1.8 mainline handoff keeps the performer's physical crossfader at its existing position, using the current routed gain as a unity reference for each deck. This preserves programme level at the handoff point without moving the slider.
+- The crossfader remains active after release: moving it toward the opposite side fades the programme deck. Changes to assignment, curve, slope or reverse reset the handoff reference to ordinary manual routing.
+- The actual `AudioEngine::releaseAutoMixToManual` function is exercised by regression tests, including an offline audio-level comparison across release. Exact PR-head CI [#52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed the Windows application self-test and package checks.
 - Automated checks do not replace live physical mixer testing. A real-device test of AutoMix STOP/TAKE OVER, crossfader movement and audible continuity remains manual acceptance work.
 
 ## Audio output
@@ -38,7 +39,7 @@ This is the canonical record of current CHOOM behaviour, verification evidence a
 | Linux | Standalone decoder/policy tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer builds, plus MP3 fixtures | Linux CI does not build or launch the JUCE desktop application |
 | 5.1 / 7.1 | Speaker-map, eight-channel engine-output, sparse/null-channel and mono-fallback synthetic tests | 5.1 hardware playback reported successful; no physical 7.1 validation recorded |
 | Long-track playback | Bounded paging, sparse long-WAV tests, synthetic 50-minute MP3 duration-mismatch recovery and waveform indexing | Codec-wide long-file random-access parity and full-file pre-verification are not established |
-| Workspace | Title-strip movement, resize, collapse/restore and group movement implemented; playback remains active during rearrangement | Saved layouts, docking, snapping and monitor/DPI restoration are not implemented |
+| Workspace | Title-strip movement, resize, collapse/restore, group movement and versioned panel geometry persistence implemented; playback remains active during rearrangement | Docking, snapping, dedicated visibility controls, keyboard layout commands and monitor/DPI restoration are not implemented |
 | MIDI | Mapping logic has synthetic message coverage | Individual controller encodings, hot-plug behaviour and physical jog response need hardware testing |
 | Accessibility | Configurable shortcuts and in-app shortcut reference | Screen-reader support, high-contrast presentation, UI scaling and complete keyboard-only operation have not been formally assessed |
 | Installer | Windows x64 ZIP distribution is published | No signed or verified installer is published |
@@ -78,7 +79,7 @@ This is the canonical record of current CHOOM behaviour, verification evidence a
 | Effects | Echo/delay/reverb tail behaviour and beat-repeat transitions still warrant broader listening and stress testing across abrupt effect changes. |
 | MIDI | 14-bit CC, soft takeover, MIDI output/LED feedback and broad hot-plug/controller compatibility are not established. |
 | Hardware | Device-specific WASAPI/DirectSound callback timing, latency and dropouts need extended testing. ASIO requires the separate Steinberg SDK and is not enabled by default. |
-| Workspace | Layout geometry and group selection are session-only; persistence, docking/split trees, snapping, visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented. |
+| Workspace | Panel geometry, collapsed state and expanded height persist across restarts and main/Field switching. Docking/split trees, snapping, dedicated visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented. |
 | Library | Folder watching is not implemented; imports are explicit. |
 | Metadata/artwork | Embedded artwork is read from MP3 ID3v2 only; FLAC/OGG artwork is not parsed. MP3 tags other than ID3v2.3/2.4 are not read. |
 | Product scope | Slip mode, sampler, stems, streaming services, cloud sync and a functioning MIDI sequencer are not implemented. |

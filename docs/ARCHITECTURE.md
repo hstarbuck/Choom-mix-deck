@@ -2,7 +2,7 @@
 
 ```text
 src/engine      real-time core (no UI; no heap allocation or blocking locks in the audio callback)
-  AudioEngine     mixer: trim -> 3-band EQ -> DJ filter -> 2 FX inserts -> meter -> cue(PFL) tap -> fader x crossfader -> master FX -> gain -> limiter -> outputs; recorder; headphone bus; AutoMix/manual mixer handoff
+  AudioEngine     mixer: trim -> 3-band EQ -> DJ filter -> 2 FX inserts -> meter -> cue(PFL) tap -> fader x crossfader -> master FX -> gain -> limiter -> outputs; recorder; headphone bus; AutoMix/manual mixer handoff with anchored crossfader reference
   DeckEngine      AudioSource-backed playback + platter model + loops/cues/hot cues/beat grid; one per deck
   AudioSource     resident stereo buffer adapter or bounded PagedAudioSource
   AudioPageManager process-wide page scheduler: two workers, four source contexts, 16 MiB aggregate page-cache ceiling
@@ -12,7 +12,7 @@ src/engine      real-time core (no UI; no heap allocation or blocking locks in t
 src/analysis    BpmAnalyzer (tempo, beat grid, downbeat), KeyAnalyzer
 src/library     Library (XML: tracks, analysis cache keyed by size+mtime, cues, crates)
 src/midi        MidiMapper (learn, absolute/button/relative, profiles), ActionRegistry; inert MidiSequencer scaffold
-src/app         DeckController (load/analyse/persist/sync), ControlSurface (all actions), ShortcutMap, MainComponent
+src/app         DeckController (load/analyse/persist/sync), ControlSurface (all actions), ShortcutMap, MainComponent (versioned workspace geometry persistence)
 src/ui          LookAndFeel, JogWheel, WaveformView/OverviewView, DeckPanel, MixerPanel, FxPanel, LibraryPanel, SettingsPanel
 tests           Selftest.cpp (headless engine, paging, waveform, transport and application regression tests); Windows --ui-smoke
 ```
@@ -41,7 +41,14 @@ tests           Selftest.cpp (headless engine, paging, waveform, transport and a
 
 AutoMix schedules OUT/IN envelopes over the two existing decks. Tracks retain their native BPM; the system does not continuously beatmatch or time-stretch. Manual release is implemented by `AudioEngine::releaseAutoMixToManual`, called by the application and directly exercised by regression tests.
 
-The v0.1.6 implementation transferred gain to strip faders but rewrote deck assignments to THRU, disabling the physical crossfader. v0.1.7 corrects this: it preserves A/B assignments, maps the current envelope ratio to the physical crossfader for the selected curve (including reversed assignments and reverse mode), and compensates strip gains for direct user gestures and actual routing. Smoothers are primed to avoid a handoff jump. See [CHANGELOG.md](../CHANGELOG.md) and [AUDIT_STATUS.md](AUDIT_STATUS.md).
+The v0.1.6 implementation transferred gain to strip faders but rewrote deck assignments to THRU, disabling the physical crossfader. v0.1.7 corrected the assignment regression. v0.1.8 keeps the physical crossfader exactly where the performer left it: each deck's current routed gain becomes its unity reference at handoff, preserving programme level at that position while keeping the control live for subsequent fades. Changes to assignment, curve, slope or reverse reset the reference to standard manual routing. Regression coverage exercises the real release function and verifies audio-level continuity through an offline render. See [CHANGELOG.md](../CHANGELOG.md) and [AUDIT_STATUS.md](AUDIT_STATUS.md).
+
+## Workspace layout and track drag/drop
+
+- `MainComponent` serializes all ten `PanelHost` bounds, collapsed state and expanded height into a versioned `Workspace` element in application state. `loadState` validates slot indices and minimum geometry; incomplete or malformed layouts use the default arrangement.
+- `resized` applies the default arrangement only when no complete saved layout has been restored. Subsequent resizes clamp saved/free-placed panels into the visible workspace rather than rebuilding their positions. Field mode overlays Living Field without changing panel geometry.
+- `TrackDrag.h` defines a shared single/multi-track payload used by Library table selections, Living Field tiles, AutoMix queue rows and deck title strips. Decks accept track payloads and external audio-file drops; AutoMix inserts/reorders payload tracks in the selected crate and saves the resulting order.
+- Drag/drop UI interactions are not fully automated by the current UI smoke test. Payload parsing and AutoMix audio handoff are covered by self-tests; actual pointer interactions remain manual acceptance.
 
 ## Platter model (DeckEngine::render)
 
