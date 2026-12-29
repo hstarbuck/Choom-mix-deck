@@ -65,3 +65,14 @@ The generator creates exhaustive pairwise comparisons within each group, so the 
 ## Next evaluation gate
 
 After collecting blinded votes, join the locked response summary to the restricted identity key and then to the B1/B2/B3 rank outputs. Report pairwise preference agreement, ties, abstention coverage and listener-level variation separately. Do not tune weights on the same votes used for final evaluation; reserve a held-out listener or comparison set before any calibration.
+
+
+## Comparing human votes with B1/B2/B3
+
+After votes are locked, use the restricted identity key to compare each decisive listener choice with each strategy's pairwise ordering:
+
+```text
+python -m tools.mi01.human_eval evaluate --key restricted-key.jsonl --responses listener-responses.jsonl --rankings baseline-comparison.jsonl
+```
+
+The report gives, per strategy, decisive votes, correctly ordered votes, pairwise agreement, and votes for which the strategy abstained. Ties are counted separately and do not enter the decisive denominator. This is descriptive agreement on the collected sample only; it is not a significance test or a population preference estimate. Preserve the identity key and do not tune weights on the same responses used for final evaluation.
