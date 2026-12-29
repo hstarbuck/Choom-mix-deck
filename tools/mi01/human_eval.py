@@ -137,6 +137,8 @@ def summarize_votes(ballot_path: Path, response_path: Path) -> dict[str, Any]:
         ballot_id, listener, choice = (
             response["ballot_id"], response["listener_id"], response["choice"]
         )
+        if not isinstance(ballot_id, str) or not ballot_id:
+            raise ValueError(f"response line {index}: ballot_id must be non-empty")
         if ballot_id not in ballots:
             raise ValueError(f"response line {index}: unknown ballot_id")
         if not isinstance(listener, str) or not listener.strip():
@@ -221,6 +223,8 @@ def evaluate_human_preferences(key_path: Path, response_path: Path,
         ballot_id, listener, choice = (
             response["ballot_id"], response["listener_id"], response["choice"]
         )
+        if not isinstance(ballot_id, str) or not ballot_id:
+            raise ValueError(f"response line {index}: ballot_id must be non-empty")
         if ballot_id not in key_by_ballot:
             raise ValueError(f"response line {index}: unknown ballot_id")
         if not isinstance(listener, str) or not listener.strip():
