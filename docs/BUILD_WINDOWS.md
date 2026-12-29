@@ -1,15 +1,18 @@
 # Building CHOOM MIX DECK
 
+This document describes the current Windows source build and the actual CI/release distribution path. The supported end-user distribution is the published Windows x64 ZIP; the repository does not publish a signed installer.
+
 ## Windows requirements
+
 - Windows 10/11 x64
-- Visual Studio 2022 with Desktop development with C++ (MSVC v143)
+- Visual Studio 2022 with **Desktop development with C++** (MSVC v143)
 - CMake 3.22 or later and Git
-- JUCE 8.0.9 (CMake fetches it automatically, or use extern/JUCE)
-- Optional: Steinberg ASIO SDK (ASIO; not bundled)
+- JUCE 8.0.9 (CMake fetches it automatically, or use a local `extern/JUCE` checkout)
+- Optional: Steinberg ASIO SDK (ASIO is not bundled and is disabled by default)
 
 ## Build the Windows application
 
-Run from a Visual Studio Developer PowerShell or another shell with the MSVC toolchain configured:
+Run from a Visual Studio Developer PowerShell or another terminal with the MSVC toolchain configured:
 
 ~~~powershell
 git clone https://github.com/hstarbuck/Choom-mix-deck.git
@@ -19,44 +22,64 @@ cmake --build build --config Release --parallel
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe"
 ~~~
 
-Check the version embedded in the executable:
+Check the embedded version and run the headless application self-test (no audio device required):
 
 ~~~powershell
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --version
-~~~
-
-Run the application self-test (no audio device required):
-
-~~~powershell
 & ".\build\ChoomMixDeck_artefacts\Release\CHOOM MIX DECK.exe" --selftest
 ~~~
 
-The Windows CI pipeline additionally runs a real-window UI smoke test, standalone MSVC decoder/policy tests, generated MP3 fixture tests, staged-package launch and relocation checks, then creates and verifies a ZIP package. See .github/workflows/mp3-compat-ci.yml.
+The generated executable is a development build. It is not the same as the verified release ZIP, which also includes the runtime dependencies, FFmpeg fallback executable, licence notices and build information.
 
-## Linux CI scope — standalone tests only
+## Current release
 
-**The current Linux workflow does not build or launch the JUCE desktop application.** It runs the standalone decoder/policy test program in three configurations (plain, ThreadSanitizer, and AddressSanitizer plus UndefinedBehaviorSanitizer), then runs the generated-MP3 fixture suite. This provides useful coverage of decoder policy/scanning and concurrency-related code, but it is not evidence of a Linux GUI build, audio-device integration, or desktop playback.
+The latest published regular release is [CHOOM MIX DECK v0.1.7](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.7), published 29 December 2026.
 
-The Linux CI runner installs g++, python3, and ffmpeg. The workflow's exact commands are in the linux-standalone job of .github/workflows/mp3-compat-ci.yml.
+- Asset: [CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.7/CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip)
+- Size: 45,745,902 bytes
+- SHA-256: `85c1a41507cc5ec7c1a12b91eeb00965261e60241c080c739f9162a76011a8e6`
+- Checksum sidecar: [download .sha256](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.7/CHOOM-MIX-DECK-Windows-x64-v0.1.7.zip.sha256)
+- Release workflow: [run #633](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52490932472), completed successfully.
+- Tag target: [56a5990](https://github.com/hstarbuck/Choom-mix-deck/commit/56a5990a409b684b86c540d0f4c9677503656bbb).
+
+The release is a ZIP package, not a signed installer. Extract the complete ZIP and run `CHOOM MIX DECK.exe` from the extracted folder. Keep the bundled files together.
+
+## CI verification scope
+
+The Windows job:
+
+- Configures and builds the JUCE desktop application using MSVC.
+- Checks the canonical version and validates the bundled FFmpeg executable.
+- Runs the application self-test and real-window UI smoke test.
+- Runs standalone MSVC decoder/policy tests and generated MP3 fixture tests.
+- Stages the package, checks dependencies, launches it, tests relocation and verifies the ZIP/checksum before release publication.
+
+The Linux job does **not** build or launch the JUCE desktop application. It runs standalone decoder/policy tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer configurations, followed by generated-MP3 fixture tests.
+
+A UI smoke test checks that the application window/component tree can launch; it is not a mouse-driven end-to-end test and does not verify physical audio, speaker wiring, MIDI devices or long-duration playback. CI evidence applies to the exact commit tested.
 
 ## Audio backends and hardware
 
-The Windows application uses JUCE's WASAPI and DirectSound backends. ASIO is optional and disabled by default; enabling it requires the separate Steinberg ASIO SDK and a compatible driver. ASIO has not been validated in this project. Real audio-device latency, callback behaviour and dropout performance still need broader hardware testing. MIDI mapping logic is covered by synthetic tests, but specific controllers have not all been tested.
+The Windows application uses JUCE's WASAPI and DirectSound backends. ASIO is optional and disabled by default; enabling it requires the separate Steinberg ASIO SDK and a compatible driver. ASIO has not been validated in this project. Real audio-device latency, callback behaviour and dropout performance require broader hardware testing. MIDI mapping logic has synthetic coverage, but individual controller encodings and device behaviour have not all been tested.
 
-## Versioning
+## Versioning and release integrity
 
-The root VERSION file is the single source of truth and currently contains 0.1.2. CMake reads it into PROJECT_VERSION, which is passed to JUCE as the application version. Windows CI validates the file and, for a pushed v* tag, requires an exact vVERSION match before building. The generated Windows ZIP and its checksum filename include the version; BUILD_INFO.txt records the version and source commit. Do not move or reuse a published version tag, or replace the assets of an existing release. Make a new patch/minor/major release according to the compatibility change.
+The root `VERSION` file is the canonical source and currently contains `0.1.7`. CMake passes it into the native application's version metadata. Windows CI validates the version and requires a pushed `vVERSION` tag to match it exactly. The generated ZIP and checksum filenames include the version; `BUILD_INFO.txt` records the version and source commit.
 
-A repository version is not proof that a matching GitHub Release exists. The latest published Windows release is v0.1.2. The v0.1.2 tag points to commit 2d2d05ce3e0776a939a4ba2f19effff9f0af51e6; the later reliability audit merged to main is not included in that fixed release package.
+Published tags and release assets are fixed snapshots. Do not move a published tag or replace an existing release asset. A correction requires a new version and release. A repository version number alone is not proof of publication; confirm the matching GitHub Release and uploaded assets.
 
-## Package and release status
+## Package contents and licensing
 
-The CI workflow creates a Windows x64 ZIP containing the application, FFmpeg fallback executable, third-party notices, build information and checksums. The Actions artifact is temporary (14-day retention in the current workflow); a GitHub Release asset is the durable distribution channel. The CI ZIP is not a signed installer. packaging/ChoomMixDeck.iss is a legacy, incomplete Inno Setup draft: it is not used by CI, is not a verified installer build, and does not stage the bundled FFmpeg executable or its third-party notices. Do not use it to produce or distribute a release installer. The latest published distribution is the verified v0.1.2 ZIP from GitHub Releases.
+The release ZIP contains the application, required runtime files, FFmpeg fallback executable, third-party notices and build information. The Actions workflow artifact is temporary; the GitHub Release asset is the durable distribution channel.
+
+The bundled FFmpeg 9.1 build uses GPLv3-enabled configuration. Its licence and notices are included under `licenses/ffmpeg/` and `THIRD_PARTY_NOTICES.txt` in the package. CHOOM's own project code remains under the MIT licence; third-party components retain their separate terms.
+
+`packaging/ChoomMixDeck.iss` is a legacy Inno Setup draft. It is not used by CI, is not a verified installer and does not stage all release dependencies/notices. Do not use it to create or distribute an installer.
 
 ## Data locations
 
-%APPDATA%\CHOOM\ChoomMixDeck\ stores library, analysis cache, cues, crates, mixer/deck/audio settings, MIDI mappings and shortcut settings. Recordings default to Music\CHOOM Recordings.
+`%APPDATA%\CHOOM\ChoomMixDeck\` stores the library, analysis cache, cues, crates, mixer/deck/audio settings, MIDI mappings and shortcut settings. Recordings default to `Music\CHOOM Recordings`.
 
 ## Historical build note
 
-An earlier Windows executable was cross-compiled on Linux with MinGW and JUCE 7.0.12. That binary was not run in the original build environment and is obsolete. It is not the current Windows build. The current application is built by MSVC with JUCE 8.0.9 in Windows CI and has been launched and manually tested on Windows 11. See [Known limitations](KNOWN_LIMITATIONS.md) for the current verification record.
+An earlier Windows executable was cross-compiled on Linux with MinGW and JUCE 7.0.12. That binary was not run in its original build environment and is obsolete. The current Windows application is built by MSVC with JUCE 8.0.9 in Windows CI and has been launched and manually tested on Windows 11.
