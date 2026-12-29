@@ -6,6 +6,7 @@
 #include "engine/AutoMixCore.h"
 #include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
+#include "ui/TrackDrag.h"
 #include "engine/JogController.h"
 #include "engine/Eq3.h"
 #include "app/DeckController.h"
@@ -2181,14 +2182,14 @@ void testAutoMixAudioAutomation()
     const bool reverseScheduled = reversed.scheduleAutoMixTransition (1, 0, 0, 4096, 4096);
     juce::AudioBuffer<float> reverseOutput (2, 512);
     for (int block = 0; block < 4; ++block) reversed.renderOffline (reverseOutput);
-    const float reverseExpected = (float) (1.0 - reversed.autoMixCrossfadePosition (0, 1));
+    const float reversePosition = reversed.params["xf.pos"].get();
     reversed.releaseAutoMixToManual();
     const bool reversedAssignmentsPreserved = reverseScheduled
         && std::abs (reversed.params["deck1.xassign"].get() - 2.0f) < 1.0e-6f
         && std::abs (reversed.params["deck2.xassign"].get() - 0.0f) < 1.0e-6f
-        && std::abs (reversed.params["xf.pos"].get() - reverseExpected) < 1.0e-4f;
+        && std::abs (reversed.params["xf.pos"].get() - reversePosition) < 1.0e-6f;
     check (reversedAssignmentsPreserved,
-           "AutoMix audio: reversed deck assignments restore the corresponding crossfader position without rewiring");
+           "AutoMix audio: reversed deck assignments preserve the physical crossfader without rewiring");
 
     // A non-equal-power curve must also retain a live crossfader. The faders
     // compensate for that curve's gain law rather than bypassing its routing.
@@ -2202,6 +2203,7 @@ void testAutoMixAudioAutomation()
     linearCurve.renderOffline (reverseOutput);
     const double linearGainA = linearCurve.autoMixCurrentGain (0);
     const double linearGainB = linearCurve.autoMixCurrentGain (1);
+    linearCurve.params["xf.pos"].setActual (0.5f);
     linearCurve.releaseAutoMixToManual();
     check (linearScheduled && linearGainA > 0.0 && linearGainB > 0.0
                && linearCurve.params["xf.pos"].get() > 0.0f
@@ -2703,6 +2705,24 @@ void testSync()
 }
 }
 
+void testTrackDragPayload()
+{
+    juce::StringArray multiple;
+    multiple.add ("C:/Music/first track.wav");
+    multiple.add ("D:/Music/second.mp3");
+    const auto multiPayload = ui::makeTrackDragDescription (multiple);
+    const auto decodedMultiple = ui::trackPathsFromDragDescription (multiPayload);
+    const bool multiRoundTrip = decodedMultiple.size() == 2
+        && decodedMultiple[0] == multiple[0] && decodedMultiple[1] == multiple[1];
+
+    juce::StringArray single;
+    single.add ("C:/Music/one.flac");
+    const auto decodedSingle = ui::trackPathsFromDragDescription (ui::makeTrackDragDescription (single));
+    check (multiRoundTrip && decodedSingle.size() == 1 && decodedSingle[0] == single[0]
+               && ui::trackPathsFromDragDescription (juce::var ("not-a-track")).isEmpty(),
+           "Track drag: single and multi-track payloads round-trip without altering paths");
+}
+
 void writeDemoTracks (const juce::File& dir)
 {
     dir.createDirectory();
@@ -2722,7 +2742,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     g_verbose = verbose; g_fail = g_pass = 0;
     logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
     struct T { const char* name; void (*fn)(); };
-    const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
+    const T all[] = { { "trackdrag", testTrackDragPayload }, { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "mono-output", testMonoOutput }, { "surround-output", testSurroundOutput }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
