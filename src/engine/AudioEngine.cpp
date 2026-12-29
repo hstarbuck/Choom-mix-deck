@@ -473,8 +473,6 @@ void AudioEngine::releaseAutoMixToManual (const juce::String& changedParam) noex
         if (assignA == 2) position = 1.0 - position;
         if (params["xf.reverse"].get() > 0.5f) position = 1.0 - position;
         params["xf.pos"].setActual ((float) juce::jlimit (0.0, 1.0, position));
-        primeManualGainForAutoMixRelease (0, 1.0f);
-        primeManualGainForAutoMixRelease (1, 1.0f);
     }
     else
     {
@@ -486,9 +484,18 @@ void AudioEngine::releaseAutoMixToManual (const juce::String& changedParam) noex
             params["deck1.fader"].setActual (std::sqrt (gainA));
         if (changedParam != "deck2.fader")
             params["deck2.fader"].setActual (std::sqrt (gainB));
-        primeManualGainForAutoMixRelease (0, std::pow (params["deck1.fader"].get(), 2.0f));
-        primeManualGainForAutoMixRelease (1, std::pow (params["deck2.fader"].get(), 2.0f));
     }
+
+    // Prime the channel-strip smoothers to the exact gain the manual mixer
+    // will produce on its next block (routing gain multiplied by squared fader).
+    // This avoids a one-block jump while the envelope is being retired.
+    float crossA = 1.0f, crossB = 1.0f;
+    crossGains (params["xf.pos"].get(), (int) std::lround (params["xf.curve"].get()),
+                params["xf.slope"].get(), params["xf.reverse"].get() > 0.5f, crossA, crossB);
+    const float routeA = assignA == 0 ? crossA : assignA == 2 ? crossB : 1.0f;
+    const float routeB = assignB == 0 ? crossA : assignB == 2 ? crossB : 1.0f;
+    primeManualGainForAutoMixRelease (0, routeA * std::pow (params["deck1.fader"].get(), 2.0f));
+    primeManualGainForAutoMixRelease (1, routeB * std::pow (params["deck2.fader"].get(), 2.0f));
     clearAutoMixAutomation();
 }
 
