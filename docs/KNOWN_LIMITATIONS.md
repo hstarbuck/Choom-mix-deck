@@ -80,7 +80,7 @@ This is the canonical record of current CHOOM behaviour, verification evidence a
 | Hardware | Device-specific WASAPI/DirectSound callback timing, latency and dropouts need extended testing. ASIO requires the separate Steinberg SDK and is not enabled by default. |
 | Workspace | Layout geometry and group selection are session-only; persistence, docking/split trees, snapping, visibility controls, keyboard layout commands and monitor/DPI-aware restoration are not implemented. |
 | Library | Folder watching is not implemented; imports are explicit. |
-| Metadata/artwork | Artwork parsing is limited; see current source behaviour before assuming non-MP3 embedded artwork is available. |
+| Metadata/artwork | Embedded artwork is read from MP3 ID3v2 only; FLAC/OGG artwork is not parsed. MP3 tags other than ID3v2.3/2.4 are not read. |
 | Product scope | Slip mode, sampler, stems, streaming services, cloud sync and a functioning MIDI sequencer are not implemented. |
 | Installer | No signed Windows installer is published. |
 
