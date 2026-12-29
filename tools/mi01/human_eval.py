@@ -38,6 +38,10 @@ def _safe_clip(root: Path, relative: Any) -> tuple[str, str]:
     candidate = Path(relative)
     if candidate.is_absolute():
         raise ValueError("audio_path must be relative to audio_root")
+    # Reject lexical traversal before resolving: the target may not exist, but
+    # an attempted escape is still invalid and should fail with the policy error.
+    if ".." in candidate.parts:
+        raise ValueError("audio_path resolves outside audio_root")
     resolved_root = root.resolve(strict=True)
     resolved = (resolved_root / candidate).resolve(strict=True)
     if not resolved.is_relative_to(resolved_root):
