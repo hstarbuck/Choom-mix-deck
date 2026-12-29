@@ -102,6 +102,8 @@ def build_candidate(record: Any, audio_root: Path) -> TransitionCandidate:
 
 def run_experiment(input_path: Path, audio_root: Path, output_path: Path,
                    ablations: tuple[str, ...] = (), *, compare_baselines: bool = False) -> int:
+    if compare_baselines and ablations:
+        raise ValueError("--compare-baselines cannot be combined with --ablate")
     candidates = []
     seen_ids: set[str] = set()
     with input_path.open("rb") as source:
@@ -125,8 +127,6 @@ def run_experiment(input_path: Path, audio_root: Path, output_path: Path,
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8", newline="\n") as target:
         if compare_baselines:
-            if ablations:
-                raise ValueError("--compare-baselines cannot be combined with --ablate")
             for result in compare_strategies(candidates):
                 target.write(json.dumps(asdict(result), sort_keys=True, separators=(",", ":")) + "\n")
         else:
