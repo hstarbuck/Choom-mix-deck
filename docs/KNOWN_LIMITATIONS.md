@@ -4,11 +4,22 @@ This is the repository's canonical record of implemented behaviour, evidence and
 
 ## Version and release status
 
-- The root VERSION file declares **0.1.5**.
+- The root VERSION file declares **0.1.6**.
 - v0.1.5 adds stereo, 5.1 and 7.1 speaker-fill output to the v0.1.4 reliability baseline.
 - Post-merge mainline [CI run #52447920339](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52447920339) passed Windows Release, application self-tests, UI smoke, MSVC policy/scanner, MP3 fixtures, staged-package launch/relocation and Linux standalone tests.
 - Maintainer manual playback testing has confirmed surround output on the target setup. This is separate from CI, which has no physical audio interface. A physical 7.1 speaker test is not claimed unless performed on a genuine 7.1 setup.
 - Published regular Windows x64 release: [v0.1.5](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5). The ZIP is 45,742,303 bytes; SHA-256: `aa7360e086dc32c49f584944e8305fa708548d13ecf2951abb195ac8e9407ea2`. The Windows package is a ZIP, not a signed installer.
+
+## v0.1.6 AutoMix continuity and deck safety
+
+- AutoMix STOP, manual TAKE OVER and end-of-crate release transfer the current per-deck envelope gains to the manual channel strips and set both channel assignments to THRU. This preserves the programme balance independently of the physical crossfader position.
+- Headphone level, headphone cue/master mix and PFL cue are monitor controls and do not trigger AutoMix takeover.
+- Envelope completion uses a generation-tagged atomic state so an audio-thread completion from an older transition cannot complete a newer schedule.
+- Manual loading refuses to replace a playing deck. Automatic loading chooses the non-playing deck and reports when both decks are occupied or loading.
+- Repeated requests for an already queued paged-audio page no longer issue redundant decoder-worker wakeups.
+- PR #22 automated validation passed in [CI run #619](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52470360274), including Windows Release/package checks and Linux plain, TSan and ASan/UBSan tests.
+
+**Remaining AutoMix scope:** transitions are phrase-timed and tracks retain their native BPM; AutoMix does not continuously beatmatch or time-stretch. The automated suite cannot certify physical audio continuity on every device. Verify STOP and TAKE OVER during a live transition at a low monitoring level after installing the release.
 
 ## v0.1.5 surround output
 
