@@ -40,7 +40,7 @@ These are real-device listening checks. Automated CI does not mark them complete
 - [x] Offline audio regression compares programme RMS immediately before and after AutoMix-to-manual release at a non-endpoint crossfader position.
 - [x] Exact PR-head [CI run #52501227074](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52501227074) passed Windows application build, self-tests, real-window UI smoke, scanner, MP3 fixtures, staging, launch, relocation and package checks.
 - [x] Mainline [release workflow #52503437598](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52503437598) passed Windows and Linux verification and published the release.
-- [x] Published Windows ZIP: 45,752,063 bytes; SHA-256 `fab9c19980b148eebfd9e2cab107a6f33cbdb29f13d9bcb8bc5149af0d17d649`.
+- [x] Published Windows ZIP: 45,752,058 bytes; SHA-256 `ca4c2bb1762b8bbbbd4a9212d89f3c43ab3c7e53f211c10f91da940882447cca` (verified against the published GitHub Release asset metadata).
 - [ ] Manually verify moving panels, switching Field/main and restarting CHOOM preserves panel geometry.
 - [ ] Manually verify Library single/multi-selection drag to both decks and AutoMix.
 - [ ] Manually verify Living Field tile drag to deck and AutoMix.
@@ -159,3 +159,8 @@ Each step must be audible through the actual output.
 - [ ] Rebind a keyboard shortcut and verify it.
 - [ ] Analyse real tracks and compare BPM/grid with a reference tool.
 - [ ] Change mixer, FX and deck settings, close CHOOM normally, reopen it and verify saved state.
+
+
+## H. Evidence interpretation and maintainer sign-off
+
+Use [MAINTAINER_GUIDE.md](MAINTAINER_GUIDE.md) for definitions of CI evidence, PR-head versus mainline runs, release assets, checksums, tag provenance and manual acceptance. A checked automated item means the named job passed on the stated commit; it does not imply a later commit or physical hardware was tested. A checked manual item records only the reported setup and behaviour. An unchecked item remains outstanding. Release ZIP size and SHA-256 must be taken from published Release asset metadata, then reconciled with the sidecar; do not copy values from an old README, workflow artifact or local build.
