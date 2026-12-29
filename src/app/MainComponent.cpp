@@ -947,6 +947,11 @@ void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransit
         engine.params["deck1.fader"].setActual (std::sqrt (handoffGainA));
     if (changedParam != "deck2.fader")
         engine.params["deck2.fader"].setActual (std::sqrt (handoffGainB));
+    // The strip's smoother was held at unity while AutoMix owned the envelopes.
+    // Prime its audio-thread state to the transferred gain before the next
+    // manual block, avoiding a brief jump back to unity on release.
+    engine.primeManualGainForAutoMixRelease (0, std::pow (engine.params["deck1.fader"].get(), 2.0f));
+    engine.primeManualGainForAutoMixRelease (1, std::pow (engine.params["deck2.fader"].get(), 2.0f));
     engine.clearAutoMixAutomation();
 }
 
