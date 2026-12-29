@@ -186,7 +186,9 @@ bool PagedAudioSource::enqueue (std::uint64_t pageKey, std::uint64_t generation)
 {
     const auto pageIndex = pageKey - 1;
     auto& queued = queuedKeys[(size_t) (pageIndex % kPageSlots)];
-    if (queued.load (std::memory_order_acquire) == pageKey) return true;
+    // The original enqueue already woke a worker. Repeated sample-level
+    // misses for the same pending page must not keep notifying the scheduler.
+    if (queued.load (std::memory_order_acquire) == pageKey) return false;
 
     std::uint64_t empty = 0;
     if (! queued.compare_exchange_strong (empty, pageKey, std::memory_order_acq_rel))

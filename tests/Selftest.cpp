@@ -2156,13 +2156,25 @@ void testAutoMixAudioAutomation()
     check (allAudioHandoffsCompleted && finalPlan.valid && ! finalPlan.hasNext,
            "AutoMix audio: real envelope scheduler completes 49 consecutive alternating handoffs without stale state");
 
+    // Mirror the UI's manual handoff while the crossfader is hard A. The
+    // current envelope gains must survive after AutoMix stops bypassing it.
+    const double releaseGainA = engine.autoMixCurrentGain (0);
+    const double releaseGainB = engine.autoMixCurrentGain (1);
+    engine.params["deck1.xassign"].setActual (1.0f);
+    engine.params["deck2.xassign"].setActual (1.0f);
+    engine.params["deck1.fader"].setActual ((float) std::sqrt (releaseGainA));
+    engine.params["deck2.fader"].setActual ((float) std::sqrt (releaseGainB));
+    engine.primeManualGainForAutoMixRelease (0, (float) releaseGainA);
+    engine.primeManualGainForAutoMixRelease (1, (float) releaseGainB);
     engine.clearAutoMixAutomation();
     const bool released = ! engine.autoMixAutomationEnabled()
-        && std::abs (engine.autoMixCurrentGain (0) - 1.0) < 1.0e-9
-        && std::abs (engine.autoMixCurrentGain (1) - 1.0) < 1.0e-9;
+        && std::abs (engine.params["deck1.xassign"].get() - 1.0f) < 1.0e-6f
+        && std::abs (engine.params["deck2.xassign"].get() - 1.0f) < 1.0e-6f
+        && std::abs (std::pow (engine.params["deck1.fader"].get(), 2.0) - releaseGainA) < 1.0e-5
+        && std::abs (std::pow (engine.params["deck2.fader"].get(), 2.0) - releaseGainB) < 1.0e-5;
     check (released && ! engine.scheduleAutoMixTransition (0, 0, 0, 100, 100)
                    && ! engine.scheduleAutoMixTransition (0, 1, 0, 0, 100),
-           "AutoMix audio: automation releases cleanly and rejects invalid deck/duration requests");
+           "AutoMix audio: manual release preserves both live deck gains with the crossfader hard A and rejects invalid schedules");
 }
 
 void testAutoMixShortTrackHandoff()

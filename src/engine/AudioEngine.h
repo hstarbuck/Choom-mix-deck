@@ -58,6 +58,7 @@ public:
                                     std::uint64_t outgoingDuration, std::uint64_t incomingDuration) noexcept;
     void setAutoMixHeld (bool held) noexcept { autoMixHeld.store (held, std::memory_order_release); }
     void clearAutoMixAutomation() noexcept;
+    void primeManualGainForAutoMixRelease (int deckIndex, float gain) noexcept;
     bool autoMixAutomationEnabled() const noexcept { return autoMixEnabled.load (std::memory_order_acquire); }
     bool autoMixFadeFinished (int deckIndex) const noexcept;
     double autoMixCurrentGain (int deckIndex) const noexcept;
@@ -89,15 +90,17 @@ private:
     struct AutoMixEnvelope
     {
         std::atomic<std::uint64_t> startSample { 0 }, durationSamples { 0 };
-        std::atomic<int> phase { 0 }; // 0 idle, 1 running, 2 completed (endpoint held)
+        // Upper bits identify the schedule generation; low two bits are phase (0 idle, 1 running, 2 completed).
+        std::atomic<std::uint64_t> state { 0 };
         std::atomic<bool> fadeIn { false };
     } autoMixEnvelope[kNumDecks];
     std::atomic<std::uint64_t> autoMixSampleClock { 0 }, autoMixScheduleSequence { 0 };
     std::atomic<bool> autoMixEnabled { false }, autoMixHeld { false };
+    std::atomic<float> autoMixManualGain[kNumDecks] { 1.0f, 1.0f };
+    std::atomic<bool> autoMixManualGainPending[kNumDecks] { false, false };
     struct AutoMixEnvelopeSnapshot
     {
-        std::uint64_t startSample = 0, durationSamples = 0;
-        int phase = 0;
+        std::uint64_t startSample = 0, durationSamples = 0, state = 0;
         bool fadeIn = false;
     } autoMixCached[kNumDecks]; // audio-thread-owned cache
     float autoMixGainAtSample (int deckIndex, std::uint64_t sample) noexcept;

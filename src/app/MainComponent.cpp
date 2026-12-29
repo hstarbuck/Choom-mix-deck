@@ -194,14 +194,60 @@ void MainComponent::audioDeviceIOCallbackWithContext (const float* const*, int, 
 
 void MainComponent::loadToDeck (int deck, const juce::File& f)
 {
-    if (deck < 0)
-    {   // pick an empty deck, else a stopped deck, else A
-        deck = 0;
-        if (decks[0]->engine.status.loaded.load() || decks[0]->loadStatus() != 0) { if (! decks[1]->engine.status.loaded.load()) deck = 1; else if (decks[0]->engine.status.playing.load() && ! decks[1]->engine.status.playing.load()) deck = 1; }
+    const bool automaticSelection = deck < 0;
+    if (automaticSelection)
+    {
+        const bool playingA = decks[0]->engine.status.playing.load (std::memory_order_acquire);
+        const bool playingB = decks[1]->engine.status.playing.load (std::memory_order_acquire);
+        if (playingA && playingB)
+        {
+            toast.setText ("Both decks are playing. Stop one before loading another track.", juce::dontSendNotification);
+            toastTicks = 180;
+            return;
+        }
+        if (playingA) deck = 1;
+        else if (playingB) deck = 0;
+        else
+        {
+            const bool readyA = decks[0]->loadStatus() == 0;
+            const bool readyB = decks[1]->loadStatus() == 0;
+            const bool emptyA = ! decks[0]->engine.status.loaded.load (std::memory_order_acquire);
+            const bool emptyB = ! decks[1]->engine.status.loaded.load (std::memory_order_acquire);
+            if (! readyA && ! readyB)
+            {
+                toast.setText ("Both decks are loading. Wait for one to finish before loading another track.", juce::dontSendNotification);
+                toastTicks = 180;
+                return;
+            }
+            if (readyA && emptyA) deck = 0;
+            else if (readyB && emptyB) deck = 1;
+            else if (readyA) deck = 0;
+            else deck = 1;
+        }
+        if (decks[deck]->loadStatus() != 0)
+        {
+            toast.setText ("The available deck is still loading. Wait for it to finish before loading another track.",
+                           juce::dontSendNotification);
+            toastTicks = 180;
+            return;
+        }
     }
+
+    if (deck < 0 || deck >= kNumDecks) return;
+    if (decks[deck]->engine.status.playing.load (std::memory_order_acquire))
+    {
+        toast.setText ("Deck " + juce::String (deck + 1) + " is playing. Stop it before replacing its track.",
+                       juce::dontSendNotification);
+        toastTicks = 180;
+        return;
+    }
+
+    const auto state = autoMixState.state();
+    if (state != AutoMixState::Off && state != AutoMixState::Stopped
+        && state != AutoMixState::Fault && state != AutoMixState::ManualTakeover)
+        autoMixTakeover();
     decks[deck]->loadFile (f);
 }
-
 
 void MainComponent::startAutoMix (const juce::String& crateName, const juce::StringArray& sequence,
                                   int outBars, int inBars)
@@ -391,15 +437,20 @@ void MainComponent::tickAutoMix()
         if (decks[d]->engine.status.playing.load (std::memory_order_acquire))
             autoMixPlaybackObserved[d] = true;
 
-    // Any direct mixer/deck/effect parameter movement is a manual performance
-    // action. Release automation before it can fight the user's control.
+    // Only controls that alter the programme mix or deck performance take
+    // control away from AutoMix. Headphone level/mix and PFL cue are monitor
+    // controls; changing them must never interrupt the room programme.
     if (autoMixControlSnapshotValid)
     {
         for (int i = 0; i < engine.params.size(); ++i)
         {
-            if (std::abs (engine.params.at (i).get() - autoMixControlSnapshot[(size_t) i]) > 1.0e-4f)
+            const auto& id = engine.params.at (i).id;
+            const bool monitorOnly = id == "hp.vol" || id == "hp.mix"
+                || id == "deck1.cue" || id == "deck2.cue";
+            if (! monitorOnly
+                && std::abs (engine.params.at (i).get() - autoMixControlSnapshot[(size_t) i]) > 1.0e-4f)
             {
-                autoMixTakeover (engine.params.at (i).id);
+                autoMixTakeover (id);
                 return;
             }
         }
@@ -882,11 +933,25 @@ void MainComponent::autoMixReleaseToManual (int activeDeck, bool preserveTransit
             engine.params[prefix + "range"].setActual (autoMixOriginalRange[d]);
         }
     }
-    // The crossfader and deck assignments were never ours to take over.
-    // AutoMix's internal per-deck envelopes have already completed or are being
-    // preserved, so leave the user's physical mixer configuration untouched.
-    if (changedParam != "deck1.fader") engine.params["deck1.fader"].setActual (1.0f);
-    if (changedParam != "deck2.fader") engine.params["deck2.fader"].setActual (1.0f);
+    // Transfer the exact current AutoMix deck balance into the manual channel
+    // strips before disabling the envelopes. AutoMix deliberately bypasses the
+    // physical crossfader, so leaving its position/assignments in place here can
+    // mute the incoming programme (especially when the crossfader is hard A).
+    // THRU assignments preserve both deck gains; square-root because the strip
+    // gain stage applies the channel fader value twice.
+    const float handoffGainA = (float) juce::jlimit (0.0, 1.0, engine.autoMixCurrentGain (0));
+    const float handoffGainB = (float) juce::jlimit (0.0, 1.0, engine.autoMixCurrentGain (1));
+    engine.params["deck1.xassign"].setActual (1.0f);
+    engine.params["deck2.xassign"].setActual (1.0f);
+    if (changedParam != "deck1.fader")
+        engine.params["deck1.fader"].setActual (std::sqrt (handoffGainA));
+    if (changedParam != "deck2.fader")
+        engine.params["deck2.fader"].setActual (std::sqrt (handoffGainB));
+    // The strip's smoother was held at unity while AutoMix owned the envelopes.
+    // Prime its audio-thread state to the transferred gain before the next
+    // manual block, avoiding a brief jump back to unity on release.
+    engine.primeManualGainForAutoMixRelease (0, std::pow (engine.params["deck1.fader"].get(), 2.0f));
+    engine.primeManualGainForAutoMixRelease (1, std::pow (engine.params["deck2.fader"].get(), 2.0f));
     engine.clearAutoMixAutomation();
 }
 
