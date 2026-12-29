@@ -194,7 +194,8 @@ void MainComponent::audioDeviceIOCallbackWithContext (const float* const*, int, 
 
 void MainComponent::loadToDeck (int deck, const juce::File& f)
 {
-    if (deck < 0)
+    const bool automaticSelection = deck < 0;
+    if (automaticSelection)
     {
         const bool playingA = decks[0]->engine.status.playing.load (std::memory_order_acquire);
         const bool playingB = decks[1]->engine.status.playing.load (std::memory_order_acquire);
@@ -206,11 +207,30 @@ void MainComponent::loadToDeck (int deck, const juce::File& f)
         }
         if (playingA) deck = 1;
         else if (playingB) deck = 0;
-        else if (! decks[0]->engine.status.loaded.load (std::memory_order_acquire)
-                 && decks[0]->loadStatus() == 0) deck = 0;
-        else if (! decks[1]->engine.status.loaded.load (std::memory_order_acquire)
-                 && decks[1]->loadStatus() == 0) deck = 1;
-        else deck = 0;
+        else
+        {
+            const bool readyA = decks[0]->loadStatus() == 0;
+            const bool readyB = decks[1]->loadStatus() == 0;
+            const bool emptyA = ! decks[0]->engine.status.loaded.load (std::memory_order_acquire);
+            const bool emptyB = ! decks[1]->engine.status.loaded.load (std::memory_order_acquire);
+            if (! readyA && ! readyB)
+            {
+                toast.setText ("Both decks are loading. Wait for one to finish before loading another track.", juce::dontSendNotification);
+                toastTicks = 180;
+                return;
+            }
+            if (readyA && emptyA) deck = 0;
+            else if (readyB && emptyB) deck = 1;
+            else if (readyA) deck = 0;
+            else deck = 1;
+        }
+        if (decks[deck]->loadStatus() != 0)
+        {
+            toast.setText ("The available deck is still loading. Wait for it to finish before loading another track.",
+                           juce::dontSendNotification);
+            toastTicks = 180;
+            return;
+        }
     }
 
     if (deck < 0 || deck >= kNumDecks) return;
@@ -228,7 +248,6 @@ void MainComponent::loadToDeck (int deck, const juce::File& f)
         autoMixTakeover();
     decks[deck]->loadFile (f);
 }
-
 
 void MainComponent::startAutoMix (const juce::String& crateName, const juce::StringArray& sequence,
                                   int outBars, int inBars)
