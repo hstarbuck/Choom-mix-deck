@@ -100,6 +100,10 @@ private:
     std::atomic<bool> autoMixEnabled { false }, autoMixHeld { false };
     std::atomic<float> autoMixManualGain[kNumDecks] { 1.0f, 1.0f };
     std::atomic<bool> autoMixManualGainPending[kNumDecks] { false, false };
+    std::atomic<float> manualCrossfadeReference[kNumDecks] { 1.0f, 1.0f };
+    std::atomic<int> manualRouteCurve { -1 }, manualRouteReverse { -1 };
+    std::atomic<float> manualRouteSlope { -1.0f };
+    std::atomic<int> manualRouteAssignment[kNumDecks] { -1, -1 };
     struct AutoMixEnvelopeSnapshot
     {
         std::uint64_t startSample = 0, durationSamples = 0, state = 0;

@@ -2,6 +2,7 @@
 #include "Controls.h"
 #include "JogWheel.h"
 #include "../app/DeckController.h"
+#include "TrackDrag.h"
 
 namespace choom::ui
 {
@@ -44,14 +45,29 @@ public:
     DeckPanel (DeckController& d, AudioEngine& e);
     void paint (juce::Graphics&) override;
     void resized() override;
-    void mouseDown (const juce::MouseEvent& e) override { if (bpmLabel.getBounds().contains (e.getPosition())) dc.tapTempo(); }   // tap the BPM readout to tap tempo
-    // drag & drop
-    bool isInterestedInDragSource (const SourceDetails& s) override { return s.description.toString().startsWith ("choom-track:"); }
-    void itemDropped (const SourceDetails& s) override { dc.loadFile (juce::File (s.description.toString().fromFirstOccurrenceOf ("choom-track:", false, false))); hover = false; repaint(); }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool isInterestedInDragSource (const SourceDetails& s) override { return ! trackPathsFromDragDescription (s.description).isEmpty(); }
+    void itemDropped (const SourceDetails& s) override
+    {
+        const auto paths = trackPathsFromDragDescription (s.description);
+        if (! paths.isEmpty()) dc.loadFile (juce::File (paths[0]));
+        hover = false; repaint();
+    }
     void itemDragEnter (const SourceDetails&) override { hover = true; repaint(); }
     void itemDragExit (const SourceDetails&) override { hover = false; repaint(); }
-    bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() > 0 && Library::isAudioFile (juce::File (f[0])); }
-    void filesDropped (const juce::StringArray& f, int, int) override { dc.loadFile (juce::File (f[0])); hover = false; repaint(); }
+    bool isInterestedInFileDrag (const juce::StringArray& f) override
+    {
+        for (const auto& path : f) if (Library::isAudioFile (juce::File (path))) return true;
+        return false;
+    }
+    void filesDropped (const juce::StringArray& f, int, int) override
+    {
+        for (const auto& path : f)
+            if (Library::isAudioFile (juce::File (path))) { dc.loadFile (juce::File (path)); break; }
+        hover = false; repaint();
+    }
     JogWheel jogWheel;
 private:
     void timerCallback() override;
@@ -69,5 +85,7 @@ private:
     juce::TextButton vinylBtn { "VINYL" };
     juce::Rectangle<int> sectionHot, sectionLoop, sectionJog, sectionInfo;
     bool hover = false;
+    juce::String dragTrackPath;
+    bool dragStarted = false;
 };
 }

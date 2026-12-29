@@ -1,10 +1,11 @@
 #pragma once
 #include "LookAndFeel.h"
 #include "../library/Library.h"
+#include "TrackDrag.h"
 
 namespace choom::ui
 {
-class AutoMixPanel final : public juce::Component, private juce::ListBoxModel
+class AutoMixPanel final : public juce::Component, private juce::ListBoxModel, public juce::DragAndDropTarget
 {
 public:
     explicit AutoMixPanel (Library& library) : lib (library), queueList ("AutoMix sequence", this)
@@ -61,6 +62,40 @@ public:
         status.setFont (choom::mkFont (choom::FO (11.0f, juce::Font::bold)));
     }
 
+    bool isInterestedInDragSource (const SourceDetails& details) override
+    {
+        return ! isRunning && ! trackPathsFromDragDescription (details.description).isEmpty();
+    }
+    void itemDragEnter (const SourceDetails&) override { dropHover = true; repaint(); }
+    void itemDragExit (const SourceDetails&) override { dropHover = false; repaint(); }
+    void itemDropped (const SourceDetails& details) override
+    {
+        dropHover = false;
+        if (isRunning) { repaint(); return; }
+        const auto paths = trackPathsFromDragDescription (details.description);
+        if (paths.isEmpty()) return;
+        const auto local = details.localPosition;
+        int insertAt = sequence.size();
+        if (queueList.getBounds().contains (local))
+        {
+            const int row = queueList.getRowContainingPosition (local.x - queueList.getX(), local.y - queueList.getY());
+            if (row >= 0) insertAt = row;
+        }
+        for (const auto& path : paths)
+        {
+            const juce::File file (path);
+            if (! file.existsAsFile() || ! Library::isAudioFile (file)) continue;
+            const int existing = sequence.indexOf (path);
+            if (existing >= 0)
+            {
+                sequence.remove (existing);
+                if (existing < insertAt) --insertAt;
+            }
+            sequence.insert (juce::jlimit (0, sequence.size(), insertAt++), path);
+        }
+        commitSequence();
+    }
+
     std::function<void (const juce::String&, const juce::StringArray&, int, int)> onStart;
     std::function<void()> onHold, onTakeover, onNext, onStop;
     std::function<void (const juce::StringArray&)> onSequenceChanged;
@@ -107,6 +142,7 @@ public:
                                            || text.startsWithIgnoreCase ("MIXING")));
         takeoverButton.setEnabled (running);
         stopButton.setEnabled (running);
+        isRunning = running;
     }
 
     const juce::StringArray& getSequence() const noexcept { return sequence; }
@@ -116,6 +152,11 @@ public:
         g.fillAll (Col::panel);
         g.setColour (Col::edge);
         g.drawRect (getLocalBounds());
+        if (dropHover)
+        {
+            g.setColour (Col::deckA.withAlpha (0.8f));
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f), 5.0f, 2.0f);
+        }
         g.setColour (Col::deckA);
         g.setFont (choom::mkFont (choom::FO (12.0f, juce::Font::bold)));
         g.drawText ("AUTOMIX  /  TWO-DECK PERFORMANCE", 8, 4, getWidth() - 16, 18,
@@ -150,6 +191,30 @@ public:
     }
 
 private:
+    juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override
+    {
+        juce::StringArray paths;
+        for (int i = 0; i < rows.size(); ++i)
+            if (rows[i] >= 0 && rows[i] < sequence.size())
+                paths.addIfNotAlreadyThere (sequence[rows[i]]);
+        return makeTrackDragDescription (paths);
+    }
+
+    void commitSequence()
+    {
+        if (auto* crate = lib.findCrate (crateBox.getText()))
+        {
+            crate->paths = sequence;
+            lib.markDirty();
+            lib.saveIfDirty();
+        }
+        queueList.updateContent();
+        if (sequence.size() > 0)
+            queueList.selectRow (juce::jlimit (0, sequence.size() - 1, queueList.getSelectedRow()));
+        startButton.setEnabled (! isRunning && sequence.size() >= 2);
+        if (onSequenceChanged) onSequenceChanged (sequence);
+    }
+
     int getNumRows() override { return sequence.size(); }
 
     void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
@@ -190,7 +255,7 @@ private:
         sequence.set (target, previous);
         queueList.updateContent();
         queueList.selectRow (target);
-        if (onSequenceChanged) onSequenceChanged (sequence);
+        commitSequence();
     }
 
     Library& lib;
@@ -199,5 +264,6 @@ private:
     juce::TextButton startButton, holdButton, takeoverButton, nextButton, stopButton, upButton, downButton;
     juce::Label status;
     juce::StringArray sequence;
+    bool isRunning = false, dropHover = false;
 };
 }

@@ -6,6 +6,7 @@
 #include "engine/AutoMixCore.h"
 #include "engine/PagedAudioSource.h"
 #include "ui/LookAndFeel.h"
+#include "ui/TrackDrag.h"
 #include "engine/JogController.h"
 #include "engine/Eq3.h"
 #include "app/DeckController.h"
@@ -2156,24 +2157,20 @@ void testAutoMixAudioAutomation()
     check (allAudioHandoffsCompleted && finalPlan.valid && ! finalPlan.hasNext,
            "AutoMix audio: real envelope scheduler completes 49 consecutive alternating handoffs without stale state");
 
-    // Exercise the exact AudioEngine handoff called by MainComponent. With
-    // the standard A/B assignments, the envelope balance must move to the
-    // physical crossfader; assignments and channel faders must remain intact.
+    // The physical crossfader belongs to the performer and must not jump to
+    // an endpoint when the incoming deck becomes the programme deck.
     const double releaseGainA = engine.autoMixCurrentGain (0);
     const double releaseGainB = engine.autoMixCurrentGain (1);
-    const double expectedCrossfader = engine.autoMixCrossfadePosition (0, 1);
-    engine.params["xf.pos"].setActual (0.0f); // deliberately hard A before release
+    engine.params["xf.pos"].setActual (0.37f);
     engine.releaseAutoMixToManual();
     const bool released = ! engine.autoMixAutomationEnabled()
         && std::abs (engine.params["deck1.xassign"].get() - 0.0f) < 1.0e-6f
         && std::abs (engine.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f
-        && std::abs (engine.params["deck1.fader"].get() - 1.0f) < 1.0e-6f
-        && std::abs (engine.params["deck2.fader"].get() - 1.0f) < 1.0e-6f
-        && std::abs (engine.params["xf.pos"].get() - expectedCrossfader) < 1.0e-4f
+        && std::abs (engine.params["xf.pos"].get() - 0.37f) < 1.0e-6f
         && releaseGainA < 1.0e-5 && releaseGainB > 0.99999;
     check (released && ! engine.scheduleAutoMixTransition (0, 0, 0, 100, 100)
                    && ! engine.scheduleAutoMixTransition (0, 1, 0, 0, 100),
-           "AutoMix audio: real manual handoff restores the physical crossfader, preserves A/B assignments and rejects invalid schedules");
+            "AutoMix audio: manual handoff preserves the performer's crossfader position, A/B assignments and rejects invalid schedules");
 
     // A reversed A/B assignment must map the same programme balance in the
     // opposite physical direction, without rewriting either assignment.
@@ -2185,14 +2182,14 @@ void testAutoMixAudioAutomation()
     const bool reverseScheduled = reversed.scheduleAutoMixTransition (1, 0, 0, 4096, 4096);
     juce::AudioBuffer<float> reverseOutput (2, 512);
     for (int block = 0; block < 4; ++block) reversed.renderOffline (reverseOutput);
-    const float reverseExpected = (float) (1.0 - reversed.autoMixCrossfadePosition (0, 1));
+    const float reversePosition = reversed.params["xf.pos"].get();
     reversed.releaseAutoMixToManual();
     const bool reversedAssignmentsPreserved = reverseScheduled
         && std::abs (reversed.params["deck1.xassign"].get() - 2.0f) < 1.0e-6f
         && std::abs (reversed.params["deck2.xassign"].get() - 0.0f) < 1.0e-6f
-        && std::abs (reversed.params["xf.pos"].get() - reverseExpected) < 1.0e-4f;
+        && std::abs (reversed.params["xf.pos"].get() - reversePosition) < 1.0e-6f;
     check (reversedAssignmentsPreserved,
-           "AutoMix audio: reversed deck assignments restore the corresponding crossfader position without rewiring");
+           "AutoMix audio: reversed deck assignments preserve the physical crossfader without rewiring");
 
     // A non-equal-power curve must also retain a live crossfader. The faders
     // compensate for that curve's gain law rather than bypassing its routing.
@@ -2206,6 +2203,7 @@ void testAutoMixAudioAutomation()
     linearCurve.renderOffline (reverseOutput);
     const double linearGainA = linearCurve.autoMixCurrentGain (0);
     const double linearGainB = linearCurve.autoMixCurrentGain (1);
+    linearCurve.params["xf.pos"].setActual (0.5f);
     linearCurve.releaseAutoMixToManual();
     check (linearScheduled && linearGainA > 0.0 && linearGainB > 0.0
                && linearCurve.params["xf.pos"].get() > 0.0f
@@ -2236,7 +2234,45 @@ void testAutoMixAudioAutomation()
                && std::abs (manualGesture.params["deck2.xassign"].get() - 2.0f) < 1.0e-6f
                && std::abs (manualGesture.params["deck1.fader"].get() - juce::jlimit (0.0f, 1.0f, expectedGestureFaderA)) < 1.0e-5f
                && std::abs (manualGesture.params["deck2.fader"].get() - juce::jlimit (0.0f, 1.0f, expectedGestureFaderB)) < 1.0e-5f,
-           "AutoMix audio: crossfader takeover preserves the user's position, routing and compensated strip gains");
+           "AutoMix audio: crossfader takeover preserves the user's position, routing and compensated strip gains");    
+    // Keep the physical slider stationary without losing programme level when
+    // the incoming deck is handed back to the manual crossfader.
+    AudioEngine levelHandoff;
+    levelHandoff.prepare (SR, 512);
+    auto constantA = clickTrack (120.0, 0.0, 10.0);
+    auto constantB = clickTrack (120.0, 0.0, 10.0);
+    for (auto* track : { constantA.get(), constantB.get() })
+        for (int ch = 0; ch < track->audio.getNumChannels(); ++ch)
+            for (int sample = 0; sample < track->audio.getNumSamples(); ++sample)
+                track->audio.setSample (ch, sample,
+                    0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * sample / SR));
+    levelHandoff.deck (0).loadTrack (constantA);
+    levelHandoff.deck (1).loadTrack (constantB);
+    juce::AudioBuffer<float> levelBlock (2, 512);
+    for (int i = 0; i < 4; ++i) levelHandoff.renderOffline (levelBlock);
+    levelHandoff.post (Cmd::Play, 0);
+    levelHandoff.post (Cmd::Play, 1);
+    for (int i = 0; i < 4; ++i) levelHandoff.renderOffline (levelBlock);
+    levelHandoff.params["xf.pos"].setActual (0.37f);
+    const bool levelScheduled = levelHandoff.scheduleAutoMixTransition (0, 1, 0, 4096, 4096);
+    for (int i = 0; i < 16; ++i) levelHandoff.renderOffline (levelBlock);
+    juce::AudioBuffer<float> beforeRelease (2, 512), afterRelease (2, 512);
+    levelHandoff.renderOffline (beforeRelease);
+    levelHandoff.releaseAutoMixToManual();
+    levelHandoff.renderOffline (afterRelease);
+    auto rms = [] (const juce::AudioBuffer<float>& buffer)
+    {
+        double sum = 0.0;
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+                sum += (double) buffer.getSample (ch, i) * buffer.getSample (ch, i);
+        return std::sqrt (sum / (double) (buffer.getNumChannels() * buffer.getNumSamples()));
+    };
+    const double beforeRms = rms (beforeRelease), afterRms = rms (afterRelease);
+    check (levelScheduled && std::abs (levelHandoff.params["xf.pos"].get() - 0.37f) < 1.0e-6f
+               && beforeRms > 1.0e-4 && std::abs (afterRms - beforeRms) < beforeRms * 0.04,
+           "AutoMix audio: crossfader stays at the performer's position with no programme-level jump at manual release");
+
 }
 
 void testAutoMixShortTrackHandoff()
@@ -2707,6 +2743,24 @@ void testSync()
 }
 }
 
+void testTrackDragPayload()
+{
+    juce::StringArray multiple;
+    multiple.add ("C:/Music/first track.wav");
+    multiple.add ("D:/Music/second.mp3");
+    const auto multiPayload = ui::makeTrackDragDescription (multiple);
+    const auto decodedMultiple = ui::trackPathsFromDragDescription (multiPayload);
+    const bool multiRoundTrip = decodedMultiple.size() == 2
+        && decodedMultiple[0] == multiple[0] && decodedMultiple[1] == multiple[1];
+
+    juce::StringArray single;
+    single.add ("C:/Music/one.flac");
+    const auto decodedSingle = ui::trackPathsFromDragDescription (ui::makeTrackDragDescription (single));
+    check (multiRoundTrip && decodedSingle.size() == 1 && decodedSingle[0] == single[0]
+               && ui::trackPathsFromDragDescription (juce::var ("not-a-track")).isEmpty(),
+           "Track drag: single and multi-track payloads round-trip without altering paths");
+}
+
 void writeDemoTracks (const juce::File& dir)
 {
     dir.createDirectory();
@@ -2726,7 +2780,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     g_verbose = verbose; g_fail = g_pass = 0;
     logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
     struct T { const char* name; void (*fn)(); };
-    const T all[] = { { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
+    const T all[] = { { "trackdrag", testTrackDragPayload }, { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "mono-output", testMonoOutput }, { "surround-output", testSurroundOutput }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
