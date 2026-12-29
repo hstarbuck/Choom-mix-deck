@@ -112,7 +112,7 @@ MainComponent::MainComponent()
         // Older saved JUCE states may pin output channels to stereo. Keep the
         // selected device/rate, but allow the device to expose a multichannel set.
         if (audioXml != nullptr) audioXml->removeAttribute ("audioDeviceOutChans");
-        auto err = deviceManager.initialise (0, 8, audioXml.get(), true);
+        auto err = deviceManager.initialise (0, 16, audioXml.get(), true);
         if (err.isNotEmpty())
         {
             const auto stereoError = deviceManager.initialise (0, 2, audioXml.get(), true);
