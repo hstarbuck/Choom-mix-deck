@@ -1,4 +1,6 @@
-## [Unreleased]
+## v0.1.6 — AutoMix continuity and deck safety
+
+**Release candidate prepared 29 December 2026.** This patch addresses a programme-audio continuity defect in AutoMix manual release and adds focused deck and paged-audio safety improvements.
 
 ### Fixed
 - AutoMix STOP, takeover, and end-of-crate release now transfer the live envelope balance into the manual channel strips before automation is cleared, preventing the crossfader's resting position from muting the incoming programme.
@@ -6,6 +8,10 @@
 - Audio-thread envelope completion is guarded against stale schedule snapshots overwriting a newly published transition.
 - Manual track loading now refuses to replace a playing deck, and automatic deck selection chooses the non-playing deck or asks the user to stop one when both are running.
 - Repeated audio-thread requests for an already-queued paged-audio cache page no longer wake the decoder scheduler again.
+
+### Verification
+- PR #22 CI run [#619](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52470360274) passed the Windows Release build, application self-test, UI smoke test, MSVC standalone tests, generated-MP3 fixtures, staged-package launch and relocation checks, plus Linux plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer tests.
+- CI verifies build, packaging and automated tests; it does not replace a real-world audio handoff test on the user's audio hardware.
 
 # Changelog
 
