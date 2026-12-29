@@ -130,5 +130,15 @@ class HumanEvaluationTests(unittest.TestCase):
             summarize_votes(self.ballots, responses)
 
 
+    def test_outputs_must_not_be_written_into_audio_root(self):
+        self.write_candidates([
+            {"candidate_id": "A", "comparison_group": "g", "audio_path": "a.wav"},
+            {"candidate_id": "B", "comparison_group": "g", "audio_path": "b.wav"},
+        ])
+        with self.assertRaisesRegex(ValueError, "outside the audio root"):
+            create_blinded_ballots(self.input, self.audio, self.audio / "ballots.jsonl",
+                                   self.key, seed=1)
+
+
 if __name__ == "__main__":
     unittest.main()
