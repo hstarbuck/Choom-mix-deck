@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 5.1 / 7.1 surround output
+
+**Status: development branch; not yet released.**
+
+- Adds selectable stereo, 5.1 and 7.1 master speaker-fill layouts.
+- Negotiates up to eight active output channels from the selected audio device, with safe six-channel and stereo fallbacks.
+- Routes the stereo programme to front, centre, LFE, back and side outputs without adding allocation or locking to the audio callback.
+- Persists the selected master layout and exposes live device/channel availability in Audio Settings.
+- Adds synthetic routing and eight-channel engine-output regression coverage.
+
+Physical device validation, including Sound Blaster X3 channel ordering and real 5.1/7.1 speaker playback, remains outstanding. This work is not part of a published CHOOM build.
+
+
 ## v0.1.4 — earned reliability patch
 
 **Status: merged to main; release publication pending.** This reliability patch hardens the first regular CHOOM release without changing the established two-deck playback or AutoMix architecture. The exact candidate passed Windows Release and Linux standalone CI; the main-branch post-merge run is being repeated before the final release package is published.
