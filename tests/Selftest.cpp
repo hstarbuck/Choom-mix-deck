@@ -2224,8 +2224,8 @@ void testAutoMixAudioAutomation()
     manualGesture.params["xf.pos"].setActual (0.37f);
     const double gestureGainA = manualGesture.autoMixCurrentGain (0);
     const double gestureGainB = manualGesture.autoMixCurrentGain (1);
-    float gestureCrossA = 1.0f, gestureCrossB = 1.0f;
-    AudioEngine::crossGains (0.37f, 0, 0.5f, false, gestureCrossA, gestureCrossB);
+    const float gestureCrossA = std::cos (0.37f * juce::MathConstants<float>::halfPi);
+    const float gestureCrossB = std::sin (0.37f * juce::MathConstants<float>::halfPi);
     manualGesture.releaseAutoMixToManual ("xf.pos");
     const float expectedGestureFaderA = gestureCrossA > 1.0e-7f
         ? (float) std::sqrt (gestureGainA / gestureCrossA) : 1.0f;
