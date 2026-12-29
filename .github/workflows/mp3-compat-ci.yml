@@ -1,4 +1,5 @@
 name: mp3-compat-ci
+# Mainline CHOOM v* release commits publish the verified Windows ZIP and checksum.
 
 # Windows job: build the real application, run its self-test and UI smoke test, run the MSVC standalone tests and the
 # ffmpeg-generated fixture suite, then stage a package containing the application and a GENUINE (non-shim) ffmpeg.exe,
