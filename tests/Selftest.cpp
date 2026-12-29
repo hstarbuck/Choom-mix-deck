@@ -2243,7 +2243,9 @@ void testAutoMixAudioAutomation()
     auto constantB = clickTrack (120.0, 0.0, 10.0);
     for (auto* track : { constantA.get(), constantB.get() })
         for (int ch = 0; ch < track->audio.getNumChannels(); ++ch)
-            juce::FloatVectorOperations::fill (track->audio.getWritePointer (ch), 0.2f, track->audio.getNumSamples());
+            for (int sample = 0; sample < track->audio.getNumSamples(); ++sample)
+                track->audio.setSample (ch, sample,
+                    0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * sample / SR));
     levelHandoff.deck (0).loadTrack (constantA);
     levelHandoff.deck (1).loadTrack (constantB);
     juce::AudioBuffer<float> levelBlock (2, 512);
