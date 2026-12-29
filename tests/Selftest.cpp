@@ -1422,7 +1422,7 @@ void testMi01FEngineRenderedTransition()
         (std::uint64_t) SR, (std::uint64_t) SR);
 
     const auto wavFile = dir.getChildFile ("engine-transition.wav");
-    const bool recordingStarted = engine.startRecording (wavFile, 24);
+    const bool recordingStarted = engine.startRecording (wavFile, 24, (int) (SR * 4));
     juce::AudioBuffer<float> rendered (2, (int) (SR * 2.5));
     engine.renderOffline (rendered);
     juce::Thread::sleep (150);
