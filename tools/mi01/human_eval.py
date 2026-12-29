@@ -88,7 +88,7 @@ def create_blinded_ballots(input_path: Path, audio_root: Path, ballot_path: Path
             left, right = (first, second) if rng.getrandbits(1) else (second, first)
             identity = hashlib.sha256(
                 f"{seed}\0{group}\0{left[0]}\0{right[0]}".encode("utf-8")
-            ).hexdigest()[:16]
+            ).hexdigest()[:24]
             ballot_id = f"b-{identity}"
             ballots.append({
                 "ballot_id": ballot_id,
@@ -109,6 +109,9 @@ def create_blinded_ballots(input_path: Path, audio_root: Path, ballot_path: Path
     resolved_ballot = ballot_path.resolve()
     resolved_key = key_path.resolve()
     resolved_input = input_path.resolve(strict=True)
+    resolved_audio_root = audio_root.resolve(strict=True)
+    if resolved_ballot.is_relative_to(resolved_audio_root) or resolved_key.is_relative_to(resolved_audio_root):
+        raise ValueError("outputs must be outside the audio root")
     if resolved_ballot == resolved_key:
         raise ValueError("ballot and identity-key outputs must be different files")
     if resolved_ballot == resolved_input or resolved_key == resolved_input:
