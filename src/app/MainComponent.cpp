@@ -84,7 +84,8 @@ MainComponent::MainComponent()
 
     livingField = std::make_unique<LivingFieldView> (decks[0]->engine, decks[1]->engine,
         [this] { return decks[0]->track(); }, [this] { return decks[1]->track(); },
-        [this] { return engine.params["xf.pos"].get(); });
+        [this] { return engine.params["xf.pos"].get(); },
+        [this] (float value) { engine.params["xf.pos"].setActual (value); });
     addAndMakeVisible (*livingField);
     livingField->setVisible (false);
 

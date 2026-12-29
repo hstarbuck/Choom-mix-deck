@@ -15,12 +15,20 @@ public:
     LivingFieldView (DeckEngine& a, DeckEngine& b,
                      std::function<std::shared_ptr<TrackData>()> trackA,
                      std::function<std::shared_ptr<TrackData>()> trackB,
-                     std::function<float()> crossfade);
+                     std::function<float()> crossfade, std::function<void (float)> setCrossfade);
 
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
 
 private:
     void timerCallback() override { repaint(); }
+    juce::Rectangle<int> bridgeBounds() const;
+    void updateCrossfadeFromX (int x);
+    void drawMixBridge (juce::Graphics&, juce::Rectangle<float>, const std::shared_ptr<TrackData>&,
+                       const std::shared_ptr<TrackData>&, float crossfade);
     void drawTrack (juce::Graphics&, juce::Rectangle<float>, const juce::String&,
                     DeckEngine&, const std::shared_ptr<TrackData>&, int deckIndex);
     static juce::Colour spectralColour (const WavePeak&, float gain);
@@ -30,5 +38,7 @@ private:
     std::function<std::shared_ptr<TrackData>()> getTrackA;
     std::function<std::shared_ptr<TrackData>()> getTrackB;
     std::function<float()> getCrossfade;
+    std::function<void (float)> setCrossfade;
+    bool draggingCrossfade = false;
 };
 }

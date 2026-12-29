@@ -6,9 +6,11 @@ namespace choom::ui
 LivingFieldView::LivingFieldView (DeckEngine& a, DeckEngine& b,
                                   std::function<std::shared_ptr<TrackData>()> trackA,
                                   std::function<std::shared_ptr<TrackData>()> trackB,
-                                  std::function<float()> crossfade)
+                                  std::function<float()> crossfade,
+                                  std::function<void (float)> setCrossfadeValue)
     : deckA (a), deckB (b), getTrackA (std::move (trackA)),
-      getTrackB (std::move (trackB)), getCrossfade (std::move (crossfade))
+      getTrackB (std::move (trackB)), getCrossfade (std::move (crossfade)),
+      setCrossfade (std::move (setCrossfadeValue))
 {
     setOpaque (true);
     startTimerHz (30);
@@ -22,6 +24,51 @@ juce::Colour LivingFieldView::spectralColour (const WavePeak& p, float gain)
     const float energy = juce::jlimit (0.12f, 1.0f, std::max ({ low, mid, high, 0.12f }) * gain);
     const auto channel = [energy] (float v) { return (juce::uint8) juce::jlimit (0, 255, (int) std::round ((24.0f + v * 231.0f) * energy)); };
     return juce::Colour::fromRGB (channel (low), channel (mid), channel (high));
+}
+
+
+juce::Rectangle<int> LivingFieldView::bridgeBounds() const
+{
+    const auto bounds = getLocalBounds();
+    const int pad = 24;
+    const int header = 48;
+    const int footer = 30;
+    const int bridgeHeight = juce::jlimit (76, 112, (int) std::round (bounds.getHeight() * 0.105f));
+    const int laneGap = 13;
+    const int laneHeight = (bounds.getHeight() - header - footer - bridgeHeight - laneGap - pad * 2) / 2;
+    return { pad, header + pad + laneHeight + laneGap / 2,
+             juce::jmax (0, bounds.getWidth() - pad * 2), bridgeHeight };
+}
+
+void LivingFieldView::updateCrossfadeFromX (int x)
+{
+    if (! setCrossfade) return;
+    const auto area = bridgeBounds();
+    if (area.getWidth() <= 0) return;
+    setCrossfade ((float) juce::jlimit (0.0, 1.0,
+        (double) (x - area.getX()) / (double) area.getWidth()));
+}
+
+void LivingFieldView::mouseDown (const juce::MouseEvent& e)
+{
+    draggingCrossfade = bridgeBounds().contains (e.getPosition());
+    if (draggingCrossfade) updateCrossfadeFromX (e.x);
+}
+
+void LivingFieldView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (draggingCrossfade) updateCrossfadeFromX (e.x);
+}
+
+void LivingFieldView::mouseUp (const juce::MouseEvent&)
+{
+    draggingCrossfade = false;
+}
+
+void LivingFieldView::mouseMove (const juce::MouseEvent& e)
+{
+    setMouseCursor (bridgeBounds().contains (e.getPosition())
+        ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
 }
 
 void LivingFieldView::drawTrack (juce::Graphics& g, juce::Rectangle<float> area,
@@ -156,57 +203,171 @@ void LivingFieldView::drawTrack (juce::Graphics& g, juce::Rectangle<float> area,
     g.fillEllipse (playX - 3.5f, progressY - 3.5f, 7.0f, 7.0f);
 }
 
+
+void LivingFieldView::drawMixBridge (juce::Graphics& g, juce::Rectangle<float> area,
+                                     const std::shared_ptr<TrackData>& trackA,
+                                     const std::shared_ptr<TrackData>& trackB, float crossfade)
+{
+    // The bridge samples the actual peak pyramids around each deck's playhead.
+    // It is a live visual of the music entering the mix, not a decorative animation.
+    const auto ready = [] (const std::shared_ptr<TrackData>& t)
+    {
+        return t != nullptr && t->numFrames > 0
+            && t->peaksReady.load (std::memory_order_acquire)
+            && ! t->peaksFailed.load (std::memory_order_relaxed)
+            && ! t->peaks.empty();
+    };
+
+    auto atmosphere = juce::ColourGradient::vertical (
+        juce::Colour (0xff151d2a).withAlpha (0.94f), area.getY(),
+        juce::Colour (0xff090d14).withAlpha (0.98f), area.getBottom());
+    g.setGradientFill (atmosphere);
+    g.fillRoundedRectangle (area, 15.0f);
+
+    g.setColour (juce::Colours::white.withAlpha (0.075f));
+    g.drawRoundedRectangle (area, 15.0f, 1.0f);
+
+    if (! ready (trackA) || ! ready (trackB))
+    {
+        g.setColour (Col::dim.withAlpha (0.75f));
+        g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+        g.drawText ("THE MIXING FIELD", area.toNearestInt(), juce::Justification::centred);
+        return;
+    }
+
+    const int samples = juce::jlimit (48, 220, (int) std::ceil (area.getWidth() / 5.0f));
+    const float midY = area.getCentreY();
+    const float maxReach = area.getHeight() * 0.37f;
+    const float gainA = std::cos (crossfade * juce::MathConstants<float>::halfPi);
+    const float gainB = std::sin (crossfade * juce::MathConstants<float>::halfPi);
+
+    const auto levelA = trackA->peakLevelForFramesPerPixel ((double) trackA->numFrames / samples);
+    const auto levelB = trackB->peakLevelForFramesPerPixel ((double) trackB->numFrames / samples);
+    if (levelA.empty() || levelB.empty()) return;
+
+    juce::Path spectral;
+    juce::Path upperA, lowerA, upperB, lowerB;
+    const double posA = juce::jlimit (0.0, 1.0, deckA.status.pos.load() / (double) trackA->numFrames);
+    const double posB = juce::jlimit (0.0, 1.0, deckB.status.pos.load() / (double) trackB->numFrames);
+
+    for (int i = 0; i <= samples; ++i)
+    {
+        const float t = (float) i / (float) samples;
+        const size_t ia = juce::jmin (levelA.size() - 1, (size_t) (juce::jlimit (0.0, 1.0, posA + (t - 0.5) * 0.055) * (levelA.size() - 1)));
+        const size_t ib = juce::jmin (levelB.size() - 1, (size_t) (juce::jlimit (0.0, 1.0, posB + (t - 0.5) * 0.055) * (levelB.size() - 1)));
+        const auto& pa = levelA[ia];
+        const auto& pb = levelB[ib];
+        const float ampA = juce::jlimit (0.0f, 1.0f, std::max (std::abs (pa.mn), std::abs (pa.mx)));
+        const float ampB = juce::jlimit (0.0f, 1.0f, std::max (std::abs (pb.mn), std::abs (pb.mx)));
+        const float energyA = (pa.low * 0.42f + pa.mid * 0.36f + pa.high * 0.22f) / 255.0f;
+        const float energyB = (pb.low * 0.42f + pb.mid * 0.36f + pb.high * 0.22f) / 255.0f;
+        const float ya = (ampA * 0.62f + energyA * 0.38f) * gainA * maxReach;
+        const float yb = (ampB * 0.62f + energyB * 0.38f) * gainB * maxReach;
+        const float x = area.getX() + t * area.getWidth();
+
+        if (i == 0)
+        {
+            upperA.startNewSubPath (x, midY - ya);
+            lowerA.startNewSubPath (x, midY + ya);
+            upperB.startNewSubPath (x, midY - yb);
+            lowerB.startNewSubPath (x, midY + yb);
+            spectral.startNewSubPath (x, midY - (ya + yb) * 0.52f);
+        }
+        else
+        {
+            upperA.lineTo (x, midY - ya); lowerA.lineTo (x, midY + ya);
+            upperB.lineTo (x, midY - yb); lowerB.lineTo (x, midY + yb);
+            spectral.lineTo (x, midY - (ya + yb) * 0.52f);
+        }
+    }
+
+    g.setColour (Col::deckA.withAlpha (0.10f + gainA * 0.10f));
+    g.strokePath (upperA, juce::PathStrokeType (5.0f));
+    g.strokePath (lowerA, juce::PathStrokeType (5.0f));
+    g.setColour (Col::deckA.withAlpha (0.58f + gainA * 0.22f));
+    g.strokePath (upperA, juce::PathStrokeType (1.35f));
+    g.strokePath (lowerA, juce::PathStrokeType (1.35f));
+    g.setColour (Col::deckB.withAlpha (0.10f + gainB * 0.10f));
+    g.strokePath (upperB, juce::PathStrokeType (5.0f));
+    g.strokePath (lowerB, juce::PathStrokeType (5.0f));
+    g.setColour (Col::deckB.withAlpha (0.58f + gainB * 0.22f));
+    g.strokePath (upperB, juce::PathStrokeType (1.35f));
+    g.strokePath (lowerB, juce::PathStrokeType (1.35f));
+
+    // The combined contour is the visual hand-off: both real track signatures
+    // contribute, weighted by the current equal-power crossfade position.
+    g.setColour (juce::Colours::white.withAlpha (0.12f));
+    g.strokePath (spectral, juce::PathStrokeType (1.0f));
+    const float markerX = area.getX() + crossfade * area.getWidth();
+    g.setColour (Col::deckA.withAlpha (0.9f));
+    g.drawVerticalLine ((int) markerX, area.getY() + 8.0f, area.getBottom() - 8.0f);
+    g.setColour (Col::deckB.withAlpha (0.9f));
+    g.fillEllipse (markerX - 3.5f, midY - 3.5f, 7.0f, 7.0f);
+
+    g.setColour (Col::dim.withAlpha (0.85f));
+    g.setFont (choom::mkFont (choom::FO (9.0f, juce::Font::bold)));
+    g.drawText ("A  /  LIVE SPECTRUM", juce::Rectangle<int> ((int) area.getX() + 12, (int) area.getY() + 5, 150, 13),
+                juce::Justification::centredLeft);
+    g.drawText ("B  /  LIVE SPECTRUM", juce::Rectangle<int> ((int) area.getRight() - 162, (int) area.getY() + 5, 150, 13),
+                juce::Justification::centredRight);
+
+    // Make the equal-power blend visible as a live readout. These values are
+    // the same gains shaping the two spectral ribbons above, not a second
+    // interpretation of the crossfader position.
+    const auto blendText = "A  " + juce::String (gainA * 100.0f, 0) + "%     /     B  "
+                         + juce::String (gainB * 100.0f, 0) + "%";
+    g.setColour (juce::Colours::white.withAlpha (0.82f));
+    g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
+    g.drawText (blendText,
+                juce::Rectangle<int> ((int) area.getCentreX() - 110, (int) area.getBottom() - 18, 220, 13),
+                juce::Justification::centred);
+}
+
 void LivingFieldView::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
     g.fillAll (juce::Colour (0xff07090d));
 
-    // A restrained spatial field: the track forms remain dominant; the centre
-    // seam is the shared mixing territory, not a third dashboard panel.
-    auto atmosphere = juce::ColourGradient::vertical (juce::Colour (0xff141923), 0.0f,
+    auto atmosphere = juce::ColourGradient::vertical (juce::Colour (0xff18202d), 0.0f,
                                                        juce::Colour (0xff07090d), bounds.getBottom());
     g.setGradientFill (atmosphere);
     g.fillRect (bounds);
 
     const float pad = 24.0f;
-    const float gap = 16.0f;
     const float header = 48.0f;
-    const float footer = 36.0f;
-    const float laneHeight = (bounds.getHeight() - header - footer - gap - pad * 2.0f) * 0.5f;
+    const float footer = 30.0f;
+    const float bridgeHeight = juce::jlimit (76.0f, 112.0f, bounds.getHeight() * 0.105f);
+    const float laneGap = 13.0f;
+    const float available = bounds.getHeight() - header - footer - bridgeHeight - laneGap - pad * 2.0f;
+    const float laneHeight = available * 0.5f;
     auto a = juce::Rectangle<float> (pad, header + pad, bounds.getWidth() - pad * 2.0f, laneHeight);
-    auto b = juce::Rectangle<float> (pad, a.getBottom() + gap, bounds.getWidth() - pad * 2.0f, laneHeight);
+    auto bridge = juce::Rectangle<float> (pad, a.getBottom() + laneGap * 0.5f,
+                                          bounds.getWidth() - pad * 2.0f, bridgeHeight);
+    auto b = juce::Rectangle<float> (pad, bridge.getBottom() + laneGap * 0.5f,
+                                     bounds.getWidth() - pad * 2.0f, laneHeight);
 
-    drawTrack (g, a, "A", deckA, getTrackA ? getTrackA() : nullptr, 0);
-    drawTrack (g, b, "B", deckB, getTrackB ? getTrackB() : nullptr, 1);
-
+    const auto trackA = getTrackA ? getTrackA() : nullptr;
+    const auto trackB = getTrackB ? getTrackB() : nullptr;
     const float xf = getCrossfade ? juce::jlimit (0.0f, 1.0f, getCrossfade()) : 0.5f;
-    const float seamY = (a.getBottom() + b.getY()) * 0.5f;
-    const float seamX = pad + xf * (bounds.getWidth() - pad * 2.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.16f));
-    g.drawLine (pad + 12.0f, seamY, bounds.getWidth() - pad - 12.0f, seamY, 1.0f);
-    g.setColour (Col::text.withAlpha (0.68f));
-    g.setFont (choom::mkFont (choom::FO (10.0f, juce::Font::bold)));
-    g.drawText ("CROSSFADE RELATION", juce::Rectangle<int> ((int) pad + 12, (int) seamY - 8, 170, 16),
-                juce::Justification::centredLeft);
-    g.setColour (Col::deckA.withAlpha (0.9f));
-    g.fillEllipse (seamX - 6.0f, seamY - 6.0f, 12.0f, 12.0f);
-    g.setColour (Col::deckB.withAlpha (0.9f));
-    g.drawEllipse (seamX - 11.0f, seamY - 11.0f, 22.0f, 22.0f, 2.0f);
 
-    g.setColour (Col::text.withAlpha (0.92f));
+    drawTrack (g, a, "A", deckA, trackA, 0);
+    drawMixBridge (g, bridge, trackA, trackB, xf);
+    drawTrack (g, b, "B", deckB, trackB, 1);
+
+    g.setColour (Col::text.withAlpha (0.94f));
     g.setFont (choom::mkFont (choom::FO (18.0f, juce::Font::bold)));
     g.drawText ("CHOOM  /  LIVING FIELD", juce::Rectangle<int> ((int) pad, 10, 360, 28),
                 juce::Justification::centredLeft);
     g.setColour (Col::dim);
     g.setFont (choom::mkFont (choom::FO (10.5f)));
-    g.drawText ("TRACK IDENTITY  •  LIVE POSITION  •  BEAT PHASE  •  CUES  •  MIX RELATION",
+    g.drawText ("TWO TRACKS  /  ONE SHARED MUSICAL SPACE",
                 juce::Rectangle<int> ((int) pad + 360, 13,
                                       juce::jmax (120, (int) bounds.getWidth() - 2 * (int) pad - 360), 22),
                 juce::Justification::centredLeft);
     g.setColour (Col::dim.withAlpha (0.7f));
     g.setFont (choom::mkFont (choom::FO (10.0f)));
-    g.drawText ("EXPERIMENTAL VIEW  /  ESC OR RETURN TO RESTORE THE DECK",
-                juce::Rectangle<int> ((int) pad, (int) bounds.getHeight() - 25,
+    g.drawText ("DRAG THE BRIDGE TO MIX  •  ESC TO RESTORE THE DECK",
+                juce::Rectangle<int> ((int) pad, (int) bounds.getHeight() - 24,
                                       (int) bounds.getWidth() - 2 * (int) pad, 16),
                 juce::Justification::centredRight);
 }
