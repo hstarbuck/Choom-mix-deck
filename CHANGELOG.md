@@ -2,7 +2,7 @@
 
 ## v0.1.5 — 5.1 / 7.1 surround output
 
-**Release candidate merged to main.** This release builds on the v0.1.4 reliability baseline and adds configurable multichannel speaker-fill output.
+**Published regular Windows x64 release (not a pre-release) on 29 December 2026.** This release builds on the v0.1.4 reliability baseline and adds configurable multichannel speaker-fill output.
 
 ### Surround audio
 
@@ -16,15 +16,17 @@
 
 ### Verification and scope
 
-- Exact implementation candidate [CI run #52438836579](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52438836579) passed Windows Release build, application version check, application self-test, real-window UI smoke, MSVC policy/scanner tests, generated-MP3 fixtures, staged-package launch, relocation and package finalisation/upload.
+- Post-merge mainline [CI run #52447920339](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52447920339) passed Windows Release build, application version check, application self-test, real-window UI smoke, MSVC policy/scanner tests, generated-MP3 fixtures, staged-package launch, relocation and package finalisation/upload.
 - The same run passed Linux standalone tests in plain, ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer configurations, plus generated-MP3 fixtures.
+- Published Windows ZIP: [CHOOM-MIX-DECK-Windows-x64-v0.1.5.zip](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.5/CHOOM-MIX-DECK-Windows-x64-v0.1.5.zip), 45,742,303 bytes; SHA-256: `aa7360e086dc32c49f584944e8305fa708548d13ecf2951abb195ac8e9407ea2`.
+- GitHub release: [CHOOM MIX DECK v0.1.5](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.5).
 - Maintainer manual playback testing has confirmed surround output on the target setup. Physical 7.1 speaker playback is not claimed unless tested on a genuine 7.1 device.
 - The implementation is stereo-to-speaker-fill, not discrete multichannel source playback. See [docs/SURROUND_AUDIO.md](docs/SURROUND_AUDIO.md) and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 
 ## v0.1.4 — earned reliability patch
 
-**Status: merged to main; release publication pending.** This reliability patch hardens the first regular CHOOM release without changing the established two-deck playback or AutoMix architecture. The exact candidate passed Windows Release and Linux standalone CI; the main-branch post-merge run is being repeated before the final release package is published.
+**Published regular Windows x64 release (not a pre-release) on 28 December 2026.** This reliability patch hardens the first regular CHOOM release without changing the established two-deck playback or AutoMix architecture.
 
 ### Reliability fixes
 
@@ -50,7 +52,8 @@
 
 - Exact candidate head `8fb47e1ccca407293e12983c0702928dd100e74d` passed [CI run #52246922710](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52246922710): Windows Release build, application self-tests, real-window UI smoke, MSVC policy/scanner, MP3 fixtures, staged-package launch/relocation and package finalisation; Linux plain, TSan, ASan/UBSan and MP3 fixtures also passed.
 - Merged to main as [commit 10eb9b1](https://github.com/hstarbuck/Choom-mix-deck/commit/10eb9b1eb76ccffdb3e09012286e3e688310649c). Post-merge main CI run [#52248373397](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52248373397) is the release-candidate confirmation run.
-- Final v0.1.4 ZIP size, SHA-256 and public release URL will be recorded after the tag-triggered package is built and published.
+- Published Windows ZIP: [CHOOM-MIX-DECK-Windows-x64-v0.1.4.zip](https://github.com/hstarbuck/Choom-mix-deck/releases/download/v0.1.4/CHOOM-MIX-DECK-Windows-x64-v0.1.4.zip), 45,739,875 bytes; SHA-256: `0b1baa58b1a94d6b1b7e59b42a23303fa841799c4112a7cb6d917005c8e7674e`.
+- GitHub release: [CHOOM MIX DECK v0.1.4](https://github.com/hstarbuck/Choom-mix-deck/releases/tag/v0.1.4).
 
 ## v0.1.3 — 2026-12-28
 
