@@ -15,16 +15,16 @@
 6. [MI-01E Pairwise Evaluator](MI_01E_PAIRWISE_EVALUATOR.md) — explainable directed transition ranking, bounded PCM window measurements, a local JSONL experiment runner, explicit abstention, feature-family ablations and matched B1/B2/B3 comparisons.
 7. [MI-01F Blinded Human Evaluation](MI_01F_BLINDED_HUMAN_EVALUATION.md) — randomized pairwise listening ballots, separated identity key, clip integrity checks and vote validation.
 8. [Workshop charter](CROSS_LANGUAGE_WORKSHOP.md) — scope, constraints, workstreams and completion standard.
-8. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
-9. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
-10. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
-11. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
-12. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
-13. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
-14. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
-15. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
-16. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
-17. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
+9. [Experiment protocol](EXPERIMENT_PROTOCOL.md) — evidence requirements, measurement and real-time safety gates.
+10. [Language scorecard](LANGUAGE_SCORECARD.md) — current candidate assessment and open hypotheses.
+11. [Experiment log](EXPERIMENT_LOG.md) — executed experiments and source-inspection findings.
+12. [Decision log](DECISION_LOG.md) — append-only architecture decisions.
+13. [Python assessment](PYTHON_RESEARCH_ASSESSMENT.md) — current analyzer baseline and labelled-corpus requirement.
+14. [TypeScript assessment](TYPESCRIPT_RESEARCH_ASSESSMENT.md) — native Field assessment and decision not to duplicate it.
+15. [Rust benchmark analysis](RUST_BENCHMARK_RESULTS.md) — corrected composite benchmark.
+16. [Rust per-primitive analysis](RUST_PRIMITIVE_BENCHMARK.md) — platform-dependent timing results.
+17. [Rust state-machine parity](RUST_STATE_MACHINE_PARITY.md) — expanded 7,458-case comparison of AutoMix state and startup logic.
+18. [Raw benchmark summaries](results/) — machine-readable measurement summaries.
 
 ## Workstream labels
 
