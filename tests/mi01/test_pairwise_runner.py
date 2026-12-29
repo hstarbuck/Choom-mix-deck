@@ -94,7 +94,7 @@ class PairwiseExperimentRunnerTests(unittest.TestCase):
 
     def test_runner_compares_b1_b2_b3_on_same_candidate_set(self):
         rows = [record("poor", "high.wav"), record("good", "low.wav")]
-        self.input.write_text("\\n".join(json.dumps(row) for row in rows) + "\\n", encoding="utf-8")
+        self.input.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
         run_experiment(self.input, self.root, self.output, compare_baselines=True)
         results = [json.loads(line) for line in self.output.read_text(encoding="utf-8").splitlines()]
         self.assertEqual({row["candidate_id"] for row in results}, {"poor", "good"})
@@ -105,7 +105,7 @@ class PairwiseExperimentRunnerTests(unittest.TestCase):
             self.assertEqual(set(row["ranks"]), set(row["scores"]))
 
     def test_runner_rejects_ablation_combined_with_baseline_comparison(self):
-        self.input.write_text(json.dumps(record("candidate")) + "\\n", encoding="utf-8")
+        self.input.write_text(json.dumps(record("candidate")) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "cannot be combined"):
             run_experiment(self.input, self.root, self.output, ("texture",), compare_baselines=True)
 
