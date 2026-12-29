@@ -2164,6 +2164,8 @@ void testAutoMixAudioAutomation()
     engine.params["deck2.xassign"].setActual (1.0f);
     engine.params["deck1.fader"].setActual ((float) std::sqrt (releaseGainA));
     engine.params["deck2.fader"].setActual ((float) std::sqrt (releaseGainB));
+    engine.primeManualGainForAutoMixRelease (0, (float) releaseGainA);
+    engine.primeManualGainForAutoMixRelease (1, (float) releaseGainB);
     engine.clearAutoMixAutomation();
     const bool released = ! engine.autoMixAutomationEnabled()
         && std::abs (engine.params["deck1.xassign"].get() - 1.0f) < 1.0e-6f
