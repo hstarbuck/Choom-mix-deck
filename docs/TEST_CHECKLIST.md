@@ -59,8 +59,10 @@ Workspace geometry and group selection are currently session-only. Docking, snap
 - [x] Load a 50+ minute MP3 into Deck A; waveform rendered and playback worked.
 - [x] While Deck A played, load a second 50+ minute MP3 into Deck B.
 - [x] Play both long MP3s simultaneously.
-- [x] While both decks played, drag a third 50+ minute MP3 onto Deck A; replacement loaded and could play.
-- [x] Repeat replacement onto Deck B while both decks were playing; replacement loaded and could play.
+- [x] While both decks played, load a third 50+ minute MP3 into Deck A using the supported Library / LOAD A workflow; replacement loaded and could play.
+- [x] Repeat replacement into Deck B using the supported Library / LOAD B workflow while both decks were playing; replacement loaded and could play.
+
+Track-file drag-and-drop onto a deck is not implemented. Do not use drag-and-drop as a supported loading path or count it as an acceptance test. The workspace panel movement and waveform platter/scratch gestures described elsewhere are separate interactions.
 
 This sequence was reported as successful by the user on the actual Windows application with real MP3 files. It is a functional spot-check; it does not record exact filenames, device/driver/buffer configuration, total playback duration or measured dropout telemetry.
 
