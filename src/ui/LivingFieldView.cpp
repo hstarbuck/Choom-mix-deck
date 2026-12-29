@@ -198,7 +198,7 @@ void LivingFieldView::drawMixBridge (juce::Graphics& g, juce::Rectangle<float> a
     const auto levelB = trackB->peakLevelForFramesPerPixel ((double) trackB->numFrames / samples);
     if (levelA.empty() || levelB.empty()) return;
 
-    juce::Path ribbonA, ribbonB, spectral;
+    juce::Path spectral;
     juce::Path upperA, lowerA, upperB, lowerB;
     const double posA = juce::jlimit (0.0, 1.0, deckA.status.pos.load() / (double) trackA->numFrames);
     const double posB = juce::jlimit (0.0, 1.0, deckB.status.pos.load() / (double) trackB->numFrames);
@@ -234,12 +234,18 @@ void LivingFieldView::drawMixBridge (juce::Graphics& g, juce::Rectangle<float> a
         }
     }
 
-    g.setColour (Col::deckA.withAlpha (0.16f + gainA * 0.12f));
-    g.strokePath (upperA, juce::PathStrokeType (1.0f));
-    g.strokePath (lowerA, juce::PathStrokeType (1.0f));
-    g.setColour (Col::deckB.withAlpha (0.16f + gainB * 0.12f));
-    g.strokePath (upperB, juce::PathStrokeType (1.0f));
-    g.strokePath (lowerB, juce::PathStrokeType (1.0f));
+    g.setColour (Col::deckA.withAlpha (0.10f + gainA * 0.10f));
+    g.strokePath (upperA, juce::PathStrokeType (5.0f));
+    g.strokePath (lowerA, juce::PathStrokeType (5.0f));
+    g.setColour (Col::deckA.withAlpha (0.58f + gainA * 0.22f));
+    g.strokePath (upperA, juce::PathStrokeType (1.35f));
+    g.strokePath (lowerA, juce::PathStrokeType (1.35f));
+    g.setColour (Col::deckB.withAlpha (0.10f + gainB * 0.10f));
+    g.strokePath (upperB, juce::PathStrokeType (5.0f));
+    g.strokePath (lowerB, juce::PathStrokeType (5.0f));
+    g.setColour (Col::deckB.withAlpha (0.58f + gainB * 0.22f));
+    g.strokePath (upperB, juce::PathStrokeType (1.35f));
+    g.strokePath (lowerB, juce::PathStrokeType (1.35f));
 
     // The combined contour is the visual hand-off: both real track signatures
     // contribute, weighted by the current equal-power crossfade position.
