@@ -451,6 +451,47 @@ void AudioEngine::primeManualGainForAutoMixRelease (int deckIndex, float gain) n
     autoMixManualGainPending[deckIndex].store (true, std::memory_order_release);
 }
 
+void AudioEngine::releaseAutoMixToManual (const juce::String& changedParam) noexcept
+{
+    const float gainA = (float) juce::jlimit (0.0, 1.0, autoMixCurrentGain (0));
+    const float gainB = (float) juce::jlimit (0.0, 1.0, autoMixCurrentGain (1));
+    const int assignA = (int) std::lround (params["deck1.xassign"].get());
+    const int assignB = (int) std::lround (params["deck2.xassign"].get());
+    const bool opposingAssignments = (assignA == 0 && assignB == 2) || (assignA == 2 && assignB == 0);
+    const bool userMovedCrossfader = changedParam == "xf.pos";
+    const bool userChangedRouting = changedParam == "deck1.xassign" || changedParam == "deck2.xassign"
+        || changedParam == "xf.curve" || changedParam == "xf.reverse";
+    const bool userChangedFader = changedParam == "deck1.fader" || changedParam == "deck2.fader";
+
+    // With the normal A/B assignments, put the physical crossfader at the
+    // exact equal-power envelope balance. Preserve the user's assignments;
+    // changing them to THRU would make the crossfader appear permanently dead.
+    if (opposingAssignments && ! userMovedCrossfader && ! userChangedRouting && ! userChangedFader
+        && (int) std::lround (params["xf.curve"].get()) == 0)
+    {
+        double position = autoMixCrossfadePosition (0, 1);
+        if (assignA == 2) position = 1.0 - position;
+        if (params["xf.reverse"].get() > 0.5f) position = 1.0 - position;
+        params["xf.pos"].setActual ((float) juce::jlimit (0.0, 1.0, position));
+        primeManualGainForAutoMixRelease (0, 1.0f);
+        primeManualGainForAutoMixRelease (1, 1.0f);
+    }
+    else
+    {
+        // Non-standard routing/curves, or a direct mixer gesture: retain the
+        // user's routing and crossfader position, and carry the envelope into
+        // the channel strips. The crossfader remains connected wherever the
+        // user's assignments connect it.
+        if (changedParam != "deck1.fader")
+            params["deck1.fader"].setActual (std::sqrt (gainA));
+        if (changedParam != "deck2.fader")
+            params["deck2.fader"].setActual (std::sqrt (gainB));
+        primeManualGainForAutoMixRelease (0, std::pow (params["deck1.fader"].get(), 2.0f));
+        primeManualGainForAutoMixRelease (1, std::pow (params["deck2.fader"].get(), 2.0f));
+    }
+    clearAutoMixAutomation();
+}
+
 float AudioEngine::autoMixGainAtSample (int deckIndex, std::uint64_t sample) noexcept
 {
     auto& envelope = autoMixEnvelope[deckIndex];
