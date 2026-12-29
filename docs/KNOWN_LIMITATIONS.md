@@ -25,11 +25,6 @@ This is the repository's canonical record of implemented behaviour, evidence and
 - Manual loading refuses to replace a playing deck. Automatic loading chooses the non-playing deck and reports when both decks are occupied or loading.
 - Repeated requests for an already queued paged-audio page no longer issue redundant decoder-worker wakeups.
 - PR #22 automated validation passed in [CI run #619](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52470360274), including Windows Release/package checks and Linux plain, TSan and ASan/UBSan tests.
-- Headphone level, headphone cue/master mix and PFL cue are monitor controls and do not trigger AutoMix takeover.
-- Envelope completion uses a generation-tagged atomic state so an audio-thread completion from an older transition cannot complete a newer schedule.
-- Manual loading refuses to replace a playing deck. Automatic loading chooses the non-playing deck and reports when both decks are occupied or loading.
-- Repeated requests for an already queued paged-audio page no longer issue redundant decoder-worker wakeups.
-- PR #22 automated validation passed in [CI run #619](https://github.com/hstarbuck/Choom-mix-deck/actions/runs/52470360274), including Windows Release/package checks and Linux plain, TSan and ASan/UBSan tests.
 
 **Remaining AutoMix scope:** transitions are phrase-timed and tracks retain their native BPM; AutoMix does not continuously beatmatch or time-stretch. The automated suite cannot certify physical audio continuity on every device. Verify STOP and TAKE OVER during a live transition at a low monitoring level after installing the release.
 
