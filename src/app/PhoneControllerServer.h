@@ -15,13 +15,14 @@ public:
 
     juce::String pairingCode() const { return code; }
     bool isConnected() const noexcept { return connected.load (std::memory_order_acquire); }
+    bool isListening() const noexcept { return listening.load (std::memory_order_acquire); }
     static constexpr int tcpPort = 43821;
 
 private:
     void run() override;
     void serveClient (juce::StreamingSocket&);
     void handleMessage (const juce::var&, bool& paired, juce::StreamingSocket&);
-    void sendState (juce::StreamingSocket&);
+    bool sendState (juce::StreamingSocket&);
 
     AudioEngine& audio;
     ActionRegistry& registry;
@@ -29,5 +30,6 @@ private:
     juce::StreamingSocket listener;
     const juce::String code;
     std::atomic<bool> connected { false };
+    std::atomic<bool> listening { false };
 };
 }
