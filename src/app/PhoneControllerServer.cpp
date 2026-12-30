@@ -1,0 +1,159 @@
+#include "PhoneControllerServer.h"
+
+namespace choom
+{
+namespace
+{
+juce::var object()
+{
+    return juce::var (new juce::DynamicObject());
+}
+
+void set (juce::var& target, const juce::Identifier& key, const juce::var& value)
+{
+    if (auto* o = target.getDynamicObject()) o->setProperty (key, value);
+}
+
+bool writeLine (juce::StreamingSocket& socket, const juce::String& line)
+{
+    const auto bytes = line.toRawUTF8();
+    const int length = (int) std::strlen (bytes);
+    return socket.write (bytes, length, true) == length;
+}
+}
+
+PhoneControllerServer::PhoneControllerServer (AudioEngine& e, ActionRegistry& a,
+                                               DeckController* d0, DeckController* d1)
+    : juce::Thread ("CHOOM phone controller"),
+      audio (e), registry (a), decks { d0, d1 },
+      code (juce::String (100000 + juce::Random::getSystemRandom().nextInt (900000)))
+{
+    startThread();
+}
+
+PhoneControllerServer::~PhoneControllerServer()
+{
+    signalThreadShouldExit();
+    listener.close(); // also releases waitForNextConnection()
+    stopThread (2000);
+}
+
+void PhoneControllerServer::run()
+{
+    if (! listener.createListener (tcpPort))
+    {
+        juce::Logger::writeToLog ("[phone] Could not listen on TCP port " + juce::String (tcpPort));
+        return;
+    }
+    juce::Logger::writeToLog ("[phone] Controller listening on TCP port " + juce::String (tcpPort));
+    while (! threadShouldExit())
+    {
+        std::unique_ptr<juce::StreamingSocket> client (listener.waitForNextConnection());
+        if (threadShouldExit()) break;
+        if (client != nullptr)
+            serveClient (*client);
+    }
+}
+
+void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
+{
+    socket.setNoDelay (true);
+    connected.store (true, std::memory_order_release);
+    bool paired = false;
+    juce::String pending;
+    auto nextState = juce::Time::getMillisecondCounter();
+
+    writeLine (socket, "{\"type\":\"pair_required\",\"protocol\":1}");
+    while (! threadShouldExit() && socket.isConnected())
+    {
+        if (socket.waitUntilReady (true, 20))
+        {
+            char bytes[4096];
+            const int count = socket.read (bytes, (int) sizeof (bytes), false);
+            if (count <= 0) break;
+            pending += juce::String::fromUTF8 (bytes, count);
+            if (pending.length() > 16384) break;
+            int newline = pending.indexOfChar ('\n');
+            while (newline >= 0)
+            {
+                const auto line = pending.substring (0, newline).trim();
+                pending = pending.substring (newline + 1);
+                if (line.isNotEmpty())
+                {
+                    const auto message = juce::JSON::parse (line);
+                    if (message.isObject())
+                        handleMessage (message, paired, socket);
+                }
+                newline = pending.indexOfChar ('\n');
+            }
+        }
+
+        const auto now = juce::Time::getMillisecondCounter();
+        if (paired && now >= nextState)
+        {
+            sendState (socket);
+            nextState = now + 50;
+        }
+    }
+    connected.store (false, std::memory_order_release);
+}
+
+void PhoneControllerServer::handleMessage (const juce::var& message, bool& paired,
+                                           juce::StreamingSocket& socket)
+{
+    const auto type = message["type"].toString();
+    if (type == "hello")
+    {
+        paired = message["pin"].toString() == code;
+        writeLine (socket, paired
+            ? "{\"type\":\"paired\",\"protocol\":1}"
+            : "{\"type\":\"pair_error\"}");
+        return;
+    }
+    if (! paired || type != "control") return;
+
+    const auto actionId = message["action"].toString();
+    const auto valueVar = message["value"];
+    if (actionId.isEmpty() || ! valueVar.isDouble() && ! valueVar.isInt()) return;
+    const auto* action = registry.find (actionId);
+    if (action == nullptr || ! action->fn) return;
+
+    const float value = (float) (double) valueVar;
+    auto fn = action->fn;
+    if (action->realtime)
+        fn (value);
+    else
+        juce::MessageManager::callAsync ([fn = std::move (fn), value] { fn (value); });
+}
+
+void PhoneControllerServer::sendState (juce::StreamingSocket& socket)
+{
+    auto state = object();
+    set (state, "type", "state");
+    auto params = object();
+    for (int i = 0; i < audio.params.size(); ++i)
+    {
+        const auto& p = audio.params.at (i);
+        set (params, p.id, p.getNorm());
+    }
+    set (state, "params", params);
+
+    juce::Array<juce::var> deckStates;
+    for (int d = 0; d < kNumDecks; ++d)
+    {
+        const auto& e = decks[d]->engine;
+        auto deck = object();
+        set (deck, "loaded", e.status.loaded.load (std::memory_order_acquire));
+        set (deck, "playing", e.status.playing.load (std::memory_order_acquire));
+        set (deck, "touched", e.status.touched.load (std::memory_order_acquire));
+        set (deck, "position", e.status.pos.load (std::memory_order_acquire));
+        set (deck, "duration", e.status.trackFrames.load (std::memory_order_acquire));
+        set (deck, "sampleRate", e.status.trackSR.load (std::memory_order_acquire));
+        set (deck, "bpm", e.effectiveBpm());
+        set (deck, "pitch", e.pitch.load (std::memory_order_acquire));
+        deckStates.add (deck);
+    }
+    set (state, "decks", juce::var (deckStates));
+    writeLine (socket, juce::JSON::toString (state, false) + "\n");
+}
+}
