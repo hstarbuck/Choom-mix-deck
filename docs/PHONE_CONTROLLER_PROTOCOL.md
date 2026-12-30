@@ -42,7 +42,7 @@ After pairing, the desktop sends a `state` object every 50 ms. `params` contains
 ## Safety boundaries
 
 - Socket work runs on a dedicated JUCE thread, never the audio callback.
-- The network client can invoke only registered CHOOM control-surface actions.
+- The network client is allowlisted to deck Play, held Cue, jog touch/wheel, deck Trim/EQ/Channel, crossfader, Master and headphone controls. Other registered actions (recording, loading, settings, FX, AutoMix, etc.) are not exposed.
 - Non-realtime actions are marshalled to JUCE's message thread.
 - A dropped connection has no effect on playback.
-- This is an early LAN prototype, not an internet-facing or security-hardened remote-control service. Use only on a trusted private network.
+- This is an early LAN prototype, not an internet-facing or security-hardened remote-control service. Use only on a trusted private network. The endpoint is intended for a home LAN, not internet exposure; the six-digit PIN is a lightweight pairing gate, not transport encryption.
