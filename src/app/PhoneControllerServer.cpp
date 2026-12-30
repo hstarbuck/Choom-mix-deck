@@ -85,6 +85,7 @@ void PhoneControllerServer::run()
 void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
 {
     connected.store (true, std::memory_order_release);
+    pairedState.store (false, std::memory_order_release);
     bool paired = false;
     juce::String pending;
     auto nextState = juce::Time::getMillisecondCounter();
@@ -112,6 +113,7 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
                 pending = pending.substring (newline + 1);
                 if (line.isNotEmpty())
                 {
+                    juce::Logger::writeToLog ("[phone] Received message: " + line.substring (0, juce::jmin (line.length(), 160)));
                     const auto message = juce::JSON::parse (line);
                     if (message.isObject())
                         handleMessage (message, paired, socket);
@@ -127,6 +129,7 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
             nextState = now + 50;
         }
     }
+    pairedState.store (false, std::memory_order_release);
     connected.store (false, std::memory_order_release);
 }
 
@@ -137,6 +140,7 @@ void PhoneControllerServer::handleMessage (const juce::var& message, bool& paire
     if (type == "hello")
     {
         paired = message["pin"].toString() == code;
+        pairedState.store (paired, std::memory_order_release);
         juce::Logger::writeToLog (paired
             ? "[phone] PIN accepted; controller paired"
             : "[phone] PIN rejected; controller not paired");
