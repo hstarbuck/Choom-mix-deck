@@ -49,17 +49,17 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(10, 8, 10, 8) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(4, 4, 4, 4) }
         connectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         host = EditText(this).apply { hint = "Laptop IP address"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setText("") }
         pin = EditText(this).apply { hint = "6-digit PIN"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setEms(7) }
         val connectButton = Button(this).apply { text = "CONNECT"; setOnClickListener { connect(host.text.toString().trim(), pin.text.toString().trim()) } }
         status = TextView(this).apply { text = "Connect to CHOOM on your laptop's Wi-Fi network"; setTextColor(0xffaeb6c2.toInt()); textSize = 12f; gravity = Gravity.CENTER_VERTICAL }
-        connectionBar.addView(host, LinearLayout.LayoutParams(0, 44, 2f))
-        connectionBar.addView(pin, LinearLayout.LayoutParams(0, 44, 1f).apply { setMargins(6, 0, 6, 0) })
-        connectionBar.addView(connectButton, LinearLayout.LayoutParams(-2, 44))
-        root.addView(connectionBar, LinearLayout.LayoutParams(-1, 48))
-        root.addView(status, LinearLayout.LayoutParams(-1, 24))
+        connectionBar.addView(host, LinearLayout.LayoutParams(0, 40, 1.45f))
+        connectionBar.addView(pin, LinearLayout.LayoutParams(0, 40, 1f).apply { setMargins(4, 0, 4, 0) })
+        connectionBar.addView(connectButton, LinearLayout.LayoutParams(88, 40))
+        root.addView(connectionBar, LinearLayout.LayoutParams(-1, 34))
+        root.addView(status, LinearLayout.LayoutParams(-1, 20))
 
         val decks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; weightSum = 2.82f }
         decks.addView(deckPanel(0), LinearLayout.LayoutParams(0, -1, 1f))
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
     private fun deckPanel(deck: Int): View {
         val id = deck + 1
         val colour = if (deck == 0) accentA else accentB
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(panel); setPadding(10, 8, 10, 8) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(panel); setPadding(5, 4, 5, 4) }
         val heading = TextView(this).apply { text = "DECK ${if (deck == 0) "A" else "B"}"; textSize = 17f; setTextColor(colour); gravity = Gravity.CENTER }
         val detail = TextView(this).apply { text = "EMPTY  ·  -- BPM"; textSize = 11f; setTextColor(0xffaeb6c2.toInt()); gravity = Gravity.CENTER }
         deckStatus[deck] = detail
@@ -80,10 +80,10 @@ class MainActivity : Activity() {
         box.addView(detail)
         box.addView(JogWheelView(this) { ticks -> send("deck$id.jog.wheel", ticks) }.apply {
             onTouchChange = { down -> send("deck$id.jog.touch", if (down) 1f else 0f) }
-        }, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(8, 4, 8, 4) })
+        }, LinearLayout.LayoutParams(-1, 0, 1f).apply { height = 0; setMargins(4, 2, 4, 2) })
 
         val transport = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        transport.addView(Button(this).apply { text = "PLAY"; setOnClickListener { send("deck$id.play", 1f) } }, LinearLayout.LayoutParams(0, 42, 1f))
+        transport.addView(Button(this).apply { text = "PLAY"; setOnClickListener { send("deck$id.play", 1f) } }, LinearLayout.LayoutParams(0, 36, 1f))
         val cue = Button(this).apply { text = "CUE" }
         cue.setOnTouchListener { _, event ->
             when (event.action) {
@@ -129,8 +129,8 @@ class MainActivity : Activity() {
         }
         controls[action] = bar
         wrap.addView(caption, LinearLayout.LayoutParams(66, -1))
-        wrap.addView(bar, LinearLayout.LayoutParams(0, 28, 1f))
-        parent.addView(wrap, LinearLayout.LayoutParams(-1, 30))
+        wrap.addView(bar, LinearLayout.LayoutParams(0, 24, 1f))
+        parent.addView(wrap, LinearLayout.LayoutParams(-1, 25))
     }
 
     private fun connect(address: String, code: String) {
