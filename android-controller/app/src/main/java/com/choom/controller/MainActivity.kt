@@ -151,7 +151,7 @@ class MainActivity : Activity() {
                     val message = JSONObject(line)
                     when (message.optString("type")) {
                         "paired" -> runOnUiThread { status.text = "CONNECTED  ·  CHOOM is the audio engine" }
-                        "pair_error" -> runOnUiThread { status.text = "Incorrect PIN"; s.close(); return@execute }
+                        "pair_error" -> { runOnUiThread { status.text = "Incorrect PIN" }; s.close(); break }
                         "state" -> applyState(message)
                     }
                 }
