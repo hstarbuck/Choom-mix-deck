@@ -88,18 +88,30 @@ class MainActivity : Activity() {
         if (hasFocus) hideSystemChrome()
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
     private fun buildUi() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(4, 4, 4, 4) }
-        connectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // Reserve the connection controls before measuring the flexible deck area.
+        // Fixed heights are in dp so the row remains usable across phone densities.
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        connectionBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+        }
         host = EditText(this).apply { hint = "Laptop IP address"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setText("") }
         pin = EditText(this).apply { hint = "6-digit PIN"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setEms(7) }
         val connectButton = Button(this).apply { text = "CONNECT"; setOnClickListener { connect(host.text.toString().trim(), pin.text.toString().trim()) } }
         status = TextView(this).apply { text = "Connect to CHOOM on your laptop's Wi-Fi network"; setTextColor(0xffaeb6c2.toInt()); textSize = 12f; gravity = Gravity.CENTER_VERTICAL }
-        connectionBar.addView(host, LinearLayout.LayoutParams(0, 40, 1.45f))
-        connectionBar.addView(pin, LinearLayout.LayoutParams(0, 40, 1f).apply { setMargins(4, 0, 4, 0) })
-        connectionBar.addView(connectButton, LinearLayout.LayoutParams(88, 40))
-        root.addView(connectionBar, LinearLayout.LayoutParams(-1, 34))
-        root.addView(status, LinearLayout.LayoutParams(-1, 20))
+        connectionBar.addView(host, LinearLayout.LayoutParams(0, dp(40), 1.45f))
+        connectionBar.addView(pin, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        connectionBar.addView(connectButton, LinearLayout.LayoutParams(dp(88), dp(40)))
+        root.addView(connectionBar, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(status, LinearLayout.LayoutParams(-1, dp(20)))
 
         val decks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; weightSum = 2.82f }
         decks.addView(deckPanel(0), LinearLayout.LayoutParams(0, -1, 1f))
