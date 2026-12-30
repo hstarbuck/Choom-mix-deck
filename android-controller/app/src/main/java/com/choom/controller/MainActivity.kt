@@ -136,24 +136,30 @@ class MainActivity : Activity() {
     private fun connect(address: String, code: String) {
         if (address.isBlank() || code.length != 6) { status.text = "Enter laptop IP and the PIN shown in CHOOM"; return }
         status.text = "Connecting to laptop…"
-        socket?.close() // unblock any previous reader before queuing the next connection attempt
+        socket?.close()
         writer = null
         io.execute {
             try {
                 val s = Socket()
                 s.tcpNoDelay = true
                 s.connect(InetSocketAddress(address, PORT), 4000)
-                s.soTimeout = 5000
+                s.soTimeout = 8000
                 socket = s
                 val out = PrintWriter(s.getOutputStream(), true)
                 writer = out
-                out.println(JSONObject().put("type", "hello").put("pin", code))
                 val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+                var helloSent = false
                 while (!s.isClosed) {
                     val line = reader.readLine() ?: break
                     val message = JSONObject(line)
                     when (message.optString("type")) {
-                        "pair_required" -> runOnUiThread { status.text = "Laptop reached · checking PIN…" }
+                        "pair_required" -> {
+                            if (!helloSent) {
+                                out.println(JSONObject().put("type", "hello").put("pin", code))
+                                helloSent = true
+                                runOnUiThread { status.text = "Laptop reached · sending PIN…" }
+                            }
+                        }
                         "paired" -> {
                             s.soTimeout = 0
                             runOnUiThread { status.text = "CONNECTED  ·  CHOOM is the audio engine"; connectionBar.visibility = View.GONE }
@@ -164,7 +170,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 val reason = when {
-                    e is java.net.SocketTimeoutException -> "Laptop reached but pairing did not complete"
+                    e is java.net.SocketTimeoutException -> "Laptop replied, but PIN pairing timed out"
                     e is java.net.ConnectException -> "Laptop unreachable · check IP and Windows firewall"
                     else -> e.message ?: "connection unavailable"
                 }
