@@ -1,0 +1,33 @@
+#pragma once
+#include "../engine/AudioEngine.h"
+#include "../midi/MidiMapper.h"
+#include "DeckController.h"
+
+namespace choom
+{
+/** Local-LAN control endpoint for the separate CHOOM Controller Android app.
+    Network work stays on this thread; audio playback never depends on the socket. */
+class PhoneControllerServer final : private juce::Thread
+{
+public:
+    PhoneControllerServer (AudioEngine&, ActionRegistry&, DeckController*, DeckController*);
+    ~PhoneControllerServer() override;
+
+    juce::String pairingCode() const { return code; }
+    bool isConnected() const noexcept { return connected.load (std::memory_order_acquire); }
+    static constexpr int tcpPort = 43821;
+
+private:
+    void run() override;
+    void serveClient (juce::StreamingSocket&);
+    void handleMessage (const juce::var&, bool& paired, juce::StreamingSocket&);
+    void sendState (juce::StreamingSocket&);
+
+    AudioEngine& audio;
+    ActionRegistry& registry;
+    DeckController* decks[2];
+    juce::StreamingSocket listener;
+    const juce::String code;
+    std::atomic<bool> connected { false };
+};
+}
