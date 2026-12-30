@@ -4,6 +4,7 @@
 #include "../engine/AudioEngine.h"
 #include "DeckController.h"
 #include "ControlSurface.h"
+#include "PhoneControllerServer.h"
 #include "Shortcuts.h"
 #include "../ui/LookAndFeel.h"
 #include "../ui/DeckPanel.h"
@@ -71,6 +72,7 @@ private:
     MidiMapper midi { actions };
     ShortcutMap shortcuts { actions };
     std::unique_ptr<ControlSurface> surface;
+    std::unique_ptr<PhoneControllerServer> phoneController;
     juce::AudioDeviceManager deviceManager;
     SilentClock silent;
 
