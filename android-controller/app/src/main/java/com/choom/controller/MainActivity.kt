@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     @Volatile private var socket: Socket? = null
     @Volatile private var writer: PrintWriter? = null
     private lateinit var status: TextView
+    private lateinit var connectionBar: LinearLayout
     private lateinit var host: EditText
     private lateinit var pin: EditText
     private val controls = mutableMapOf<String, SeekBar>()
@@ -49,15 +50,15 @@ class MainActivity : Activity() {
 
     private fun buildUi() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(10, 8, 10, 8) }
-        val connect = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        connectionBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         host = EditText(this).apply { hint = "Laptop IP address"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setText("") }
         pin = EditText(this).apply { hint = "6-digit PIN"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setEms(7) }
         val connectButton = Button(this).apply { text = "CONNECT"; setOnClickListener { connect(host.text.toString().trim(), pin.text.toString().trim()) } }
         status = TextView(this).apply { text = "Connect to CHOOM on your laptop's Wi-Fi network"; setTextColor(0xffaeb6c2.toInt()); textSize = 12f; gravity = Gravity.CENTER_VERTICAL }
-        connect.addView(host, LinearLayout.LayoutParams(0, 44, 2f))
-        connect.addView(pin, LinearLayout.LayoutParams(0, 44, 1f).apply { setMargins(6, 0, 6, 0) })
-        connect.addView(connectButton, LinearLayout.LayoutParams(-2, 44))
-        root.addView(connect, LinearLayout.LayoutParams(-1, 48))
+        connectionBar.addView(host, LinearLayout.LayoutParams(0, 44, 2f))
+        connectionBar.addView(pin, LinearLayout.LayoutParams(0, 44, 1f).apply { setMargins(6, 0, 6, 0) })
+        connectionBar.addView(connectButton, LinearLayout.LayoutParams(-2, 44))
+        root.addView(connectionBar, LinearLayout.LayoutParams(-1, 48))
         root.addView(status, LinearLayout.LayoutParams(-1, 24))
 
         val decks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; weightSum = 2.82f }
@@ -115,8 +116,8 @@ class MainActivity : Activity() {
     }
 
     private fun addSlider(parent: LinearLayout, label: String, action: String, initial: Float) {
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(2, 2, 2, 2) }
-        val caption = TextView(this).apply { text = label; textSize = 10f; setTextColor(0xffb8c0cb.toInt()) }
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(2, 0, 2, 0) }
+        val caption = TextView(this).apply { text = label; textSize = 9f; setTextColor(0xffb8c0cb.toInt()) }
         val bar = SeekBar(this).apply {
             max = 1000
             progress = (initial * max).toInt()
@@ -127,9 +128,9 @@ class MainActivity : Activity() {
             })
         }
         controls[action] = bar
-        wrap.addView(caption)
-        wrap.addView(bar, LinearLayout.LayoutParams(-1, 30))
-        parent.addView(wrap, LinearLayout.LayoutParams(-1, -2))
+        wrap.addView(caption, LinearLayout.LayoutParams(66, -1))
+        wrap.addView(bar, LinearLayout.LayoutParams(0, 28, 1f))
+        parent.addView(wrap, LinearLayout.LayoutParams(-1, 30))
     }
 
     private fun connect(address: String, code: String) {
@@ -150,7 +151,7 @@ class MainActivity : Activity() {
                     val line = reader.readLine() ?: break
                     val message = JSONObject(line)
                     when (message.optString("type")) {
-                        "paired" -> runOnUiThread { status.text = "CONNECTED  ·  CHOOM is the audio engine" }
+                        "paired" -> runOnUiThread { status.text = "CONNECTED  ·  CHOOM is the audio engine"; connectionBar.visibility = View.GONE }
                         "pair_error" -> { runOnUiThread { status.text = "Incorrect PIN" }; s.close(); break }
                         "state" -> applyState(message)
                     }
@@ -159,7 +160,8 @@ class MainActivity : Activity() {
                 runOnUiThread { status.text = "Disconnected  ·  ${e.message ?: "connection unavailable"}" }
             } finally {
                 socket = null; writer = null
-                runOnUiThread { if (status.text.startsWith("CONNECTED")) status.text = "Disconnected  ·  playback continues on laptop" }
+                runOnUiThread { if (status.text.startsWith("CONNECTED")) status.text = "Disconnected  ·  playback continues on laptop"
+                    connectionBar.visibility = View.VISIBLE }
             }
         }
     }
