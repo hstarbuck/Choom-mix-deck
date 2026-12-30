@@ -17,7 +17,8 @@ void set (juce::var& target, const juce::String& key, const juce::var& value)
 
 bool writeLine (juce::StreamingSocket& socket, const juce::String& line)
 {
-    const auto bytes = line.toRawUTF8();
+    const auto framed = line + "\\n";
+    const auto bytes = framed.toRawUTF8();
     const int length = (int) std::strlen (bytes);
     return socket.write (bytes, length, true) == length;
 }
