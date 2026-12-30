@@ -987,8 +987,9 @@ void MainComponent::timerCallback()
     recBtn.setToggleState (engine.isRecording(), juce::dontSendNotification);
     const double rs = engine.recordedSeconds();
     recTime.setText (engine.isRecording() ? juce::String ((int) rs / 60).paddedLeft ('0', 2) + ":" + juce::String (std::fmod (rs, 60.0), 1).paddedLeft ('0', 4) : juce::String(), juce::dontSendNotification);
+    const bool phoneReady = phoneController != nullptr && phoneController->isListening();
     midiLabel.setText ((midi.isLearning() ? "MIDI LEARN" : midi.openDeviceNames().isEmpty() ? "" : "MIDI: " + midi.openDeviceNames().joinIntoString (", "))
-        + "  PHONE PIN " + (phoneController != nullptr ? phoneController->pairingCode() : juce::String ("------")),
+        + (phoneReady ? "  PHONE PIN " + phoneController->pairingCode() : "  PHONE OFFLINE"),
         juce::dontSendNotification);
     if (auto* dev = deviceManager.getCurrentAudioDevice())
         statusLabel.setText (dev->getTypeName() + "  " + juce::String (dev->getCurrentSampleRate() / 1000.0, 1) + " kHz  " + juce::String (dev->getCurrentBufferSizeSamples()) + " smp  out "
