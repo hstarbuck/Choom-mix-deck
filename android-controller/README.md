@@ -11,8 +11,9 @@ Open this `android-controller` directory in Android Studio (Hedgehog or newer), 
 1. Run the CHOOM desktop build containing the phone-controller server.
 2. Put laptop and phone on the same trusted Wi-Fi network.
 3. In CHOOM's top bar, note the six-digit `PHONE PIN`.
-4. Find the laptop's local IPv4 address and enter it with the PIN in the app.
-5. Tap CONNECT.
+4. On Windows, open **Settings → Network & Internet → Wi-Fi → your connected network → Properties** and note the IPv4 address. Enter it with the PIN in the app.
+5. If Windows Firewall asks, allow CHOOM on **Private networks** only. If the connection is blocked later, check that CHOOM is allowed on the private-network firewall profile.
+6. Tap CONNECT.
 
 The initial prototype uses manual IP entry. Automatic local discovery and a polished pairing flow are later refinements.
 
