@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         root.addView(connect, LinearLayout.LayoutParams(-1, 48))
         root.addView(status, LinearLayout.LayoutParams(-1, 24))
 
-        val decks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; weightSum = 2f }
+        val decks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; weightSum = 2.82f }
         decks.addView(deckPanel(0), LinearLayout.LayoutParams(0, -1, 1f))
         decks.addView(mixerPanel(), LinearLayout.LayoutParams(0, -1, 0.82f))
         decks.addView(deckPanel(1), LinearLayout.LayoutParams(0, -1, 1f))
