@@ -50,7 +50,7 @@ class MainActivity : Activity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(10, 8, 10, 8) }
         val connect = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        host = EditText(this).apply { hint = "Laptop IP address"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setText("192.168.1.") }
+        host = EditText(this).apply { hint = "Laptop IP address"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setText("") }
         pin = EditText(this).apply { hint = "6-digit PIN"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setEms(7) }
         val connectButton = Button(this).apply { text = "CONNECT"; setOnClickListener { connect(host.text.toString().trim(), pin.text.toString().trim()) } }
         status = TextView(this).apply { text = "Connect to CHOOM on your laptop's Wi-Fi network"; setTextColor(0xffaeb6c2.toInt()); textSize = 12f; gravity = Gravity.CENTER_VERTICAL }
