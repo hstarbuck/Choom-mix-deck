@@ -175,6 +175,6 @@ void PhoneControllerServer::sendState (juce::StreamingSocket& socket)
         deckStates.add (deck);
     }
     set (state, "decks", juce::var (deckStates));
-    writeLine (socket, juce::JSON::toString (state, false) + "\n");
+    writeLine (socket, juce::JSON::toString (state, true) + "\n");
 }
 }
