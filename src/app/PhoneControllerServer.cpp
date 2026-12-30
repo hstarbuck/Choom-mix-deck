@@ -1,4 +1,5 @@
 #include "PhoneControllerServer.h"
+#include <cstring>
 
 namespace choom
 {
@@ -9,9 +10,9 @@ juce::var object()
     return juce::var (new juce::DynamicObject());
 }
 
-void set (juce::var& target, const juce::Identifier& key, const juce::var& value)
+void set (juce::var& target, const juce::String& key, const juce::var& value)
 {
-    if (auto* o = target.getDynamicObject()) o->setProperty (key, value);
+    if (auto* o = target.getDynamicObject()) o->setProperty (juce::Identifier (key), value);
 }
 
 bool writeLine (juce::StreamingSocket& socket, const juce::String& line)
