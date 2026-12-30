@@ -135,14 +135,15 @@ class MainActivity : Activity() {
 
     private fun connect(address: String, code: String) {
         if (address.isBlank() || code.length != 6) { status.text = "Enter laptop IP and the PIN shown in CHOOM"; return }
-        status.text = "Connecting…"
+        status.text = "Connecting to laptop…"
         socket?.close() // unblock any previous reader before queuing the next connection attempt
         writer = null
         io.execute {
             try {
                 val s = Socket()
                 s.tcpNoDelay = true
-                s.connect(InetSocketAddress(address, PORT), 2500)
+                s.connect(InetSocketAddress(address, PORT), 4000)
+                s.soTimeout = 5000
                 socket = s
                 val out = PrintWriter(s.getOutputStream(), true)
                 writer = out
@@ -152,13 +153,22 @@ class MainActivity : Activity() {
                     val line = reader.readLine() ?: break
                     val message = JSONObject(line)
                     when (message.optString("type")) {
-                        "paired" -> runOnUiThread { status.text = "CONNECTED  ·  CHOOM is the audio engine"; connectionBar.visibility = View.GONE }
-                        "pair_error" -> { runOnUiThread { status.text = "Incorrect PIN" }; s.close(); break }
+                        "pair_required" -> runOnUiThread { status.text = "Laptop reached · checking PIN…" }
+                        "paired" -> {
+                            s.soTimeout = 0
+                            runOnUiThread { status.text = "CONNECTED  ·  CHOOM is the audio engine"; connectionBar.visibility = View.GONE }
+                        }
+                        "pair_error" -> { runOnUiThread { status.text = "Incorrect PIN · check the current CHOOM PIN" }; s.close(); break }
                         "state" -> applyState(message)
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread { status.text = "Disconnected  ·  ${e.message ?: "connection unavailable"}" }
+                val reason = when {
+                    e is java.net.SocketTimeoutException -> "Laptop reached but pairing did not complete"
+                    e is java.net.ConnectException -> "Laptop unreachable · check IP and Windows firewall"
+                    else -> e.message ?: "connection unavailable"
+                }
+                runOnUiThread { status.text = "Connection failed  ·  $reason" }
             } finally {
                 socket = null; writer = null
                 runOnUiThread { if (status.text.startsWith("CONNECTED")) status.text = "Disconnected  ·  playback continues on laptop"
