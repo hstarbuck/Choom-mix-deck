@@ -136,9 +136,10 @@ class MainActivity : Activity() {
     private fun connect(address: String, code: String) {
         if (address.isBlank() || code.length != 6) { status.text = "Enter laptop IP and the PIN shown in CHOOM"; return }
         status.text = "Connecting…"
+        socket?.close() // unblock any previous reader before queuing the next connection attempt
+        writer = null
         io.execute {
             try {
-                socket?.close()
                 val s = Socket()
                 s.tcpNoDelay = true
                 s.connect(InetSocketAddress(address, PORT), 2500)
