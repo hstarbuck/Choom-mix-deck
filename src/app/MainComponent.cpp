@@ -988,9 +988,12 @@ void MainComponent::timerCallback()
     const double rs = engine.recordedSeconds();
     recTime.setText (engine.isRecording() ? juce::String ((int) rs / 60).paddedLeft ('0', 2) + ":" + juce::String (std::fmod (rs, 60.0), 1).paddedLeft ('0', 4) : juce::String(), juce::dontSendNotification);
     const bool phoneReady = phoneController != nullptr && phoneController->isListening();
+    const auto phoneStatus = ! phoneReady ? "PHONE OFFLINE"
+        : phoneController->isPaired() ? "PHONE PAIRED"
+        : phoneController->isConnected() ? "PHONE WAITING"
+        : "PHONE PIN " + phoneController->pairingCode();
     midiLabel.setText ((midi.isLearning() ? "MIDI LEARN" : midi.openDeviceNames().isEmpty() ? "" : "MIDI: " + midi.openDeviceNames().joinIntoString (", "))
-        + (phoneReady ? "  PHONE PIN " + phoneController->pairingCode() : "  PHONE OFFLINE"),
-        juce::dontSendNotification);
+        + "  " + phoneStatus, juce::dontSendNotification);
     if (auto* dev = deviceManager.getCurrentAudioDevice())
         statusLabel.setText (dev->getTypeName() + "  " + juce::String (dev->getCurrentSampleRate() / 1000.0, 1) + " kHz  " + juce::String (dev->getCurrentBufferSizeSamples()) + " smp  out "
                              + juce::String (1000.0 * dev->getOutputLatencyInSamples() / dev->getCurrentSampleRate(), 1) + " ms  CPU " + juce::String (engine.cpuLoadPermille.load() / 10.0, 0) + "%", juce::dontSendNotification);
