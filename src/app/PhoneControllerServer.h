@@ -16,6 +16,7 @@ public:
     juce::String pairingCode() const { return code; }
     bool isConnected() const noexcept { return connected.load (std::memory_order_acquire); }
     bool isListening() const noexcept { return listening.load (std::memory_order_acquire); }
+    bool isPaired() const noexcept { return pairedState.load (std::memory_order_acquire); }
     static constexpr int tcpPort = 43821;
 
 private:
@@ -31,5 +32,6 @@ private:
     const juce::String code;
     std::atomic<bool> connected { false };
     std::atomic<bool> listening { false };
+    std::atomic<bool> pairedState { false };
 };
 }
