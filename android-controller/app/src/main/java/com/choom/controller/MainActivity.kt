@@ -1,0 +1,245 @@
+package com.choom.controller
+
+import android.app.Activity
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.PrintWriter
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.Executors
+import kotlin.math.PI
+import kotlin.math.atan2
+
+private const val PORT = 43821
+private val bg = Color.rgb(18, 20, 24)
+private val panel = Color.rgb(31, 35, 42)
+private val accentA = Color.rgb(60, 178, 220)
+private val accentB = Color.rgb(231, 153, 69)
+
+class MainActivity : Activity() {
+    private val io = Executors.newSingleThreadExecutor()
+    @Volatile private var socket: Socket? = null
+    @Volatile private var writer: PrintWriter? = null
+    private lateinit var status: TextView
+    private lateinit var host: EditText
+    private lateinit var pin: EditText
+    private val controls = mutableMapOf<String, SeekBar>()
+    private val deckStatus = mutableMapOf<Int, TextView>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        buildUi()
+    }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(10, 8, 10, 8) }
+        val connect = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        host = EditText(this).apply { hint = "Laptop IP address"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setText("192.168.1.") }
+        pin = EditText(this).apply { hint = "6-digit PIN"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setEms(7) }
+        val connectButton = Button(this).apply { text = "CONNECT"; setOnClickListener { connect(host.text.toString().trim(), pin.text.toString().trim()) } }
+        status = TextView(this).apply { text = "Connect to CHOOM on your laptop's Wi-Fi network"; setTextColor(0xffaeb6c2.toInt()); textSize = 12f; gravity = Gravity.CENTER_VERTICAL }
+        connect.addView(host, LinearLayout.LayoutParams(0, 44, 2f))
+        connect.addView(pin, LinearLayout.LayoutParams(0, 44, 1f).apply { setMargins(6, 0, 6, 0) })
+        connect.addView(connectButton, LinearLayout.LayoutParams(-2, 44))
+        root.addView(connect, LinearLayout.LayoutParams(-1, 48))
+        root.addView(status, LinearLayout.LayoutParams(-1, 24))
+
+        val decks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; weightSum = 2f }
+        decks.addView(deckPanel(0), LinearLayout.LayoutParams(0, -1, 1f))
+        decks.addView(mixerPanel(), LinearLayout.LayoutParams(0, -1, 0.82f))
+        decks.addView(deckPanel(1), LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(decks, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun deckPanel(deck: Int): View {
+        val id = deck + 1
+        val colour = if (deck == 0) accentA else accentB
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(panel); setPadding(10, 8, 10, 8) }
+        val heading = TextView(this).apply { text = "DECK ${if (deck == 0) "A" else "B"}"; textSize = 17f; setTextColor(colour); gravity = Gravity.CENTER }
+        val detail = TextView(this).apply { text = "EMPTY  ·  -- BPM"; textSize = 11f; setTextColor(0xffaeb6c2.toInt()); gravity = Gravity.CENTER }
+        deckStatus[deck] = detail
+        box.addView(heading)
+        box.addView(detail)
+        box.addView(JogWheelView(this) { ticks -> send("deck$id.jog.wheel", ticks) }.apply {
+            onTouchChange = { down -> send("deck$id.jog.touch", if (down) 1f else 0f) }
+        }, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(8, 4, 8, 4) })
+
+        val transport = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        transport.addView(Button(this).apply { text = "PLAY"; setOnClickListener { send("deck$id.play", 1f) } }, LinearLayout.LayoutParams(0, 42, 1f))
+        val cue = Button(this).apply { text = "CUE" }
+        cue.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> send("deck$id.cue", 1f)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> send("deck$id.cue", 0f)
+            }; true
+        }
+        transport.addView(cue, LinearLayout.LayoutParams(0, 42, 1f))
+        box.addView(transport)
+        addSlider(box, "TRIM", "deck$id.trim", 0.5f)
+        addSlider(box, "HIGH", "deck$id.eqHigh", 0.5f)
+        addSlider(box, "MID", "deck$id.eqMid", 0.5f)
+        addSlider(box, "LOW", "deck$id.eqLow", 0.5f)
+        addSlider(box, "CHANNEL", "deck$id.fader", 1f)
+        return box
+    }
+
+    private fun mixerPanel(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.rgb(24, 27, 33)); setPadding(8, 8, 8, 8) }
+        box.addView(TextView(this).apply { text = "MIXER"; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER })
+        addSlider(box, "MASTER", "master.gain", 0.9f)
+        addSlider(box, "HEADPHONES", "hp.vol", 0.9f)
+        addSlider(box, "CUE / MASTER", "hp.mix", 0.5f)
+        val spacer = View(this)
+        box.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
+        addSlider(box, "CROSSFADER", "xf.pos", 0f)
+        val reset = Button(this).apply { text = "CENTRE"; setOnClickListener { send("param:xf.pos", 0.5f) } }
+        box.addView(reset, LinearLayout.LayoutParams(-1, 42))
+        return box
+    }
+
+    private fun addSlider(parent: LinearLayout, label: String, action: String, initial: Float) {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(2, 2, 2, 2) }
+        val caption = TextView(this).apply { text = label; textSize = 10f; setTextColor(0xffb8c0cb.toInt()) }
+        val bar = SeekBar(this).apply {
+            max = 1000
+            progress = (initial * max).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) send("param:$action", progress / 1000f) }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        controls[action] = bar
+        wrap.addView(caption)
+        wrap.addView(bar, LinearLayout.LayoutParams(-1, 30))
+        parent.addView(wrap, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun connect(address: String, code: String) {
+        if (address.isBlank() || code.length != 6) { status.text = "Enter laptop IP and the PIN shown in CHOOM"; return }
+        status.text = "Connecting…"
+        io.execute {
+            try {
+                socket?.close()
+                val s = Socket()
+                s.tcpNoDelay = true
+                s.connect(InetSocketAddress(address, PORT), 2500)
+                socket = s
+                val out = PrintWriter(s.getOutputStream(), true)
+                writer = out
+                out.println(JSONObject().put("type", "hello").put("pin", code))
+                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+                while (!s.isClosed) {
+                    val line = reader.readLine() ?: break
+                    val message = JSONObject(line)
+                    when (message.optString("type")) {
+                        "paired" -> runOnUiThread { status.text = "CONNECTED  ·  CHOOM is the audio engine" }
+                        "pair_error" -> runOnUiThread { status.text = "Incorrect PIN"; s.close(); return@execute }
+                        "state" -> applyState(message)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Disconnected  ·  ${e.message ?: "connection unavailable"}" }
+            } finally {
+                socket = null; writer = null
+                runOnUiThread { if (status.text.startsWith("CONNECTED")) status.text = "Disconnected  ·  playback continues on laptop" }
+            }
+        }
+    }
+
+    private fun send(action: String, value: Float) {
+        val out = writer ?: return
+        synchronized(out) {
+            out.println(JSONObject().put("type", "control").put("action", action).put("value", value.toDouble()))
+        }
+    }
+
+    private fun applyState(message: JSONObject) {
+        val params = message.optJSONObject("params") ?: return
+        runOnUiThread {
+            for ((id, bar) in controls) {
+                if (!bar.isPressed && params.has(id)) bar.progress = (params.optDouble(id, 0.0) * 1000).toInt().coerceIn(0, 1000)
+            }
+            val decks = message.optJSONArray("decks") ?: return@runOnUiThread
+            for (d in 0..1) {
+                val state = decks.optJSONObject(d) ?: continue
+                val loaded = state.optBoolean("loaded")
+                val playing = state.optBoolean("playing")
+                val bpm = state.optDouble("bpm", 0.0)
+                val seconds = state.optDouble("position") / state.optDouble("sampleRate", 44100.0)
+                deckStatus[d]?.text = (if (!loaded) "EMPTY" else if (playing) "PLAYING" else "PAUSED") +
+                    "  ·  ${"%.1f".format(bpm)} BPM  ·  ${"%02d:%02d".format((seconds / 60).toInt(), seconds.toInt() % 60)}"
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        socket?.close()
+        io.shutdownNow()
+        super.onDestroy()
+    }
+}
+
+private class JogWheelView(context: android.content.Context, val onDelta: (Float) -> Unit) : View(context) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(12, 14, 18) }
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff657181.toInt(); style = Paint.Style.STROKE; strokeWidth = 5f }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 30f }
+    var onTouchChange: ((Boolean) -> Unit)? = null
+    private var lastAngle = 0.0
+    private var touching = false
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val r = minOf(width, height) * 0.43f
+        val cx = width / 2f; val cy = height / 2f
+        canvas.drawCircle(cx, cy, r, fill)
+        canvas.drawCircle(cx, cy, r, rim)
+        canvas.drawCircle(cx, cy, r * 0.72f, rim)
+        canvas.drawCircle(cx, cy, r * 0.18f, rim)
+        canvas.drawText("JOG", cx, cy + label.textSize / 3f, label)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val x = event.x - width / 2f
+        val y = event.y - height / 2f
+        val angle = atan2(y.toDouble(), x.toDouble())
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
+                touching = true; lastAngle = angle; onTouchChange?.invoke(true); parent.requestDisallowInterceptTouchEvent(true); return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                var delta = angle - lastAngle
+                while (delta > PI) delta -= 2 * PI
+                while (delta < -PI) delta += 2 * PI
+                lastAngle = angle
+                val ticks = (delta * 1200.0 / (2 * PI)).toFloat()
+                if (ticks != 0f) onDelta(ticks)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (touching) onTouchChange?.invoke(false)
+                touching = false; performClick(); return true
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean { super.performClick(); return true }
+}
