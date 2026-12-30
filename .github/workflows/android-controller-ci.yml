@@ -5,6 +5,8 @@ on:
     branches: [ main ]
     paths:
       - 'android-controller/**'
+      - 'src/app/PhoneControllerServer.*'
+      - 'src/app/MainComponent.cpp'
       - '.github/workflows/android-controller-ci.yml'
   push:
     branches: [ experiment/phone-controller-android ]
