@@ -66,9 +66,11 @@ void PhoneControllerServer::run()
 {
     if (! listener.createListener (tcpPort))
     {
-        juce::Logger::writeToLog ("[phone] Could not listen on TCP port " + juce::String (tcpPort));
+        juce::Logger::writeToLog ("[phone] ERROR: could not listen on TCP port " + juce::String (tcpPort));
+        listening.store (false, std::memory_order_release);
         return;
     }
+    listening.store (true, std::memory_order_release);
     juce::Logger::writeToLog ("[phone] Controller listening on TCP port " + juce::String (tcpPort));
     while (! threadShouldExit())
     {
@@ -77,6 +79,7 @@ void PhoneControllerServer::run()
         if (client != nullptr)
             serveClient (*client);
     }
+    listening.store (false, std::memory_order_release);
 }
 
 void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
@@ -114,7 +117,7 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
         const auto now = juce::Time::getMillisecondCounter();
         if (paired && now >= nextState)
         {
-            sendState (socket);
+            if (! sendState (socket)) break;
             nextState = now + 50;
         }
     }
@@ -153,7 +156,7 @@ void PhoneControllerServer::handleMessage (const juce::var& message, bool& paire
         juce::MessageManager::callAsync ([fn = std::move (fn), value] { fn (value); });
 }
 
-void PhoneControllerServer::sendState (juce::StreamingSocket& socket)
+bool PhoneControllerServer::sendState (juce::StreamingSocket& socket)
 {
     auto state = object();
     set (state, "type", "state");
@@ -181,6 +184,7 @@ void PhoneControllerServer::sendState (juce::StreamingSocket& socket)
         deckStates.add (deck);
     }
     set (state, "decks", juce::var (deckStates));
-    writeLine (socket, juce::JSON::toString (state, true) + "\n");
+    // writeLine appends the one frame delimiter; do not append a second newline.
+    return writeLine (socket, juce::JSON::toString (state));
 }
 }
