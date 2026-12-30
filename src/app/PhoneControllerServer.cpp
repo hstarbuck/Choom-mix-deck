@@ -35,7 +35,14 @@ bool writeLine (juce::StreamingSocket& socket, const juce::String& line)
     const auto framed = line + "\n";
     const auto bytes = framed.toRawUTF8();
     const int length = (int) std::strlen (bytes);
-    return socket.write (bytes, length, true) == length;
+    int sent = 0;
+    while (sent < length)
+    {
+        const int count = socket.write (bytes + sent, length - sent);
+        if (count <= 0) return false;
+        sent += count;
+    }
+    return true;
 }
 }
 
@@ -74,7 +81,6 @@ void PhoneControllerServer::run()
 
 void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
 {
-    socket.setNoDelay (true);
     connected.store (true, std::memory_order_release);
     bool paired = false;
     juce::String pending;
