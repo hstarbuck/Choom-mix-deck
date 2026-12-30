@@ -15,6 +15,21 @@ void set (juce::var& target, const juce::String& key, const juce::var& value)
     if (auto* o = target.getDynamicObject()) o->setProperty (juce::Identifier (key), value);
 }
 
+bool isAllowedPhoneAction (const juce::String& id)
+{
+    for (int d = 1; d <= kNumDecks; ++d)
+    {
+        const auto prefix = "deck" + juce::String (d) + ".";
+        if (id == prefix + "play" || id == prefix + "cue"
+            || id == prefix + "jog.touch" || id == prefix + "jog.wheel")
+            return true;
+        for (const auto* parameter : { "trim", "eqHigh", "eqMid", "eqLow", "fader" })
+            if (id == "param:" + prefix + parameter) return true;
+    }
+    return id == "param:xf.pos" || id == "param:master.gain"
+        || id == "param:hp.vol" || id == "param:hp.mix";
+}
+
 bool writeLine (juce::StreamingSocket& socket, const juce::String& line)
 {
     const auto framed = line + "\n";
@@ -117,10 +132,14 @@ void PhoneControllerServer::handleMessage (const juce::var& message, bool& paire
     const auto actionId = message["action"].toString();
     const auto valueVar = message["value"];
     if (actionId.isEmpty() || ! valueVar.isDouble() && ! valueVar.isInt()) return;
+    if (! isAllowedPhoneAction (actionId)) return;
     const auto* action = registry.find (actionId);
     if (action == nullptr || ! action->fn) return;
 
-    const float value = (float) (double) valueVar;
+    float value = (float) (double) valueVar;
+    if (! std::isfinite (value)) return;
+    value = actionId.endsWith ("jog.wheel") ? clampv (value, -240.0f, 240.0f)
+                                            : clampv (value, 0.0f, 1.0f);
     auto fn = action->fn;
     if (action->realtime)
         fn (value);
