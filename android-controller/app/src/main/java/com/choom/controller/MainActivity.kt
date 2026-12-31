@@ -17,6 +17,8 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.PrintWriter
+import java.io.OutputStreamWriter
+import java.nio.charset.StandardCharsets
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.IOException
@@ -174,7 +176,7 @@ class MainActivity : Activity() {
                 s.connect(InetSocketAddress(address, PORT), 4000)
                 s.soTimeout = 8000
                 socket = s
-                val out = PrintWriter(s.getOutputStream(), true)
+                val out = PrintWriter(OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8))
                 writer = out
                 val reader = BufferedInputStream(s.getInputStream())
                 var helloSent = false
@@ -191,7 +193,9 @@ class MainActivity : Activity() {
                         "pair_required" -> {
                             if (!helloSent) {
                                 synchronized(out) {
-                                    out.println(JSONObject().put("type", "hello").put("protocol", 1).put("pin", code))
+                                    out.print(JSONObject().put("type", "hello").put("protocol", 1).put("pin", code).toString())
+                                    out.print('\n')
+                                    out.flush()
                                     if (out.checkError()) throw IOException("Could not send pairing response")
                                 }
                                 helloSent = true
@@ -238,7 +242,9 @@ class MainActivity : Activity() {
         try {
             writerIo.execute {
                 synchronized(out) {
-                    out.println(line)
+                    out.print(line.toString())
+                    out.print('\n')
+                    out.flush()
                     if (out.checkError()) activeSocket.close()
                 }
             }
