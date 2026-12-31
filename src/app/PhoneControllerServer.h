@@ -12,7 +12,7 @@ class PhoneControllerServer final : private juce::Thread
 public:
     static constexpr int tcpPort = 43821;
     PhoneControllerServer (AudioEngine&, ActionRegistry&, DeckController*, DeckController*,
-                           int portNumber = tcpPort);
+                           int portNumber = tcpPort, juce::String bindAddress = {});
     ~PhoneControllerServer() override;
 
     juce::String pairingCode() const { return code; }
@@ -30,6 +30,7 @@ private:
     ActionRegistry& registry;
     DeckController* decks[2];
     const int listenPort;
+    const juce::String listenAddress;
     juce::StreamingSocket listener;
     juce::CriticalSection activeSocketLock;
     juce::StreamingSocket* activeSocket = nullptr; // guarded by activeSocketLock
