@@ -13,10 +13,10 @@ The Android companion is a control surface only. Audio decoding, mixing, monitor
 
 ## Pairing
 
-Phone sends:
+Phone answers the server challenge with the protocol version and the current six-digit PIN:
 
 ```json
-{"type":"hello","pin":"123456"}
+{"type":"hello","protocol":1,"pin":"123456"}
 ```
 
 Desktop replies with `{"type":"paired","protocol":1}` or `{"type":"pair_error"}`.
@@ -41,8 +41,8 @@ After pairing, the desktop sends a `state` object every 50 ms. `params` contains
 
 ## Safety boundaries
 
-- Socket work runs on a dedicated JUCE thread, never the audio callback.
+- Socket work runs on a dedicated JUCE thread, never the audio callback. The Android client uses a separate bounded writer queue so touch input does not perform socket writes on the UI thread.
 - The network client is allowlisted to deck Play, held Cue, jog touch/wheel, deck Trim/EQ/Channel, crossfader, Master and headphone controls. Other registered actions (recording, loading, settings, FX, AutoMix, etc.) are not exposed.
 - Non-realtime actions are marshalled to JUCE's message thread.
-- A dropped connection has no effect on playback.
+- A dropped connection has no effect on playback. The desktop explicitly releases held Cue and platter-touch inputs when the controller disconnects.
 - This is an early LAN prototype, not an internet-facing or security-hardened remote-control service. Use only on a trusted private network. The endpoint is intended for a home LAN, not internet exposure; the six-digit PIN is a lightweight pairing gate, not transport encryption.
