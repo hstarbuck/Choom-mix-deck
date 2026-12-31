@@ -165,7 +165,10 @@ void PhoneControllerServer::handleMessage (const juce::var& message, bool& paire
             ? "{\"type\":\"paired\",\"protocol\":1}"
             : "{\"type\":\"pair_error\"}";
         if (! writePhoneControllerFrame (socket, response))
-            juce::Logger::writeToLog ("[phone] Failed to send PIN response frame");
+        {
+            juce::Logger::writeToLog ("[phone] Failed to send PIN response frame; closing session to prevent stream desynchronisation");
+            socket.close();
+        }
         else
             juce::Logger::writeToLog ("[phone] Sent "
                 + juce::String (paired ? "paired" : "pair_error")
