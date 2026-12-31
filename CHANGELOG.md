@@ -7,7 +7,7 @@ Notable changes to CHOOM MIX DECK are recorded here. This file preserves the det
 **Not released.** This branch-only candidate hardens the phone-controller TCP framing path and improves fault isolation before another physical-device test.
 
 - Replaces the server's JUCE character-pointer send path with an explicitly owned UTF-8 byte buffer and a bounded complete-frame write loop.
-- Adds a loopback transport regression that forces one-byte writes across pairing-challenge, paired-response and state frames.
+- Adds a desktop loopback integration regression that exercises the actual server challenge, PIN acceptance, paired response, initial state, fragmented control delivery and held-Cue release on disconnect; a separate transport regression forces one-byte writes across protocol frames.
 - Android now reports the exact byte sequence of a malformed complete JSON frame without exposing the pairing PIN.
 - Android writes explicitly UTF-8/LF, closes the socket belonging to each connection attempt on every exit path, and reports malformed frame bytes without exposing the PIN.
 - If the desktop cannot finish a pairing response frame, it closes that session rather than appending later state data to a potentially truncated frame.
