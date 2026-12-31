@@ -226,6 +226,7 @@ bool PhoneControllerServer::sendState (juce::StreamingSocket& socket)
     }
     set (state, "decks", juce::var (deckStates));
     // The protocol writer owns framing and appends exactly one LF delimiter.
-    return writePhoneControllerFrame (socket, juce::JSON::toString (state));
+    // The wire protocol is newline-delimited: JSON must be compact so the only LF is the frame terminator.
+    return writePhoneControllerFrame (socket, juce::JSON::toString (state, true));
 }
 }
