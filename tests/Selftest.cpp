@@ -2867,27 +2867,27 @@ void testPhoneControllerHandshake()
     juce::StreamingSocket client;
     bool connected = port != 0 && client.connect ("127.0.0.1", port, 2000);
     std::string pending;
-    auto readFrame = [&]() -> juce::String
+    auto readFrame = [&] (juce::StreamingSocket& stream, std::string& buffered) -> juce::String
     {
         const auto startedAt = juce::Time::getMillisecondCounter();
         while (juce::Time::getMillisecondCounter() - startedAt < 3000)
         {
-            const auto newline = pending.find ('\n');
+            const auto newline = buffered.find ('\n');
             if (newline != std::string::npos)
             {
-                const auto frame = pending.substr (0, newline);
-                pending.erase (0, newline + 1);
+                const auto frame = buffered.substr (0, newline);
+                buffered.erase (0, newline + 1);
                 return juce::String::fromUTF8 (frame.data(), (int) frame.size());
             }
 
-            if (! client.waitUntilReady (true, 100))
+            if (! stream.waitUntilReady (true, 100))
                 continue;
 
             char bytes[2048];
-            const int count = client.read (bytes, (int) sizeof (bytes), false);
+            const int count = stream.read (bytes, (int) sizeof (bytes), false);
             if (count <= 0)
                 return {};
-            pending.append (bytes, (std::size_t) count);
+            buffered.append (bytes, (std::size_t) count);
         }
         return {};
     };
@@ -2941,7 +2941,7 @@ void testPhoneControllerHandshake()
     const bool retryChallengeValid = retryChallenge.isObject()
         && retryChallenge["type"].toString() == "pair_required";
     const bool wrongPinSent = retryChallengeValid && writePhoneControllerFrame (retryClient,
-        "{\\"type\\":\\"hello\\",\\"protocol\\":1,\\"pin\\":\\"000000\\"}", 1);
+        "{\"type\":\"hello\",\"protocol\":1,\"pin\":\"000000\"}", 1);
     const auto pairErrorLine = wrongPinSent ? readFrame (retryClient, retryPending) : juce::String();
     const auto pairError = juce::JSON::parse (pairErrorLine);
     const bool wrongPinRejected = pairError.isObject() && pairError["type"].toString() == "pair_error";
