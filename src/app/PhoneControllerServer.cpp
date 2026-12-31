@@ -87,15 +87,16 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
     juce::String pending;
     auto nextState = juce::Time::getMillisecondCounter();
 
-    if (! writePhoneControllerFrame (socket, "{\"type\":\"pair_required\",\"protocol\":1}"))
-    {
+    const juce::String challengeFrame = "{\"type\":\"pair_required\",\"protocol\":1}";
+    if (! writePhoneControllerFrame (socket, challengeFrame))    {
         juce::Logger::writeToLog ("[phone] Failed to send pairing challenge");
         connected.store (false, std::memory_order_release);
         const juce::ScopedLock sl (activeSocketLock);
         activeSocket = nullptr;
         return;
     }
-    juce::Logger::writeToLog ("[phone] Sent pair_required frame (39 UTF-8 bytes); waiting for PIN");
+    juce::Logger::writeToLog ("[phone] Sent pair_required frame ("
+        + juce::String ((int) challengeFrame.toStdString().size() + 1) + " UTF-8 bytes); waiting for PIN");
     while (! threadShouldExit() && socket.isConnected())
     {
         if (socket.waitUntilReady (true, 20))
@@ -165,9 +166,10 @@ void PhoneControllerServer::handleMessage (const juce::var& message, bool& paire
         if (! writePhoneControllerFrame (socket, response))
             juce::Logger::writeToLog ("[phone] Failed to send PIN response frame");
         else
-            juce::Logger::writeToLog (paired
-                ? "[phone] Sent paired response frame (31 UTF-8 bytes)"
-                : "[phone] Sent pair_error response frame (21 UTF-8 bytes)");
+            juce::Logger::writeToLog ("[phone] Sent "
+                + juce::String (paired ? "paired" : "pair_error")
+                + " response frame (" + juce::String ((int) response.toStdString().size() + 1)
+                + " UTF-8 bytes)");
         return;
     }
     if (! paired || type != "control") return;
