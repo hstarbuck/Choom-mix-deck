@@ -10,15 +10,15 @@ namespace choom
 class PhoneControllerServer final : private juce::Thread
 {
 public:
-    PhoneControllerServer (AudioEngine&, ActionRegistry&, DeckController*, DeckController*);
+    static constexpr int tcpPort = 43821;
+    PhoneControllerServer (AudioEngine&, ActionRegistry&, DeckController*, DeckController*,
+                           int portNumber = tcpPort);
     ~PhoneControllerServer() override;
 
     juce::String pairingCode() const { return code; }
     bool isConnected() const noexcept { return connected.load (std::memory_order_acquire); }
     bool isListening() const noexcept { return listening.load (std::memory_order_acquire); }
     bool isPaired() const noexcept { return pairedState.load (std::memory_order_acquire); }
-    static constexpr int tcpPort = 43821;
-
 private:
     void run() override;
     void serveClient (juce::StreamingSocket&);
@@ -29,6 +29,7 @@ private:
     AudioEngine& audio;
     ActionRegistry& registry;
     DeckController* decks[2];
+    const int listenPort;
     juce::StreamingSocket listener;
     juce::CriticalSection activeSocketLock;
     juce::StreamingSocket* activeSocket = nullptr; // guarded by activeSocketLock
