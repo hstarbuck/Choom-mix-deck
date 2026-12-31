@@ -41,5 +41,5 @@ internal fun describeInvalidProtocolFrame(line: String): String {
     val bytes = line.toByteArray(StandardCharsets.UTF_8)
     val hex = bytes.take(16).joinToString(" ") { "%02X".format(Locale.ROOT, it.toInt() and 0xff) }
     val preview = line.take(32).map { if (it.code in 0x20..0x7e) it else '?' }.joinToString("")
-    return "Laptop sent invalid JSON frame (${ '${' }bytes.size} bytes, ${ '${' }line.length} characters; hex=${ '${' }hex; text='${ '${' }preview}')"
+    return "Laptop sent invalid JSON frame (" + bytes.size + " bytes, " + line.length + " characters; hex=" + hex + "; text='" + preview + "')"
 }
