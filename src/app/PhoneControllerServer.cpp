@@ -34,9 +34,9 @@ bool isAllowedPhoneAction (const juce::String& id)
 }
 
 PhoneControllerServer::PhoneControllerServer (AudioEngine& e, ActionRegistry& a,
-                                               DeckController* d0, DeckController* d1)
+                                               DeckController* d0, DeckController* d1, int portNumber)
     : juce::Thread ("CHOOM phone controller"),
-      audio (e), registry (a), decks { d0, d1 },
+      audio (e), registry (a), decks { d0, d1 }, listenPort (portNumber),
       code (juce::String (100000 + juce::Random::getSystemRandom().nextInt (900000)))
 {
     startThread();
@@ -57,14 +57,14 @@ PhoneControllerServer::~PhoneControllerServer()
 
 void PhoneControllerServer::run()
 {
-    if (! listener.createListener (tcpPort))
+    if (! listener.createListener (listenPort))
     {
-        juce::Logger::writeToLog ("[phone] ERROR: could not listen on TCP port " + juce::String (tcpPort));
+        juce::Logger::writeToLog ("[phone] ERROR: could not listen on TCP port " + juce::String (listenPort));
         listening.store (false, std::memory_order_release);
         return;
     }
     listening.store (true, std::memory_order_release);
-    juce::Logger::writeToLog ("[phone] Controller listening on TCP port " + juce::String (tcpPort));
+    juce::Logger::writeToLog ("[phone] Controller listening on TCP port " + juce::String (listenPort));
     while (! threadShouldExit())
     {
         std::unique_ptr<juce::StreamingSocket> client (listener.waitForNextConnection());
