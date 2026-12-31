@@ -2550,8 +2550,8 @@ void testAutoMixAsyncDeckLoadingSequence()
         info.gridOffset = offsets[(size_t) i];
     }
 
-    DeckController deckA (0, engine, library, formats, pool);
-    DeckController deckB (1, engine, library, formats, pool);
+    auto deckA = std::make_unique<DeckController> (0, engine, *library, formats, pool);
+    auto deckB = std::make_unique<DeckController> (1, engine, *library, formats, pool);
     DeckController* controllers[2] = { &deckA, &deckB };
     juce::AudioBuffer<float> output (2, 512);
     auto waitForLoadedFile = [&] (DeckController& controller, int deck, const juce::File& file)
@@ -2828,7 +2828,7 @@ void testPhoneControllerHandshake()
 
     AudioEngine engine;
     engine.prepare (SR, 512);
-    Library library (tempDir);
+    auto library = std::make_unique<Library> (tempDir);
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     juce::ThreadPool pool (1);
@@ -2855,7 +2855,7 @@ void testPhoneControllerHandshake()
     for (int attempt = 0; attempt < 20 && port == 0; ++attempt)
     {
         const int candidate = 40000 + juce::Random::getSystemRandom().nextInt (20000);
-        server = std::make_unique<PhoneControllerServer> (engine, registry, &deckA, &deckB, candidate, "127.0.0.1");
+        server = std::make_unique<PhoneControllerServer> (engine, registry, deckA.get(), deckB.get(), candidate, "127.0.0.1");
         for (int wait = 0; wait < 200 && ! server->isListening(); ++wait)
             juce::Thread::sleep (5);
         if (server->isListening())
@@ -2934,8 +2934,11 @@ void testPhoneControllerHandshake()
         && server != nullptr && ! server->isConnected() && ! server->isPaired();
 
     server.reset();
+    deckB.reset();
+    deckA.reset();
     DeckController::drainBackgroundJobs();
     pool.removeAllJobs (true, -1);
+    library.reset();
     tempDir.deleteRecursively();
 
     check (connected && challengeValid && helloSent && pairedValid && stateValid,
