@@ -11,6 +11,7 @@
 #include "engine/Eq3.h"
 #include "app/DeckController.h"
 #include "app/ControlSurface.h"
+#include "app/PhoneControllerProtocol.h"
 #include "app/Shortcuts.h"
 #include "midi/MidiSequencer.h"
 #include "util/AtomicXmlFile.h"
@@ -25,6 +26,8 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <atomic>
+#include <memory>
 
 // ---- optional allocation tracker: proves the audio path performs no heap allocation
 static thread_local bool g_trackAllocs = false;
@@ -2743,6 +2746,75 @@ void testSync()
 }
 }
 
+void testPhoneProtocolTransport()
+{
+    juce::StreamingSocket listener;
+    int port = 0;
+    for (int attempt = 0; attempt < 20 && port == 0; ++attempt)
+    {
+        const int candidate = 40000 + juce::Random::getSystemRandom().nextInt (20000);
+        if (listener.createListener (candidate))
+            port = candidate;
+    }
+
+    if (port == 0)
+    {
+        check (false, "Phone protocol transport: bind a loopback TCP listener");
+        return;
+    }
+
+    const juce::StringArray frames {
+        "{\"type\":\"pair_required\",\"protocol\":1}",
+        "{\"type\":\"paired\",\"protocol\":1}",
+        "{\"type\":\"state\",\"params\":{\"master.gain\":0.9},\"decks\":[{},{}]}"
+    };
+
+    std::string expected;
+    for (const auto& frame : frames)
+        expected += frame.toStdString() + "\n";
+
+    std::atomic<bool> serverWriteSucceeded { false };
+    std::thread serverThread ([&]
+    {
+        std::unique_ptr<juce::StreamingSocket> accepted (listener.waitForNextConnection());
+        if (accepted == nullptr)
+            return;
+
+        bool allFramesWritten = true;
+        for (const auto& frame : frames)
+            allFramesWritten = writePhoneControllerFrame (*accepted, frame, 1) && allFramesWritten;
+
+        serverWriteSucceeded.store (allFramesWritten, std::memory_order_release);
+    });
+
+    juce::StreamingSocket client;
+    const bool connected = client.connect ("127.0.0.1", port, 2000);
+    std::string received;
+    const auto deadline = juce::Time::getMillisecondCounter() + 5000;
+    while (connected && received.size() < expected.size()
+           && juce::Time::getMillisecondCounter() < deadline)
+    {
+        if (! client.waitUntilReady (true, 100))
+            continue;
+
+        char buffer[256];
+        const int count = client.read (buffer, (int) sizeof (buffer), false);
+        if (count <= 0)
+            break;
+        received.append (buffer, (std::size_t) count);
+    }
+
+    serverThread.join();
+    listener.close();
+    client.close();
+
+    check (connected && serverWriteSucceeded.load (std::memory_order_acquire)
+               && received == expected,
+           "Phone protocol transport: challenge, paired and state frames survive forced one-byte TCP writes",
+           "expected " + juce::String ((int) expected.size()) + " bytes, received "
+               + juce::String ((int) received.size()) + " bytes");
+}
+
 void testTrackDragPayload()
 {
     juce::StringArray multiple;
@@ -2780,7 +2852,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     g_verbose = verbose; g_fail = g_pass = 0;
     logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
     struct T { const char* name; void (*fn)(); };
-    const T all[] = { { "trackdrag", testTrackDragPayload }, { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
+    const T all[] = { { "phone-protocol", testPhoneProtocolTransport }, { "trackdrag", testTrackDragPayload }, { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "mono-output", testMonoOutput }, { "surround-output", testSurroundOutput }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
