@@ -1,6 +1,10 @@
-# CHOOM Controller (Android prototype)
+# CHOOM Controller (Android test build 0.1.6)
 
 A landscape, two-deck touch controller for the desktop CHOOM audio engine. The phone sends control input over local Wi-Fi; it does not stream or play audio.
+
+## Concept 2 — Expanded Performance Mixer
+
+This build opens in the expanded mixer layout: the centre mixer receives more screen width while both deck surfaces resize to retain their jog wheels and transport controls. The mixer groups output controls and crossfader into distinct sections, shows live normalized values beside each control, and follows desktop parameter snapshots when the control is not being touched. Use **COMPACT −** to return to the wider-deck layout. The crossfader initializes at centre (0.50).
 
 ## Build
 
