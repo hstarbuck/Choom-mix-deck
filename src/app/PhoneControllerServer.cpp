@@ -1,5 +1,5 @@
 #include "PhoneControllerServer.h"
-#include <cstring>
+#include "PhoneControllerProtocol.h"
 
 namespace choom
 {
@@ -30,35 +30,7 @@ bool isAllowedPhoneAction (const juce::String& id)
         || id == "param:hp.vol" || id == "param:hp.mix";
 }
 
-bool writeLine (juce::StreamingSocket& socket, const juce::String& line)
-{
-    const auto framed = line + "\n";
-    const auto bytes = framed.toRawUTF8();
-    const int length = (int) std::strlen (bytes);
-    int sent = 0;
-    // A short readiness timeout is not a failed connection. Keep waiting for the
-    // socket to become writable, but impose a hard bound so a stalled phone cannot
-    // hold the controller thread forever. Never abandon a partially sent JSON frame.
-    const auto deadline = juce::Time::getMillisecondCounter() + 2000;
-    while (sent < length)
-    {
-        if (! socket.isConnected()) return false;
-        if (! socket.waitUntilReady (false, 50))
-        {
-            if (juce::Time::getMillisecondCounter() >= deadline) return false;
-            continue;
-        }
-        const int count = socket.write (bytes + sent, length - sent);
-        if (count < 0) return false;
-        if (count == 0)
-        {
-            if (juce::Time::getMillisecondCounter() >= deadline) return false;
-            continue;
-        }
-        sent += count;
-    }
-    return true;
-}
+
 }
 
 PhoneControllerServer::PhoneControllerServer (AudioEngine& e, ActionRegistry& a,
@@ -123,7 +95,7 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
         activeSocket = nullptr;
         return;
     }
-    juce::Logger::writeToLog ("[phone] Client connected; waiting for PIN");
+    juce::Logger::writeToLog ("[phone] Sent pair_required frame (39 UTF-8 bytes); waiting for PIN");
     while (! threadShouldExit() && socket.isConnected())
     {
         if (socket.waitUntilReady (true, 20))
@@ -241,7 +213,7 @@ bool PhoneControllerServer::sendState (juce::StreamingSocket& socket)
         deckStates.add (deck);
     }
     set (state, "decks", juce::var (deckStates));
-    // writeLine appends the one frame delimiter; do not append a second newline.
-    return writeLine (socket, juce::JSON::toString (state));
+    // The protocol writer owns framing and appends exactly one LF delimiter.
+    return writePhoneControllerFrame (socket, juce::JSON::toString (state));
 }
 }
