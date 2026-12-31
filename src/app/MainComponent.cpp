@@ -16,6 +16,7 @@ MainComponent::MainComponent()
     hooks.toggleRecord = [this] { toggleRecord(); }; hooks.openSettings = [this] { openSettings(); }; hooks.showShortcuts = [this] { showShortcuts(); };
     hooks.jogTicksPerRev = &midi.jogTicksPerRev;
     surface = std::make_unique<ControlSurface> (actions, engine, decks[0].get(), decks[1].get(), hooks);
+    phoneController = std::make_unique<PhoneControllerServer> (engine, actions, decks[0].get(), decks[1].get());
 
     for (int d = 0; d < kNumDecks; ++d)
     {
@@ -167,7 +168,9 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
-    stopTimer(); silent.stopTimer(); midi.closeAll();
+    stopTimer(); silent.stopTimer();
+    phoneController.reset(); // stop network callbacks before actions and deck owners are destroyed
+    midi.closeAll();
     engine.stopRecording();
     // Stop further device callbacks before taking the final settings snapshot,
     // but keep the device open long enough to capture its state XML.
@@ -984,7 +987,13 @@ void MainComponent::timerCallback()
     recBtn.setToggleState (engine.isRecording(), juce::dontSendNotification);
     const double rs = engine.recordedSeconds();
     recTime.setText (engine.isRecording() ? juce::String ((int) rs / 60).paddedLeft ('0', 2) + ":" + juce::String (std::fmod (rs, 60.0), 1).paddedLeft ('0', 4) : juce::String(), juce::dontSendNotification);
-    midiLabel.setText (midi.isLearning() ? "MIDI LEARN" : midi.openDeviceNames().isEmpty() ? "" : "MIDI: " + midi.openDeviceNames().joinIntoString (", "), juce::dontSendNotification);
+    const bool phoneReady = phoneController != nullptr && phoneController->isListening();
+    const auto phoneStatus = ! phoneReady ? "PHONE OFFLINE"
+        : phoneController->isPaired() ? "PHONE PAIRED"
+        : phoneController->isConnected() ? "PHONE WAITING"
+        : "PHONE PIN " + phoneController->pairingCode();
+    midiLabel.setText ((midi.isLearning() ? "MIDI LEARN" : midi.openDeviceNames().isEmpty() ? "" : "MIDI: " + midi.openDeviceNames().joinIntoString (", "))
+        + "  " + phoneStatus, juce::dontSendNotification);
     if (auto* dev = deviceManager.getCurrentAudioDevice())
         statusLabel.setText (dev->getTypeName() + "  " + juce::String (dev->getCurrentSampleRate() / 1000.0, 1) + " kHz  " + juce::String (dev->getCurrentBufferSizeSamples()) + " smp  out "
                              + juce::String (1000.0 * dev->getOutputLatencyInSamples() / dev->getCurrentSampleRate(), 1) + " ms  CPU " + juce::String (engine.cpuLoadPermille.load() / 10.0, 0) + "%", juce::dontSendNotification);

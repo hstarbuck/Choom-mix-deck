@@ -11,6 +11,8 @@
 #include "engine/Eq3.h"
 #include "app/DeckController.h"
 #include "app/ControlSurface.h"
+#include "app/PhoneControllerProtocol.h"
+#include "app/PhoneControllerServer.h"
 #include "app/Shortcuts.h"
 #include "midi/MidiSequencer.h"
 #include "util/AtomicXmlFile.h"
@@ -25,6 +27,9 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <atomic>
+#include <memory>
+#include <string>
 
 // ---- optional allocation tracker: proves the audio path performs no heap allocation
 static thread_local bool g_trackAllocs = false;
@@ -2545,9 +2550,9 @@ void testAutoMixAsyncDeckLoadingSequence()
         info.gridOffset = offsets[(size_t) i];
     }
 
-    DeckController deckA (0, engine, library, formats, pool);
-    DeckController deckB (1, engine, library, formats, pool);
-    DeckController* controllers[2] = { &deckA, &deckB };
+    auto deckA = std::make_unique<DeckController> (0, engine, library, formats, pool);
+    auto deckB = std::make_unique<DeckController> (1, engine, library, formats, pool);
+    DeckController* controllers[2] = { deckA.get(), deckB.get() };
     juce::AudioBuffer<float> output (2, 512);
     auto waitForLoadedFile = [&] (DeckController& controller, int deck, const juce::File& file)
     {
@@ -2692,8 +2697,8 @@ void testAutoMixAsyncDeckLoadingSequence()
                + "; BPM=" + juce::String (worstOutgoingBpm, 4) + "/" + juce::String (worstIncomingBpm, 4));
     check (everyHandoffCompleted,
            "AutoMix async sequence: every asynchronous load is followed by a completed paired audio handoff");
-    deckA.unload();
-    deckB.unload();
+    deckA->unload();
+    deckB->unload();
     DeckController::drainBackgroundJobs();
     pool.removeAllJobs (true, -1);
     dir.deleteRecursively();
@@ -2743,6 +2748,240 @@ void testSync()
 }
 }
 
+void testPhoneProtocolTransport()
+{
+    juce::StreamingSocket listener;
+    int port = 0;
+    for (int attempt = 0; attempt < 20 && port == 0; ++attempt)
+    {
+        const int candidate = 40000 + juce::Random::getSystemRandom().nextInt (20000);
+        if (listener.createListener (candidate, "127.0.0.1"))
+            port = candidate;
+    }
+
+    if (port == 0)
+    {
+        check (false, "Phone protocol transport: bind a loopback TCP listener");
+        return;
+    }
+
+    const juce::StringArray frames {
+        "{\"type\":\"pair_required\",\"protocol\":1}",
+        "{\"type\":\"paired\",\"protocol\":1}",
+        "{\"type\":\"state\",\"params\":{\"master.gain\":0.9},\"decks\":[{},{}]}"
+    };
+
+    std::string expected;
+    for (const auto& frame : frames)
+        expected += frame.toStdString() + "\n";
+
+    std::atomic<bool> serverWriteSucceeded { false };
+    std::thread serverThread ([&]
+    {
+        std::unique_ptr<juce::StreamingSocket> accepted (listener.waitForNextConnection());
+        if (accepted == nullptr)
+            return;
+
+        bool allFramesWritten = true;
+        for (const auto& frame : frames)
+            allFramesWritten = writePhoneControllerFrame (*accepted, frame, 1) && allFramesWritten;
+
+        serverWriteSucceeded.store (allFramesWritten, std::memory_order_release);
+    });
+
+    juce::StreamingSocket client;
+    const bool connected = client.connect ("127.0.0.1", port, 2000);
+    if (! connected)
+        listener.close(); // release waitForNextConnection before joining the server thread
+
+    std::string received;
+    const auto deadline = juce::Time::getMillisecondCounter() + 5000;
+    while (connected && received.size() < expected.size()
+           && juce::Time::getMillisecondCounter() < deadline)
+    {
+        if (! client.waitUntilReady (true, 100))
+            continue;
+
+        char buffer[256];
+        const int count = client.read (buffer, (int) sizeof (buffer), false);
+        if (count <= 0)
+            break;
+        received.append (buffer, (std::size_t) count);
+    }
+
+    serverThread.join();
+    listener.close();
+    client.close();
+
+    check (connected && serverWriteSucceeded.load (std::memory_order_acquire)
+               && received == expected,
+           "Phone protocol transport: challenge, paired and state frames survive forced one-byte TCP writes",
+           "expected " + juce::String ((int) expected.size()) + " bytes, received "
+               + juce::String ((int) received.size()) + " bytes");
+}
+
+void testPhoneControllerHandshake()
+{
+    const auto tempDir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+        .getChildFile ("choom_phone_controller_handshake_test");
+    tempDir.deleteRecursively();
+
+    AudioEngine engine;
+    engine.prepare (SR, 512);
+    auto library = std::make_unique<Library> (tempDir);
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    juce::ThreadPool pool (1);
+    auto deckA = std::make_unique<DeckController> (0, engine, *library, formats, pool);
+    auto deckB = std::make_unique<DeckController> (1, engine, *library, formats, pool);
+
+    ActionRegistry registry;
+    std::atomic<int> playPresses { 0 }, cuePresses { 0 }, cueReleases { 0 };
+    Action play;
+    play.id = "deck1.play";
+    play.fn = [&] (float value) { if (value > 0.5f) ++playPresses; };
+    registry.add (std::move (play));
+    Action cue;
+    cue.id = "deck1.cue";
+    cue.fn = [&] (float value)
+    {
+        if (value > 0.5f) ++cuePresses;
+        else ++cueReleases;
+    };
+    registry.add (std::move (cue));
+
+    std::unique_ptr<PhoneControllerServer> server;
+    int port = 0;
+    for (int attempt = 0; attempt < 20 && port == 0; ++attempt)
+    {
+        const int candidate = 40000 + juce::Random::getSystemRandom().nextInt (20000);
+        server = std::make_unique<PhoneControllerServer> (engine, registry, deckA.get(), deckB.get(), candidate, "127.0.0.1");
+        for (int wait = 0; wait < 200 && ! server->isListening(); ++wait)
+            juce::Thread::sleep (5);
+        if (server->isListening())
+            port = candidate;
+        else
+            server.reset();
+    }
+
+    juce::StreamingSocket client;
+    bool connected = port != 0 && client.connect ("127.0.0.1", port, 2000);
+    std::string pending;
+    auto readFrame = [&] (juce::StreamingSocket& stream, std::string& buffered) -> juce::String
+    {
+        const auto startedAt = juce::Time::getMillisecondCounter();
+        while (juce::Time::getMillisecondCounter() - startedAt < 3000)
+        {
+            const auto newline = buffered.find ('\n');
+            if (newline != std::string::npos)
+            {
+                const auto frame = buffered.substr (0, newline);
+                buffered.erase (0, newline + 1);
+                return juce::String::fromUTF8 (frame.data(), (int) frame.size());
+            }
+
+            if (! stream.waitUntilReady (true, 100))
+                continue;
+
+            char bytes[2048];
+            const int count = stream.read (bytes, (int) sizeof (bytes), false);
+            if (count <= 0)
+                return {};
+            buffered.append (bytes, (std::size_t) count);
+        }
+        return {};
+    };
+
+    const auto challengeLine = connected ? readFrame (client, pending) : juce::String();
+    const auto challenge = juce::JSON::parse (challengeLine);
+    const bool challengeValid = challenge.isObject()
+        && challenge["type"].toString() == "pair_required"
+        && (int) challenge["protocol"] == 1;
+
+    bool helloSent = false;
+    if (challengeValid && server != nullptr)
+    {
+        const auto hello = juce::String ("{\"type\":\"hello\",\"protocol\":1,\"pin\":\"")
+            + server->pairingCode() + "\"}";
+        helloSent = writePhoneControllerFrame (client, hello, 1);
+    }
+
+    const auto pairedLine = helloSent ? readFrame (client, pending) : juce::String();
+    const auto paired = juce::JSON::parse (pairedLine);
+    const bool pairedValid = paired.isObject() && paired["type"].toString() == "paired"
+        && server != nullptr && server->isPaired();
+
+    const auto stateLine = pairedValid ? readFrame (client, pending) : juce::String();
+    const auto state = juce::JSON::parse (stateLine);
+    const bool stateValid = state.isObject() && state["type"].toString() == "state"
+        && state["params"].isObject() && state["decks"].isArray()
+        && state["decks"].getArray()->size() == 2;
+
+    const bool playSent = pairedValid && writePhoneControllerFrame (client,
+        "{\"type\":\"control\",\"action\":\"deck1.play\",\"value\":1}", 1);
+    const bool cueSent = playSent && writePhoneControllerFrame (client,
+        "{\"type\":\"control\",\"action\":\"deck1.cue\",\"value\":1}", 1);
+
+    for (int wait = 0; wait < 200 && (playPresses.load() == 0 || cuePresses.load() == 0); ++wait)
+        juce::Thread::sleep (5);
+
+    client.close();
+    for (int wait = 0; wait < 200 && server != nullptr && server->isConnected(); ++wait)
+        juce::Thread::sleep (5);
+
+    const bool controlsWorked = playPresses.load() == 1 && cuePresses.load() == 1;
+    const bool disconnectReleasedCue = cueReleases.load() == 1
+        && server != nullptr && ! server->isConnected() && ! server->isPaired();
+
+    juce::StreamingSocket retryClient;
+    const bool retryConnected = port != 0 && retryClient.connect ("127.0.0.1", port, 2000);
+    std::string retryPending;
+    const auto retryChallengeLine = retryConnected ? readFrame (retryClient, retryPending) : juce::String();
+    const auto retryChallenge = juce::JSON::parse (retryChallengeLine);
+    const bool retryChallengeValid = retryChallenge.isObject()
+        && retryChallenge["type"].toString() == "pair_required";
+    const auto wrongPin = server != nullptr && server->pairingCode() == "000000"
+        ? juce::String ("000001") : juce::String ("000000");
+    const bool wrongPinSent = retryChallengeValid && writePhoneControllerFrame (retryClient,
+        juce::String ("{\"type\":\"hello\",\"protocol\":1,\"pin\":\"") + wrongPin + "\"}", 1);
+    const auto pairErrorLine = wrongPinSent ? readFrame (retryClient, retryPending) : juce::String();
+    const auto pairError = juce::JSON::parse (pairErrorLine);
+    const bool wrongPinRejected = pairError.isObject() && pairError["type"].toString() == "pair_error";
+    retryClient.close();
+    for (int wait = 0; wait < 200 && server != nullptr && server->isConnected(); ++wait)
+        juce::Thread::sleep (5);
+    const bool retryPathWorked = retryConnected && retryChallengeValid && wrongPinSent
+        && wrongPinRejected && server != nullptr && ! server->isPaired() && ! server->isConnected();
+
+    server.reset();
+    deckB.reset();
+    deckA.reset();
+    DeckController::drainBackgroundJobs();
+    pool.removeAllJobs (true, -1);
+    library.reset();
+    tempDir.deleteRecursively();
+
+    const auto stateDeckCount = state["decks"].isArray() ? state["decks"].getArray()->size() : -1;
+    const auto stateDiagnostic = "challenge=" + juce::String (challengeValid ? "valid" : "invalid")
+        + " paired=" + juce::String (pairedValid ? "valid" : "invalid")
+        + " state=" + juce::String (stateValid ? "valid" : "invalid")
+        + " frameBytes=" + juce::String (stateLine.getNumBytesAsUTF8())
+        + " type=" + state["type"].toString()
+        + " paramsObject=" + juce::String (state["params"].isObject() ? "yes" : "no")
+        + " decksArray=" + juce::String (state["decks"].isArray() ? "yes" : "no")
+        + " deckCount=" + juce::String (stateDeckCount)
+        + " frame=" + stateLine.substring (0, 1200);
+    check (connected && challengeValid && helloSent && pairedValid && stateValid,
+           "Phone controller integration: real server challenge, PIN handshake, paired reply and initial state",
+           stateDiagnostic);
+    check (playSent && cueSent && controlsWorked,
+           "Phone controller integration: fragmented deck Play and held Cue controls reach ActionRegistry");
+    check (disconnectReleasedCue,
+           "Phone controller integration: disconnect releases held Cue and clears paired state");
+    check (retryPathWorked,
+           "Phone controller integration: listener accepts a new session and rejects an incorrect PIN cleanly");
+}
+
 void testTrackDragPayload()
 {
     juce::StringArray multiple;
@@ -2780,7 +3019,7 @@ int runSelfTests (bool verbose, const juce::String& filter)
     g_verbose = verbose; g_fail = g_pass = 0;
     logf ("CHOOM MIX DECK self-test (JUCE %s)\n\n", juce::SystemStats::getJUCEVersion().toRawUTF8());
     struct T { const char* name; void (*fn)(); };
-    const T all[] = { { "trackdrag", testTrackDragPayload }, { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
+    const T all[] = { { "phone-protocol", testPhoneProtocolTransport }, { "phone-handshake", testPhoneControllerHandshake }, { "trackdrag", testTrackDragPayload }, { "audiosource", testResidentAudioSource }, { "pagedsource", testPagedAudioSource }, { "playback", testPlayback }, { "brake", testBrakeAndStart }, { "scratch", testScratch }, { "jog", testJogRateFollowsHand }, { "bend", testBend },
                       { "cues", testCues }, { "loops", testLoops }, { "cuequant", testCueQuantised }, { "handoff", testHandoffDeterministic }, { "handoffstress", testHandoffStress }, { "deckshutdown", testDeckLoadShutdown }, { "cuerestore", testCueRestore }, { "mixer", testMixerFlat }, { "eq", testEqKillAndFilter }, { "crossfader", testCrossfader },
                       { "fx", testFx }, { "fxreset", testFxReset }, { "reverbmix", testReverbWetDry }, { "jogthreads", testJogThreadSafety }, { "statesave", testAtomicStateSave }, { "midisequencer", testMidiSequencerPlaceholder }, { "recording", testRecording }, { "recordingintegrity", testRecordingIntegrity }, { "librarysave", testLibrarySaveIntegrity }, { "libraryanalysisfailure", testLibraryAnalysisFailurePreservesManualBpm }, { "librarybulkremove", testLibraryBulkRemove }, { "libraryimport", testLibraryPreparedImport }, { "realtime", testRealtimeSafety }, { "bpm", testBpm }, { "key", testKey },
                       { "decode", testDecode }, { "automix-startup", testAutoMixStartupReconciliation }, { "automix", testAutoMixCore }, { "automixaudio", testAutoMixAudioAutomation }, { "automix-deck-sequence", testAutoMixDeckHandoffSequence }, { "automix-short-track", testAutoMixShortTrackHandoff }, { "automix-async-sequence", testAutoMixAsyncDeckLoadingSequence }, { "sync", testSync }, { "mono-output", testMonoOutput }, { "surround-output", testSurroundOutput }, { "surface", testSurface }, { "limiter", testLimiter }, { "font", testFontFactory }, { "gaindbg", testGainDebug } };
