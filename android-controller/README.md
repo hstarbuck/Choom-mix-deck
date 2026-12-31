@@ -29,4 +29,4 @@ Playback remains on the laptop if the phone disconnects. A disconnected controll
 
 ## Build verification
 
-The Android CI job verifies the APK signature and launcher metadata, then installs and launches the APK on an Android 15 emulator before publishing the test artifact. A successful build alone is not treated as proof that the app launches on a physical phone.
+The Android CI job verifies the APK signature and launcher metadata, publishes the test artifact, then installs and launches the APK on an Android 15 emulator. This confirms emulator startup only; a successful emulator launch is not treated as proof of pairing or operation on a physical phone.
