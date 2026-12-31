@@ -115,8 +115,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(48)
         }
-        host = EditText(this).apply { hint = "Laptop IP address"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setText("") }
-        pin = EditText(this).apply { hint = "6-digit PIN"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(10, 4, 10, 4); setEms(7) }
+        host = EditText(this).apply { hint = "Laptop IP address"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(dp(10), dp(4), dp(10), dp(4)); setText("") }
+        pin = EditText(this).apply { hint = "6-digit PIN"; setSingleLine(); inputType = android.text.InputType.TYPE_CLASS_NUMBER; filters = arrayOf(android.text.InputFilter.LengthFilter(6)); setTextColor(Color.WHITE); setHintTextColor(0xff9299a5.toInt()); textSize = 14f; setBackgroundColor(panel); setPadding(dp(10), dp(4), dp(10), dp(4)); setEms(7) }
         val connectButton = Button(this).apply { text = "CONNECT"; setOnClickListener { connect(host.text.toString().trim(), pin.text.toString().trim()) } }
         status = TextView(this).apply { text = "Connect to CHOOM on your laptop's Wi-Fi network"; setTextColor(0xffaeb6c2.toInt()); textSize = 12f; gravity = Gravity.CENTER_VERTICAL }
         connectionBar.addView(host, LinearLayout.LayoutParams(0, dp(40), 1.45f))
@@ -136,7 +136,7 @@ class MainActivity : Activity() {
     private fun deckPanel(deck: Int): View {
         val id = deck + 1
         val colour = if (deck == 0) accentA else accentB
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(panel); setPadding(5, 4, 5, 4) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(panel); setPadding(dp(5), dp(4), dp(5), dp(4)) }
         val heading = TextView(this).apply { text = "DECK ${if (deck == 0) "A" else "B"}"; textSize = 17f; setTextColor(colour); gravity = Gravity.CENTER }
         val detail = TextView(this).apply { text = "EMPTY  ·  -- BPM"; textSize = 11f; setTextColor(0xffaeb6c2.toInt()); gravity = Gravity.CENTER }
         deckStatus[deck] = detail
@@ -144,10 +144,10 @@ class MainActivity : Activity() {
         box.addView(detail)
         box.addView(JogWheelView(this) { ticks -> send("deck$id.jog.wheel", ticks) }.apply {
             onTouchChange = { down -> send("deck$id.jog.touch", if (down) 1f else 0f) }
-        }, LinearLayout.LayoutParams(-1, 0, 1f).apply { height = 0; setMargins(4, 2, 4, 2) })
+        }, LinearLayout.LayoutParams(-1, 0, 1f).apply { height = 0; setMargins(dp(4), dp(2), dp(4), dp(2)) })
 
         val transport = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        transport.addView(Button(this).apply { text = "PLAY"; setOnClickListener { send("deck$id.play", 1f) } }, LinearLayout.LayoutParams(0, 36, 1f))
+        transport.addView(Button(this).apply { text = "PLAY"; setOnClickListener { send("deck$id.play", 1f) } }, LinearLayout.LayoutParams(0, dp(44), 1f))
         val cue = Button(this).apply { text = "CUE" }
         cue.setOnTouchListener { _, event ->
             when (event.action) {
@@ -155,7 +155,7 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> send("deck$id.cue", 0f)
             }; true
         }
-        transport.addView(cue, LinearLayout.LayoutParams(0, 42, 1f))
+        transport.addView(cue, LinearLayout.LayoutParams(0, dp(44), 1f))
         box.addView(transport)
         addSlider(box, "TRIM", "deck$id.trim", 0.5f)
         addSlider(box, "HIGH", "deck$id.eqHigh", 0.5f)
@@ -166,21 +166,21 @@ class MainActivity : Activity() {
     }
 
     private fun mixerPanel(): View {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.rgb(24, 27, 33)); setPadding(8, 8, 8, 8) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.rgb(24, 27, 33)); setPadding(dp(8), dp(8), dp(8), dp(8)) }
         box.addView(TextView(this).apply { text = "MIXER"; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER })
         addSlider(box, "MASTER", "master.gain", 0.9f)
         addSlider(box, "HEADPHONES", "hp.vol", 0.9f)
         addSlider(box, "CUE / MASTER", "hp.mix", 0.5f)
         val spacer = View(this)
-        box.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
+        box.addView(spacer, LinearLayout.LayoutParams(dp(1), 0, 1f))
         addSlider(box, "CROSSFADER", "xf.pos", 0f)
         val reset = Button(this).apply { text = "CENTRE"; setOnClickListener { send("param:xf.pos", 0.5f) } }
-        box.addView(reset, LinearLayout.LayoutParams(-1, 42))
+        box.addView(reset, LinearLayout.LayoutParams(-1, dp(42)))
         return box
     }
 
     private fun addSlider(parent: LinearLayout, label: String, action: String, initial: Float) {
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(2, 0, 2, 0) }
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), 0, dp(2), 0) }
         val caption = TextView(this).apply { text = label; textSize = 9f; setTextColor(0xffb8c0cb.toInt()) }
         val bar = SeekBar(this).apply {
             max = 1000
@@ -192,9 +192,9 @@ class MainActivity : Activity() {
             })
         }
         controls[action] = bar
-        wrap.addView(caption, LinearLayout.LayoutParams(66, -1))
-        wrap.addView(bar, LinearLayout.LayoutParams(0, 24, 1f))
-        parent.addView(wrap, LinearLayout.LayoutParams(-1, 25))
+        wrap.addView(caption, LinearLayout.LayoutParams(dp(66), -1))
+        wrap.addView(bar, LinearLayout.LayoutParams(0, dp(30), 1f))
+        parent.addView(wrap, LinearLayout.LayoutParams(-1, dp(36)))
     }
 
     private fun connect(address: String, code: String) {
@@ -206,6 +206,8 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val s = Socket()
+                socket = s // publish before connect so a newer attempt can cancel this one
+                if (generation != connectionGeneration) { s.close(); return@execute }
                 s.tcpNoDelay = true
                 s.connect(InetSocketAddress(address, PORT), 4000)
                 s.soTimeout = 8000
@@ -302,9 +304,10 @@ class MainActivity : Activity() {
 }
 
 private class JogWheelView(context: android.content.Context, val onDelta: (Float) -> Unit) : View(context) {
+    private val density = context.resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(12, 14, 18) }
-    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff657181.toInt(); style = Paint.Style.STROKE; strokeWidth = 5f }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 30f }
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff657181.toInt(); style = Paint.Style.STROKE; strokeWidth = 5f * density }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 30f * density }
     var onTouchChange: ((Boolean) -> Unit)? = null
     private var lastAngle = 0.0
     private var touching = false
