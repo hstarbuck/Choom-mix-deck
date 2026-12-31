@@ -41,7 +41,7 @@ bool writePhoneControllerFrame (juce::StreamingSocket& socket,
 
         if (count == 0)
         {
-            if (juce::Time::getMillisecondCounter() >= deadline)
+            if (juce::Time::getMillisecondCounter() - startedAt >= 2000)
                 return false;
             continue;
         }
