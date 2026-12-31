@@ -183,7 +183,7 @@ class MainActivity : Activity() {
                     } catch (e: org.json.JSONException) {
                         // A newline-terminated frame must be complete JSON. Report a useful
                         // protocol error instead of exposing the parser's low-level message.
-                        throw IOException("Laptop sent an incomplete response (" + line.length + " characters)", e)
+                        throw IOException(describeInvalidProtocolFrame(line), e)
                     }
                     when (message.optString("type")) {
                         "pair_required" -> {
