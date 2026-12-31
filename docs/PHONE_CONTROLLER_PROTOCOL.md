@@ -5,15 +5,22 @@ The Android companion is a control surface only. Audio decoding, mixing, monitor
 ## Transport
 
 - TCP, port **43821**, over the same trusted local Wi-Fi network.
-- UTF-8 JSON messages, one object per line.
+- UTF-8 JSON messages, one object per line, terminated by exactly one LF byte (0x0A). TCP packet boundaries have no protocol meaning; either side must accept a frame split across any number of reads/writes.
+- A sender must finish the entire frame before beginning the next frame. The desktop writer retains an owned UTF-8 byte buffer and continues after short writes until the frame is complete or the bounded send deadline expires.
 - No audio is sent over the connection.
 - The desktop generates a six-digit pairing PIN on startup. It is displayed in CHOOM's top bar as `PHONE PIN nnnnnn`.
-- One controller connection is served at a time. A disconnect never stops or pauses playback.
+- One controller connection is served at a time. A disconnect never stops or pauses playback. The Android client closes its socket on every connection exit path so the desktop can accept the next attempt.
 - Protocol version is currently `1`.
 
 ## Pairing
 
-Phone answers the server challenge with the protocol version and the current six-digit PIN:
+Every accepted TCP connection begins with the desktop challenge, sent as one complete LF-terminated frame:
+
+```json
+{"type":"pair_required","protocol":1}
+```
+
+The phone answers the server challenge with the protocol version and the current six-digit PIN:
 
 ```json
 {"type":"hello","protocol":1,"pin":"123456"}
@@ -38,6 +45,12 @@ Action identifiers are the same vocabulary already used by CHOOM's MIDI/keyboard
 ## State feedback
 
 After pairing, the desktop sends a `state` object every 50 ms. `params` contains normalised values for all registered audio parameters. `decks` contains two entries with loaded/playing/touched, source position/duration/sample rate, effective BPM and pitch.
+
+## Diagnostics and verification
+
+- The desktop logs the outbound pairing frame type and exact UTF-8 byte count, without logging the PIN.
+- If Android receives a newline-terminated but invalid JSON frame, it reports the frame byte count, character count, first 16 bytes in hexadecimal and a short printable preview. It does not log the PIN.
+- Desktop self-tests exercise challenge, paired-response and state frames through a loopback TCP connection while forcing one-byte writes. Android unit tests exercise the same frame sequence over fragmented loopback TCP writes and verify clean EOF handling.
 
 ## Safety boundaries
 
