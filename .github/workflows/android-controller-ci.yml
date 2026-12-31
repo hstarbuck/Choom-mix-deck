@@ -70,7 +70,8 @@ jobs:
             adb logcat -c
             adb shell am force-stop com.choom.controller
             adb shell am start -n com.choom.controller/.MainActivity
-            sleep 8
+            # The software-rendered CI emulator can take over 15 seconds to start an Activity.
+            sleep 30
             adb shell pidof com.choom.controller >/dev/null && echo "CHOOM Controller process is running." || { echo "CHOOM Controller did not remain running; collecting crash log."; adb logcat -d -t 800; exit 1; }
             adb shell dumpsys activity activities | grep -F 'com.choom.controller/.MainActivity'
             adb logcat -d -t 200 | grep -E 'FATAL EXCEPTION|AndroidRuntime|com.choom.controller' || true
