@@ -2855,7 +2855,7 @@ void testPhoneControllerHandshake()
     for (int attempt = 0; attempt < 20 && port == 0; ++attempt)
     {
         const int candidate = 40000 + juce::Random::getSystemRandom().nextInt (20000);
-        server = std::make_unique<PhoneControllerServer> (engine, registry, &deckA, &deckB, candidate);
+        server = std::make_unique<PhoneControllerServer> (engine, registry, &deckA, &deckB, candidate, "127.0.0.1");
         for (int wait = 0; wait < 200 && ! server->isListening(); ++wait)
             juce::Thread::sleep (5);
         if (server->isListening())
