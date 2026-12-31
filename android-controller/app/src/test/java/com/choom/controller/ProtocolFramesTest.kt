@@ -42,7 +42,7 @@ class ProtocolFramesTest {
                 server.accept().use { peer ->
                     val output = peer.getOutputStream()
                     for (frame in frames) {
-                        for (byte in (frame + "\\n").toByteArray(Charsets.UTF_8)) {
+                        for (byte in (frame + "\n").toByteArray(Charsets.UTF_8)) {
                             output.write(byte.toInt())
                             output.flush()
                         }
