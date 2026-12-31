@@ -10,8 +10,8 @@ bool writePhoneControllerFrame (juce::StreamingSocket& socket,
     if (maxChunkBytes < 0)
         return false;
 
-    // Own the UTF-8 bytes for the entire send operation. Do not perform pointer
-    // arithmetic on JUCE's character-pointer wrapper: the socket API counts bytes.
+    // Own the UTF-8 bytes for the entire send operation so buffer lifetime and
+    // byte counts remain explicit across every partial socket write.
     std::string frame = json.toStdString();
     frame.push_back ('\n');
 
