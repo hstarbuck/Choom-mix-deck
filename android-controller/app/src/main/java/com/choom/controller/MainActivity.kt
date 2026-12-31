@@ -179,7 +179,13 @@ class MainActivity : Activity() {
                 var helloSent = false
                 while (!s.isClosed) {
                     val line = reader.readLine() ?: break
-                    val message = JSONObject(line)
+                    val message = try {
+                        JSONObject(line)
+                    } catch (e: org.json.JSONException) {
+                        // A newline-terminated frame must be complete JSON. Report a useful
+                        // protocol error instead of exposing the parser's low-level message.
+                        throw IOException("Laptop sent an incomplete response (" + line.length + " characters)", e)
+                    }
                     when (message.optString("type")) {
                         "pair_required" -> {
                             if (!helloSent) {
