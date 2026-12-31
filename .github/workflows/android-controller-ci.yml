@@ -9,7 +9,7 @@ on:
       - 'src/app/MainComponent.cpp'
       - '.github/workflows/android-controller-ci.yml'
   push:
-    branches: [ experiment/phone-controller-android ]
+    branches: [ experiment/phone-controller-android, experiment/nothing-controller-facelift ]
     paths:
       - 'android-controller/**'
       - '.github/workflows/android-controller-ci.yml'
