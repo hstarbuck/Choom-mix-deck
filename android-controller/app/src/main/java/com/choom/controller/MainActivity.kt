@@ -29,12 +29,17 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val PORT = 43821
-private val bg = Color.rgb(18, 20, 24)
-private val panel = Color.rgb(31, 35, 42)
-private val accentA = Color.rgb(60, 178, 220)
-private val accentB = Color.rgb(231, 153, 69)
+private val bg = Color.rgb(5, 5, 5)
+private val panel = Color.rgb(20, 20, 20)
+private val panelRaised = Color.rgb(29, 29, 29)
+private val accentA = Color.WHITE
+private val accentB = Color.rgb(166, 166, 166)
+private val accentRed = Color.rgb(235, 35, 45)
+private val mutedText = Color.rgb(150, 150, 150)
 
 class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
@@ -51,6 +56,9 @@ class MainActivity : Activity() {
     private lateinit var connectionBar: LinearLayout
     private lateinit var host: EditText
     private lateinit var pin: EditText
+    private lateinit var deckRow: LinearLayout
+    private lateinit var mixerToggle: Button
+    private var mixerExpanded = false
     private val controls = mutableMapOf<String, SeekBar>()
     private val deckStatus = mutableMapOf<Int, TextView>()
 
@@ -87,11 +95,11 @@ class MainActivity : Activity() {
         root.addView(connectionBar, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(status, LinearLayout.LayoutParams(-1, dp(20)))
 
-        val decks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; weightSum = 2.82f }
-        decks.addView(deckPanel(0), LinearLayout.LayoutParams(0, -1, 1f))
-        decks.addView(mixerPanel(), LinearLayout.LayoutParams(0, -1, 0.82f))
-        decks.addView(deckPanel(1), LinearLayout.LayoutParams(0, -1, 1f))
-        root.addView(decks, LinearLayout.LayoutParams(-1, 0, 1f))
+        deckRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        deckRow.addView(deckPanel(0), LinearLayout.LayoutParams(0, -1, 1f))
+        deckRow.addView(mixerPanel(), LinearLayout.LayoutParams(0, -1, 0.82f))
+        deckRow.addView(deckPanel(1), LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(deckRow, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
 
@@ -109,8 +117,19 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, 0, 1f).apply { height = 0; setMargins(dp(4), dp(2), dp(4), dp(2)) })
 
         val transport = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        transport.addView(Button(this).apply { text = "PLAY"; setOnClickListener { send("deck$id.play", 1f) } }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        val cue = Button(this).apply { text = "CUE" }
+        transport.addView(Button(this).apply {
+            text = "PLAY"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(accentRed)
+            setOnClickListener { send("deck$id.play", 1f) }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(3) })
+        val cue = Button(this).apply {
+            text = "CUE"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(55, 55, 55))
+        }
         cue.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> send("deck$id.cue", 1f)
@@ -128,22 +147,74 @@ class MainActivity : Activity() {
     }
 
     private fun mixerPanel(): View {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.rgb(24, 27, 33)); setPadding(dp(8), dp(8), dp(8), dp(8)) }
-        box.addView(TextView(this).apply { text = "MIXER"; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER })
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(panelRaised)
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(TextView(this).apply {
+            text = "MIX"
+            textSize = 13f
+            letterSpacing = 0.16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        mixerToggle = Button(this).apply {
+            text = "EXPAND +"
+            textSize = 9f
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(48, 48, 48))
+            setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener {
+                mixerExpanded = !mixerExpanded
+                applyMixerLayout()
+            }
+        }
+        heading.addView(mixerToggle, LinearLayout.LayoutParams(-2, dp(36)))
+        box.addView(heading)
+        val rule = View(this).apply { setBackgroundColor(Color.rgb(65, 65, 65)) }
+        box.addView(rule, LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(8) })
         addSlider(box, "MASTER", "master.gain", 0.9f)
         addSlider(box, "HEADPHONES", "hp.vol", 0.9f)
         addSlider(box, "CUE / MASTER", "hp.mix", 0.5f)
         val spacer = View(this)
         box.addView(spacer, LinearLayout.LayoutParams(dp(1), 0, 1f))
         addSlider(box, "CROSSFADER", "xf.pos", 0f)
-        val reset = Button(this).apply { text = "CENTRE"; setOnClickListener { send("param:xf.pos", 0.5f) } }
-        box.addView(reset, LinearLayout.LayoutParams(-1, dp(42)))
+        val reset = Button(this).apply {
+            text = "CENTRE CROSSFADER"
+            textSize = 10f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(48, 48, 48))
+            setOnClickListener { send("param:xf.pos", 0.5f) }
+        }
+        box.addView(reset, LinearLayout.LayoutParams(-1, dp(40)))
         return box
+    }
+
+    private fun applyMixerLayout() {
+        val deckWeight = if (mixerExpanded) 0.78f else 1f
+        val mixerWeight = if (mixerExpanded) 1.44f else 0.82f
+        for (index in 0..2) {
+            val child = deckRow.getChildAt(index)
+            val weight = if (index == 1) mixerWeight else deckWeight
+            child.layoutParams = LinearLayout.LayoutParams(0, -1, weight)
+        }
+        mixerToggle.text = if (mixerExpanded) "COMPACT −" else "EXPAND +"
+        deckRow.requestLayout()
     }
 
     private fun addSlider(parent: LinearLayout, label: String, action: String, initial: Float) {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), 0, dp(2), 0) }
-        val caption = TextView(this).apply { text = label; textSize = 9f; setTextColor(0xffb8c0cb.toInt()) }
+        val caption = TextView(this).apply { text = label; textSize = 9f; setTextColor(mutedText) }
         val bar = SeekBar(this).apply {
             max = 1000
             progress = (initial * max).toInt()
@@ -267,8 +338,11 @@ class MainActivity : Activity() {
                 val playing = state.optBoolean("playing")
                 val bpm = state.optDouble("bpm", 0.0)
                 val seconds = state.optDouble("position") / state.optDouble("sampleRate", 44100.0)
-                deckStatus[d]?.text = (if (!loaded) "EMPTY" else if (playing) "PLAYING" else "PAUSED") +
-                    "  ·  ${"%.1f".format(bpm)} BPM  ·  ${"%02d:%02d".format((seconds / 60).toInt(), seconds.toInt() % 60)}"
+                deckStatus[d]?.apply {
+                    text = (if (!loaded) "EMPTY" else if (playing) "PLAYING" else "PAUSED") +
+                        "  ·  ${"%.1f".format(bpm)} BPM  ·  ${"%02d:%02d".format((seconds / 60).toInt(), seconds.toInt() % 60)}"
+                    setTextColor(if (playing) accentRed else mutedText)
+                }
             }
         }
     }
@@ -285,8 +359,11 @@ class MainActivity : Activity() {
 private class JogWheelView(context: android.content.Context, val onDelta: (Float) -> Unit) : View(context) {
     private val density = context.resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(12, 14, 18) }
-    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff657181.toInt(); style = Paint.Style.STROKE; strokeWidth = 5f * density }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 30f * density }
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff777777.toInt(); style = Paint.Style.STROKE; strokeWidth = 2f * density }
+    private val ticks = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff777777.toInt(); strokeWidth = 1.2f * density }
+    private val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentRed; strokeWidth = 3f * density; strokeCap = Paint.Cap.ROUND }
+    private val hub = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(34, 34, 34) }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 24f * density; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) }
     var onTouchChange: ((Boolean) -> Unit)? = null
     private var lastAngle = 0.0
     private var touching = false
@@ -297,9 +374,21 @@ private class JogWheelView(context: android.content.Context, val onDelta: (Float
         val cx = width / 2f; val cy = height / 2f
         canvas.drawCircle(cx, cy, r, fill)
         canvas.drawCircle(cx, cy, r, rim)
-        canvas.drawCircle(cx, cy, r * 0.72f, rim)
+        for (i in 0 until 60) {
+            val angle = -PI / 2.0 + i * (2.0 * PI / 60.0)
+            val outer = r * 0.91f
+            val inner = r * if (i % 5 == 0) 0.80f else 0.86f
+            val x1 = cx + cos(angle).toFloat() * inner
+            val y1 = cy + sin(angle).toFloat() * inner
+            val x2 = cx + cos(angle).toFloat() * outer
+            val y2 = cy + sin(angle).toFloat() * outer
+            canvas.drawLine(x1, y1, x2, y2, ticks)
+        }
+        canvas.drawLine(cx, cy - r * 0.98f, cx, cy - r * 0.83f, marker)
+        canvas.drawCircle(cx, cy, r * 0.69f, hub)
+        canvas.drawCircle(cx, cy, r * 0.69f, rim)
         canvas.drawCircle(cx, cy, r * 0.18f, rim)
-        canvas.drawText("JOG", cx, cy + label.textSize / 3f, label)
+        canvas.drawText("CHOOM", cx, cy + label.textSize / 3f, label)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
