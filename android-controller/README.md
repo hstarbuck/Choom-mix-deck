@@ -25,4 +25,8 @@ The initial prototype uses manual IP entry. Automatic local discovery and a poli
 - TRIM, HIGH, MID, LOW and CHANNEL: per-deck controls.
 - MASTER, HEADPHONES, CUE/MASTER and CROSSFADER: central mixer.
 
-Playback remains on the laptop if the phone disconnects.
+Playback remains on the laptop if the phone disconnects. A disconnected controller also releases any held Cue and platter-touch input.
+
+## Build verification
+
+The Android CI job verifies the APK signature and launcher metadata, then installs and launches the APK on an Android 15 emulator before publishing the test artifact. A successful build alone is not treated as proof that the app launches on a physical phone.
