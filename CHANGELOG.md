@@ -2,6 +2,16 @@
 
 Notable changes to CHOOM MIX DECK are recorded here. This file preserves the detailed release history and significant mainline changes; current capability and verification boundaries are maintained in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
+## v0.1.9 — phone controller protocol remediation (engineering candidate)
+
+**Not released.** This branch-only candidate hardens the phone-controller TCP framing path and improves fault isolation before another physical-device test.
+
+- Replaces the server's JUCE character-pointer send path with an explicitly owned UTF-8 byte buffer and a bounded complete-frame write loop.
+- Adds a loopback transport regression that forces one-byte writes across pairing-challenge, paired-response and state frames.
+- Android now reports the exact byte sequence of a malformed complete JSON frame without exposing the pairing PIN.
+- Android closes the socket belonging to each connection attempt on every exit path, allowing the desktop listener to accept a subsequent attempt.
+- Windows and Android CI results remain the release gate; emulator launch and Nothing Phone (3a) pairing are not yet verified.
+
 ## v0.1.8 — persistent workspace, mixer handoff and track drag-and-drop
 
 **Published regular Windows x64 release on 29 December 2026.** Tag `v0.1.8` points to main commit [c03421f](https://github.com/hstarbuck/Choom-mix-deck/commit/c03421f65c97db11197e5fb74b56d301e71e38f5). The release is not a pre-release.
