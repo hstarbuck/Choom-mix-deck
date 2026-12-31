@@ -25,6 +25,13 @@ class ProtocolFramesTest {
         }
     }
 
+    @Test fun reportsExactBytesForMalformedCompleteFrame() {
+        assertEquals(
+            "Laptop sent invalid JSON frame (1 bytes, 1 characters; hex=7B; text='{')",
+            describeInvalidProtocolFrame("{")
+        )
+    }
+
     @Test fun skipsEmptyLinesAndReadsNextFrame() {
         assertEquals(" ok ", readProtocolFrame(ByteArrayInputStream("\n ok \n".toByteArray())))
     }
