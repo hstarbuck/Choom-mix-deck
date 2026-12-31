@@ -6,7 +6,7 @@ The Android companion is a control surface only. Audio decoding, mixing, monitor
 
 - TCP, port **43821**, over the same trusted local Wi-Fi network.
 - UTF-8 JSON messages, one object per line, terminated by exactly one LF byte (0x0A). TCP packet boundaries have no protocol meaning; either side must accept a frame split across any number of reads/writes.
-- A sender must finish the entire frame before beginning the next frame. The desktop writer retains an owned UTF-8 byte buffer and continues after short writes until the frame is complete or the bounded send deadline expires.
+- A sender must finish the entire frame before beginning the next frame. The desktop writer retains an owned UTF-8 byte buffer and continues after short writes until the frame is complete or the bounded send deadline expires. If a pairing response cannot be completed, the desktop closes that session rather than risking stream desynchronisation by sending another frame.
 - No audio is sent over the connection.
 - The desktop generates a six-digit pairing PIN on startup. It is displayed in CHOOM's top bar as `PHONE PIN nnnnnn`.
 - One controller connection is served at a time. A disconnect never stops or pauses playback. The Android client closes its socket on every connection exit path so the desktop can accept the next attempt.
