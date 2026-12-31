@@ -164,8 +164,10 @@ class MainActivity : Activity() {
         socket?.close()
         writer = null
         io.execute {
+            var connection: Socket? = null
             try {
                 val s = Socket()
+                connection = s
                 socket = s // publish before connect so a newer attempt can cancel this one
                 if (generation != connectionGeneration) { s.close(); return@execute }
                 s.tcpNoDelay = true
@@ -212,6 +214,9 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread { if (generation == connectionGeneration) status.text = "Connection failed  ·  $reason" }
             } finally {
+                // Always release this attempt's socket, including malformed-frame and parse failures.
+                // Otherwise the desktop server remains blocked servicing a dead phone session.
+                try { connection?.close() } catch (_: Exception) {}
                 if (generation == connectionGeneration) {
                     socket = null
                     writer = null
