@@ -36,12 +36,25 @@ bool writeLine (juce::StreamingSocket& socket, const juce::String& line)
     const auto bytes = framed.toRawUTF8();
     const int length = (int) std::strlen (bytes);
     int sent = 0;
+    // A short readiness timeout is not a failed connection. Keep waiting for the
+    // socket to become writable, but impose a hard bound so a stalled phone cannot
+    // hold the controller thread forever. Never abandon a partially sent JSON frame.
+    const auto deadline = juce::Time::getMillisecondCounter() + 2000;
     while (sent < length)
     {
-        // Do not let a stalled phone block the desktop controller thread indefinitely.
-        if (! socket.waitUntilReady (false, 100)) return false;
+        if (! socket.isConnected()) return false;
+        if (! socket.waitUntilReady (false, 50))
+        {
+            if (juce::Time::getMillisecondCounter() >= deadline) return false;
+            continue;
+        }
         const int count = socket.write (bytes + sent, length - sent);
-        if (count <= 0) return false;
+        if (count < 0) return false;
+        if (count == 0)
+        {
+            if (juce::Time::getMillisecondCounter() >= deadline) return false;
+            continue;
+        }
         sent += count;
     }
     return true;
