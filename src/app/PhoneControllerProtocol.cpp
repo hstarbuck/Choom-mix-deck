@@ -16,7 +16,7 @@ bool writePhoneControllerFrame (juce::StreamingSocket& socket,
     frame.push_back ('\n');
 
     std::size_t sent = 0;
-    const auto deadline = juce::Time::getMillisecondCounter() + 2000;
+    const auto startedAt = juce::Time::getMillisecondCounter();
 
     while (sent < frame.size())
     {
@@ -25,7 +25,7 @@ bool writePhoneControllerFrame (juce::StreamingSocket& socket,
 
         if (! socket.waitUntilReady (false, 50))
         {
-            if (juce::Time::getMillisecondCounter() >= deadline)
+            if (juce::Time::getMillisecondCounter() - startedAt >= 2000)
                 return false;
             continue;
         }
