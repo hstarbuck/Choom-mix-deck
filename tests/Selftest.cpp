@@ -2754,7 +2754,7 @@ void testPhoneProtocolTransport()
     for (int attempt = 0; attempt < 20 && port == 0; ++attempt)
     {
         const int candidate = 40000 + juce::Random::getSystemRandom().nextInt (20000);
-        if (listener.createListener (candidate))
+        if (listener.createListener (candidate, "127.0.0.1"))
             port = candidate;
     }
 
