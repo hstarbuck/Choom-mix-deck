@@ -9,7 +9,8 @@ Notable changes to CHOOM MIX DECK are recorded here. This file preserves the det
 - Replaces the server's JUCE character-pointer send path with an explicitly owned UTF-8 byte buffer and a bounded complete-frame write loop.
 - Adds a loopback transport regression that forces one-byte writes across pairing-challenge, paired-response and state frames.
 - Android now reports the exact byte sequence of a malformed complete JSON frame without exposing the pairing PIN.
-- Android closes the socket belonging to each connection attempt on every exit path, allowing the desktop listener to accept a subsequent attempt.
+- Android writes explicitly UTF-8/LF, closes the socket belonging to each connection attempt on every exit path, and reports malformed frame bytes without exposing the PIN.
+- If the desktop cannot finish a pairing response frame, it closes that session rather than appending later state data to a potentially truncated frame.
 - Windows and Android CI results remain the release gate; emulator launch and Nothing Phone (3a) pairing are not yet verified.
 
 ## v0.1.8 — persistent workspace, mixer handoff and track drag-and-drop
