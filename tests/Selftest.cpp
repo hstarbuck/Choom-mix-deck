@@ -28,6 +28,7 @@
 #include <cstring>
 #include <atomic>
 #include <memory>
+#include <string>
 
 // ---- optional allocation tracker: proves the audio path performs no heap allocation
 static thread_local bool g_trackAllocs = false;
@@ -2789,6 +2790,9 @@ void testPhoneProtocolTransport()
 
     juce::StreamingSocket client;
     const bool connected = client.connect ("127.0.0.1", port, 2000);
+    if (! connected)
+        listener.close(); // release waitForNextConnection before joining the server thread
+
     std::string received;
     const auto deadline = juce::Time::getMillisecondCounter() + 5000;
     while (connected && received.size() < expected.size()
