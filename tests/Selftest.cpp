@@ -2940,8 +2940,10 @@ void testPhoneControllerHandshake()
     const auto retryChallenge = juce::JSON::parse (retryChallengeLine);
     const bool retryChallengeValid = retryChallenge.isObject()
         && retryChallenge["type"].toString() == "pair_required";
+    const auto wrongPin = server != nullptr && server->pairingCode() == "000000"
+        ? juce::String ("000001") : juce::String ("000000");
     const bool wrongPinSent = retryChallengeValid && writePhoneControllerFrame (retryClient,
-        "{\"type\":\"hello\",\"protocol\":1,\"pin\":\"000000\"}", 1);
+        juce::String ("{\"type\":\"hello\",\"protocol\":1,\"pin\":\"") + wrongPin + "\"}", 1);
     const auto pairErrorLine = wrongPinSent ? readFrame (retryClient, retryPending) : juce::String();
     const auto pairError = juce::JSON::parse (pairErrorLine);
     const bool wrongPinRejected = pairError.isObject() && pairError["type"].toString() == "pair_error";
