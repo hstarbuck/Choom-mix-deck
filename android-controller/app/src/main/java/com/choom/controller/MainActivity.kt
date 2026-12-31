@@ -15,8 +15,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.BufferedInputStream
 import java.io.PrintWriter
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -175,10 +174,10 @@ class MainActivity : Activity() {
                 socket = s
                 val out = PrintWriter(s.getOutputStream(), true)
                 writer = out
-                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+                val reader = BufferedInputStream(s.getInputStream())
                 var helloSent = false
                 while (!s.isClosed) {
-                    val line = reader.readLine() ?: break
+                    val line = readProtocolFrame(reader) ?: break
                     val message = try {
                         JSONObject(line)
                     } catch (e: org.json.JSONException) {
