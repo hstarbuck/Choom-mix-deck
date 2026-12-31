@@ -21,7 +21,12 @@ import java.io.InputStreamReader
 import java.io.PrintWriter
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.io.IOException
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.atan2
 
@@ -33,6 +38,13 @@ private val accentB = Color.rgb(231, 153, 69)
 
 class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
+    // Socket writes must never run on Android's UI thread (jog input can be high-rate).
+    private val writerIo = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(256),
+        { task -> Thread(task, "CHOOM controller writer").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy()
+    )
+    @Volatile private var connectionGeneration = 0
     @Volatile private var socket: Socket? = null
     @Volatile private var writer: PrintWriter? = null
     private lateinit var status: TextView
@@ -187,6 +199,7 @@ class MainActivity : Activity() {
 
     private fun connect(address: String, code: String) {
         if (address.isBlank() || code.length != 6) { status.text = "Enter laptop IP and the PIN shown in CHOOM"; return }
+        val generation = ++connectionGeneration
         status.text = "Connecting to laptop…"
         socket?.close()
         writer = null
@@ -207,16 +220,17 @@ class MainActivity : Activity() {
                     when (message.optString("type")) {
                         "pair_required" -> {
                             if (!helloSent) {
-                                out.println(JSONObject().put("type", "hello").put("pin", code))
+                                out.println(JSONObject().put("type", "hello").put("protocol", 1).put("pin", code))
+                                if (out.checkError()) throw IOException("Could not send pairing response")
                                 helloSent = true
-                                runOnUiThread { status.text = "Laptop reached · sending PIN…" }
+                                runOnUiThread { if (generation == connectionGeneration) status.text = "Laptop reached · sending PIN…" }
                             }
                         }
                         "paired" -> {
                             s.soTimeout = 0
-                            runOnUiThread { status.text = "CONNECTED  ·  CHOOM is the audio engine"; connectionBar.visibility = View.GONE }
+                            runOnUiThread { if (generation == connectionGeneration) { status.text = "CONNECTED  ·  CHOOM is the audio engine"; connectionBar.visibility = View.GONE } }
                         }
-                        "pair_error" -> { runOnUiThread { status.text = "Incorrect PIN · check the current CHOOM PIN" }; s.close(); break }
+                        "pair_error" -> { runOnUiThread { if (generation == connectionGeneration) status.text = "Incorrect PIN · check the current CHOOM PIN" }; s.close(); break }
                         "state" -> applyState(message)
                     }
                 }
@@ -226,19 +240,36 @@ class MainActivity : Activity() {
                     e is java.net.ConnectException -> "Laptop unreachable · check IP and Windows firewall"
                     else -> e.message ?: "connection unavailable"
                 }
-                runOnUiThread { status.text = "Connection failed  ·  $reason" }
+                runOnUiThread { if (generation == connectionGeneration) status.text = "Connection failed  ·  $reason" }
             } finally {
-                socket = null; writer = null
-                runOnUiThread { if (status.text.startsWith("CONNECTED")) status.text = "Disconnected  ·  playback continues on laptop"
-                    connectionBar.visibility = View.VISIBLE }
+                if (generation == connectionGeneration) {
+                    socket = null
+                    writer = null
+                    runOnUiThread {
+                        if (generation == connectionGeneration) {
+                            if (status.text.startsWith("CONNECTED")) status.text = "Disconnected  ·  playback continues on laptop"
+                            connectionBar.visibility = View.VISIBLE
+                        }
+                    }
+                }
             }
         }
     }
 
     private fun send(action: String, value: Float) {
         val out = writer ?: return
-        synchronized(out) {
-            out.println(JSONObject().put("type", "control").put("action", action).put("value", value.toDouble()))
+        val activeSocket = socket ?: return
+        val line = JSONObject().put("type", "control").put("action", action).put("value", value.toDouble())
+        try {
+            writerIo.execute {
+                synchronized(out) {
+                    out.println(line)
+                    if (out.checkError()) activeSocket.close()
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // A saturated writer queue means controls are no longer being delivered in time.
+            activeSocket.close()
         }
     }
 
@@ -262,8 +293,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        connectionGeneration++
         socket?.close()
         io.shutdownNow()
+        writerIo.shutdownNow()
         super.onDestroy()
     }
 }
