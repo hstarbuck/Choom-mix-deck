@@ -2550,9 +2550,9 @@ void testAutoMixAsyncDeckLoadingSequence()
         info.gridOffset = offsets[(size_t) i];
     }
 
-    auto deckA = std::make_unique<DeckController> (0, engine, *library, formats, pool);
-    auto deckB = std::make_unique<DeckController> (1, engine, *library, formats, pool);
-    DeckController* controllers[2] = { &deckA, &deckB };
+    auto deckA = std::make_unique<DeckController> (0, engine, library, formats, pool);
+    auto deckB = std::make_unique<DeckController> (1, engine, library, formats, pool);
+    DeckController* controllers[2] = { deckA.get(), deckB.get() };
     juce::AudioBuffer<float> output (2, 512);
     auto waitForLoadedFile = [&] (DeckController& controller, int deck, const juce::File& file)
     {
@@ -2697,8 +2697,8 @@ void testAutoMixAsyncDeckLoadingSequence()
                + "; BPM=" + juce::String (worstOutgoingBpm, 4) + "/" + juce::String (worstIncomingBpm, 4));
     check (everyHandoffCompleted,
            "AutoMix async sequence: every asynchronous load is followed by a completed paired audio handoff");
-    deckA.unload();
-    deckB.unload();
+    deckA->unload();
+    deckB->unload();
     DeckController::drainBackgroundJobs();
     pool.removeAllJobs (true, -1);
     dir.deleteRecursively();
