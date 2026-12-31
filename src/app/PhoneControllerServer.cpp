@@ -38,6 +38,8 @@ bool writeLine (juce::StreamingSocket& socket, const juce::String& line)
     int sent = 0;
     while (sent < length)
     {
+        // Do not let a stalled phone block the desktop controller thread indefinitely.
+        if (! socket.waitUntilReady (false, 100)) return false;
         const int count = socket.write (bytes + sent, length - sent);
         if (count <= 0) return false;
         sent += count;
@@ -58,8 +60,14 @@ PhoneControllerServer::PhoneControllerServer (AudioEngine& e, ActionRegistry& a,
 PhoneControllerServer::~PhoneControllerServer()
 {
     signalThreadShouldExit();
-    listener.close(); // also releases waitForNextConnection()
-    stopThread (2000);
+    listener.close(); // releases waitForNextConnection()
+    {
+        const juce::ScopedLock sl (activeSocketLock);
+        if (activeSocket != nullptr) activeSocket->close();
+    }
+    // Closing both listener and active client must release every blocking socket wait.
+    const bool stopped = stopThread (2000);
+    jassert (stopped);
 }
 
 void PhoneControllerServer::run()
@@ -84,6 +92,10 @@ void PhoneControllerServer::run()
 
 void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
 {
+    {
+        const juce::ScopedLock sl (activeSocketLock);
+        activeSocket = &socket;
+    }
     connected.store (true, std::memory_order_release);
     pairedState.store (false, std::memory_order_release);
     bool paired = false;
@@ -94,6 +106,8 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
     {
         juce::Logger::writeToLog ("[phone] Failed to send pairing challenge");
         connected.store (false, std::memory_order_release);
+        const juce::ScopedLock sl (activeSocketLock);
+        activeSocket = nullptr;
         return;
     }
     juce::Logger::writeToLog ("[phone] Client connected; waiting for PIN");
@@ -113,8 +127,10 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
                 pending = pending.substring (newline + 1);
                 if (line.isNotEmpty())
                 {
-                    juce::Logger::writeToLog ("[phone] Received message: " + line.substring (0, juce::jmin (line.length(), 160)));
                     const auto message = juce::JSON::parse (line);
+                    // Never log raw payloads: the hello message contains the pairing PIN.
+                    juce::Logger::writeToLog ("[phone] Received message type: "
+                        + (message.isObject() ? message["type"].toString() : juce::String ("invalid")));
                     if (message.isObject())
                         handleMessage (message, paired, socket);
                 }
@@ -129,8 +145,22 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
             nextState = now + 50;
         }
     }
+    // A dropped phone must never leave a held Cue or platter-touch state behind.
+    if (paired) releaseMomentaryControls();
     pairedState.store (false, std::memory_order_release);
     connected.store (false, std::memory_order_release);
+    {
+        const juce::ScopedLock sl (activeSocketLock);
+        activeSocket = nullptr;
+    }
+}
+
+void PhoneControllerServer::releaseMomentaryControls()
+{
+    for (int d = 1; d <= kNumDecks; ++d)
+        for (const auto* suffix : { "cue", "jog.touch" })
+            if (const auto* action = registry.find ("deck" + juce::String (d) + "." + suffix))
+                if (action->fn) action->fn (0.0f);
 }
 
 void PhoneControllerServer::handleMessage (const juce::var& message, bool& paired,
@@ -139,7 +169,7 @@ void PhoneControllerServer::handleMessage (const juce::var& message, bool& paire
     const auto type = message["type"].toString();
     if (type == "hello")
     {
-        paired = message["pin"].toString() == code;
+        paired = (int) message["protocol"] == 1 && message["pin"].toString() == code;
         pairedState.store (paired, std::memory_order_release);
         juce::Logger::writeToLog (paired
             ? "[phone] PIN accepted; controller paired"
