@@ -88,7 +88,8 @@ void PhoneControllerServer::serveClient (juce::StreamingSocket& socket)
     auto nextState = juce::Time::getMillisecondCounter();
 
     const juce::String challengeFrame = "{\"type\":\"pair_required\",\"protocol\":1}";
-    if (! writePhoneControllerFrame (socket, challengeFrame))    {
+    if (! writePhoneControllerFrame (socket, challengeFrame))
+    {
         juce::Logger::writeToLog ("[phone] Failed to send pairing challenge");
         connected.store (false, std::memory_order_release);
         const juce::ScopedLock sl (activeSocketLock);
