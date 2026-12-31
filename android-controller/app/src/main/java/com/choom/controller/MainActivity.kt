@@ -222,8 +222,10 @@ class MainActivity : Activity() {
                     when (message.optString("type")) {
                         "pair_required" -> {
                             if (!helloSent) {
-                                out.println(JSONObject().put("type", "hello").put("protocol", 1).put("pin", code))
-                                if (out.checkError()) throw IOException("Could not send pairing response")
+                                synchronized(out) {
+                                    out.println(JSONObject().put("type", "hello").put("protocol", 1).put("pin", code))
+                                    if (out.checkError()) throw IOException("Could not send pairing response")
+                                }
                                 helloSent = true
                                 runOnUiThread { if (generation == connectionGeneration) status.text = "Laptop reached · sending PIN…" }
                             }
