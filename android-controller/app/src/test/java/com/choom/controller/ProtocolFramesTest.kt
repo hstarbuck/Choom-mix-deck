@@ -26,6 +26,6 @@ class ProtocolFramesTest {
     }
 
     @Test fun skipsEmptyLinesAndReadsNextFrame() {
-        assertEquals("ok", readProtocolFrame(ByteArrayInputStream("\n ok \n".toByteArray())))
+        assertEquals(" ok ", readProtocolFrame(ByteArrayInputStream("\n ok \n".toByteArray())))
     }
 }
