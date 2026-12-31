@@ -27,6 +27,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -58,8 +59,9 @@ class MainActivity : Activity() {
     private lateinit var pin: EditText
     private lateinit var deckRow: LinearLayout
     private lateinit var mixerToggle: Button
-    private var mixerExpanded = false
+    private var mixerExpanded = true
     private val controls = mutableMapOf<String, SeekBar>()
+    private val controlValues = mutableMapOf<String, TextView>()
     private val deckStatus = mutableMapOf<Int, TextView>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,6 +103,7 @@ class MainActivity : Activity() {
         deckRow.addView(deckPanel(1), LinearLayout.LayoutParams(0, -1, 1f))
         root.addView(deckRow, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        applyMixerLayout()
     }
 
     private fun deckPanel(deck: Int): View {
@@ -158,7 +161,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         heading.addView(TextView(this).apply {
-            text = "MIX"
+            text = "PERFORMANCE MIXER"
             textSize = 13f
             letterSpacing = 0.16f
             setTextColor(Color.WHITE)
@@ -182,12 +185,14 @@ class MainActivity : Activity() {
         box.addView(heading)
         val rule = View(this).apply { setBackgroundColor(Color.rgb(65, 65, 65)) }
         box.addView(rule, LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(8) })
+        addSectionLabel(box, "OUTPUT CONTROL")
         addSlider(box, "MASTER", "master.gain", 0.9f)
         addSlider(box, "HEADPHONES", "hp.vol", 0.9f)
         addSlider(box, "CUE / MASTER", "hp.mix", 0.5f)
         val spacer = View(this)
         box.addView(spacer, LinearLayout.LayoutParams(dp(1), 0, 1f))
-        addSlider(box, "CROSSFADER", "xf.pos", 0f)
+        addSectionLabel(box, "BLEND")
+        addSlider(box, "CROSSFADER", "xf.pos", 0.5f)
         val reset = Button(this).apply {
             text = "CENTRE CROSSFADER"
             textSize = 10f
@@ -201,8 +206,8 @@ class MainActivity : Activity() {
     }
 
     private fun applyMixerLayout() {
-        val deckWeight = if (mixerExpanded) 0.78f else 1f
-        val mixerWeight = if (mixerExpanded) 1.44f else 0.82f
+        val deckWeight = if (mixerExpanded) 0.72f else 1f
+        val mixerWeight = if (mixerExpanded) 1.56f else 0.82f
         for (index in 0..2) {
             val child = deckRow.getChildAt(index)
             val weight = if (index == 1) mixerWeight else deckWeight
@@ -212,22 +217,47 @@ class MainActivity : Activity() {
         deckRow.requestLayout()
     }
 
+    private fun addSectionLabel(parent: LinearLayout, label: String) {
+        parent.addView(TextView(this).apply {
+            text = label
+            textSize = 9f
+            letterSpacing = 0.18f
+            setTextColor(accentRed)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(3), 0, 0)
+        }, LinearLayout.LayoutParams(-1, dp(26)))
+    }
+
     private fun addSlider(parent: LinearLayout, label: String, action: String, initial: Float) {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), 0, dp(2), 0) }
         val caption = TextView(this).apply { text = label; textSize = 9f; setTextColor(mutedText) }
+        val valueText = TextView(this).apply {
+            text = String.format(Locale.ROOT, "%.2f", initial)
+            textSize = 9f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
         val bar = SeekBar(this).apply {
             max = 1000
             progress = (initial * max).toInt()
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            thumbTintList = android.content.res.ColorStateList.valueOf(accentRed)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(75, 75, 75))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) send("param:$action", progress / 1000f) }
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    valueText.text = String.format(Locale.ROOT, "%.2f", progress / 1000f)
+                    if (fromUser) send("param:$action", progress / 1000f)
+                }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
         controls[action] = bar
+        controlValues[action] = valueText
         wrap.addView(caption, LinearLayout.LayoutParams(dp(66), -1))
-        wrap.addView(bar, LinearLayout.LayoutParams(0, dp(30), 1f))
-        parent.addView(wrap, LinearLayout.LayoutParams(-1, dp(36)))
+        wrap.addView(bar, LinearLayout.LayoutParams(0, dp(34), 1f))
+        wrap.addView(valueText, LinearLayout.LayoutParams(dp(38), -1))
+        parent.addView(wrap, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
     private fun connect(address: String, code: String) {
@@ -329,7 +359,11 @@ class MainActivity : Activity() {
         val params = message.optJSONObject("params") ?: return
         runOnUiThread {
             for ((id, bar) in controls) {
-                if (!bar.isPressed && params.has(id)) bar.progress = (params.optDouble(id, 0.0) * 1000).toInt().coerceIn(0, 1000)
+                if (!bar.isPressed && params.has(id)) {
+                    val progress = (params.optDouble(id, 0.0) * 1000).toInt().coerceIn(0, 1000)
+                    bar.progress = progress
+                    controlValues[id]?.text = String.format(Locale.ROOT, "%.2f", progress / 1000f)
+                }
             }
             val decks = message.optJSONArray("decks") ?: return@runOnUiThread
             for (d in 0..1) {
