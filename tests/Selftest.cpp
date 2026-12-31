@@ -2892,7 +2892,7 @@ void testPhoneControllerHandshake()
         return {};
     };
 
-    const auto challengeLine = connected ? readFrame() : juce::String();
+    const auto challengeLine = connected ? readFrame (client, pending) : juce::String();
     const auto challenge = juce::JSON::parse (challengeLine);
     const bool challengeValid = challenge.isObject()
         && challenge["type"].toString() == "pair_required"
@@ -2906,12 +2906,12 @@ void testPhoneControllerHandshake()
         helloSent = writePhoneControllerFrame (client, hello, 1);
     }
 
-    const auto pairedLine = helloSent ? readFrame() : juce::String();
+    const auto pairedLine = helloSent ? readFrame (client, pending) : juce::String();
     const auto paired = juce::JSON::parse (pairedLine);
     const bool pairedValid = paired.isObject() && paired["type"].toString() == "paired"
         && server != nullptr && server->isPaired();
 
-    const auto stateLine = pairedValid ? readFrame() : juce::String();
+    const auto stateLine = pairedValid ? readFrame (client, pending) : juce::String();
     const auto state = juce::JSON::parse (stateLine);
     const bool stateValid = state.isObject() && state["type"].toString() == "state"
         && state["params"].isObject() && state["decks"].isArray()
@@ -2933,6 +2933,24 @@ void testPhoneControllerHandshake()
     const bool disconnectReleasedCue = cueReleases.load() == 1
         && server != nullptr && ! server->isConnected() && ! server->isPaired();
 
+    juce::StreamingSocket retryClient;
+    const bool retryConnected = port != 0 && retryClient.connect ("127.0.0.1", port, 2000);
+    std::string retryPending;
+    const auto retryChallengeLine = retryConnected ? readFrame (retryClient, retryPending) : juce::String();
+    const auto retryChallenge = juce::JSON::parse (retryChallengeLine);
+    const bool retryChallengeValid = retryChallenge.isObject()
+        && retryChallenge["type"].toString() == "pair_required";
+    const bool wrongPinSent = retryChallengeValid && writePhoneControllerFrame (retryClient,
+        "{\\"type\\":\\"hello\\",\\"protocol\\":1,\\"pin\\":\\"000000\\"}", 1);
+    const auto pairErrorLine = wrongPinSent ? readFrame (retryClient, retryPending) : juce::String();
+    const auto pairError = juce::JSON::parse (pairErrorLine);
+    const bool wrongPinRejected = pairError.isObject() && pairError["type"].toString() == "pair_error";
+    retryClient.close();
+    for (int wait = 0; wait < 200 && server != nullptr && server->isConnected(); ++wait)
+        juce::Thread::sleep (5);
+    const bool retryPathWorked = retryConnected && retryChallengeValid && wrongPinSent
+        && wrongPinRejected && server != nullptr && ! server->isPaired() && ! server->isConnected();
+
     server.reset();
     deckB.reset();
     deckA.reset();
@@ -2950,6 +2968,8 @@ void testPhoneControllerHandshake()
            "Phone controller integration: fragmented deck Play and held Cue controls reach ActionRegistry");
     check (disconnectReleasedCue,
            "Phone controller integration: disconnect releases held Cue and clears paired state");
+    check (retryPathWorked,
+           "Phone controller integration: listener accepts a new session and rejects an incorrect PIN cleanly");
 }
 
 void testTrackDragPayload()
