@@ -65,9 +65,9 @@ PhoneControllerServer::~PhoneControllerServer()
         const juce::ScopedLock sl (activeSocketLock);
         if (activeSocket != nullptr) activeSocket->close();
     }
-    // Closing both listener and active client must release every blocking socket wait.
-    const bool stopped = stopThread (2000);
-    jassert (stopped);
+    // The socket close above is the cancellation signal. Do not destroy referenced
+    // engine/deck state until the worker has definitely exited.
+    stopThread (-1);
 }
 
 void PhoneControllerServer::run()
