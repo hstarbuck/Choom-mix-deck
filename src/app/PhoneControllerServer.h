@@ -24,11 +24,14 @@ private:
     void serveClient (juce::StreamingSocket&);
     void handleMessage (const juce::var&, bool& paired, juce::StreamingSocket&);
     bool sendState (juce::StreamingSocket&);
+    void releaseMomentaryControls();
 
     AudioEngine& audio;
     ActionRegistry& registry;
     DeckController* decks[2];
     juce::StreamingSocket listener;
+    juce::CriticalSection activeSocketLock;
+    juce::StreamingSocket* activeSocket = nullptr; // guarded by activeSocketLock
     const juce::String code;
     std::atomic<bool> connected { false };
     std::atomic<bool> listening { false };
