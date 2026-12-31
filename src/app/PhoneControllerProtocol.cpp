@@ -1,6 +1,17 @@
 #include "PhoneControllerProtocol.h"
 #include <string>
 
+namespace
+{
+bool reportFrameWriteFailure (std::size_t sent, std::size_t total, const juce::String& reason)
+{
+    juce::Logger::writeToLog ("[phone] Outbound frame write failed after "
+        + juce::String ((juce::int64) sent) + "/" + juce::String ((juce::int64) total)
+        + " bytes: " + reason);
+    return false;
+}
+}
+
 namespace choom
 {
 bool writePhoneControllerFrame (juce::StreamingSocket& socket,
@@ -8,7 +19,7 @@ bool writePhoneControllerFrame (juce::StreamingSocket& socket,
                                 int maxChunkBytes)
 {
     if (maxChunkBytes < 0)
-        return false;
+        return reportFrameWriteFailure (0, 0, "invalid test chunk size");
 
     // Own the UTF-8 bytes for the entire send operation so buffer lifetime and
     // byte counts remain explicit across every partial socket write.
@@ -21,12 +32,12 @@ bool writePhoneControllerFrame (juce::StreamingSocket& socket,
     while (sent < frame.size())
     {
         if (! socket.isConnected())
-            return false;
+            return reportFrameWriteFailure (sent, frame.size(), "socket disconnected");
 
         if (! socket.waitUntilReady (false, 50))
         {
             if (juce::Time::getMillisecondCounter() - startedAt >= 2000)
-                return false;
+                return reportFrameWriteFailure (sent, frame.size(), "socket never became writable before 2-second deadline");
             continue;
         }
 
@@ -37,12 +48,13 @@ bool writePhoneControllerFrame (juce::StreamingSocket& socket,
         const int count = socket.write (frame.data() + sent, (int) requested);
 
         if (count < 0 || (std::size_t) count > requested)
-            return false;
+            return reportFrameWriteFailure (sent, frame.size(),
+                count < 0 ? "socket write returned an error" : "socket write exceeded requested byte count");
 
         if (count == 0)
         {
             if (juce::Time::getMillisecondCounter() - startedAt >= 2000)
-                return false;
+                return reportFrameWriteFailure (sent, frame.size(), "socket write returned zero until 2-second deadline");
             continue;
         }
 
