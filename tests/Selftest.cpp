@@ -2832,8 +2832,8 @@ void testPhoneControllerHandshake()
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     juce::ThreadPool pool (1);
-    DeckController deckA (0, engine, library, formats, pool);
-    DeckController deckB (1, engine, library, formats, pool);
+    auto deckA = std::make_unique<DeckController> (0, engine, *library, formats, pool);
+    auto deckB = std::make_unique<DeckController> (1, engine, *library, formats, pool);
 
     ActionRegistry registry;
     std::atomic<int> playPresses { 0 }, cuePresses { 0 }, cueReleases { 0 };
