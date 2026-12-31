@@ -2961,11 +2961,19 @@ void testPhoneControllerHandshake()
     library.reset();
     tempDir.deleteRecursively();
 
+    const auto stateDeckCount = state["decks"].isArray() ? state["decks"].getArray()->size() : -1;
+    const auto stateDiagnostic = "challenge=" + juce::String (challengeValid ? "valid" : "invalid")
+        + " paired=" + juce::String (pairedValid ? "valid" : "invalid")
+        + " state=" + juce::String (stateValid ? "valid" : "invalid")
+        + " frameBytes=" + juce::String (stateLine.getNumBytesAsUTF8())
+        + " type=" + state["type"].toString()
+        + " paramsObject=" + juce::String (state["params"].isObject() ? "yes" : "no")
+        + " decksArray=" + juce::String (state["decks"].isArray() ? "yes" : "no")
+        + " deckCount=" + juce::String (stateDeckCount)
+        + " frame=" + stateLine.substring (0, 1200);
     check (connected && challengeValid && helloSent && pairedValid && stateValid,
            "Phone controller integration: real server challenge, PIN handshake, paired reply and initial state",
-           "challenge=" + juce::String (challengeValid ? "valid" : "invalid")
-               + " paired=" + juce::String (pairedValid ? "valid" : "invalid")
-               + " state=" + juce::String (stateValid ? "valid" : "invalid"));
+           stateDiagnostic);
     check (playSent && cueSent && controlsWorked,
            "Phone controller integration: fragmented deck Play and held Cue controls reach ActionRegistry");
     check (disconnectReleasedCue,
