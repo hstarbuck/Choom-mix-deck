@@ -161,7 +161,7 @@ void PhoneControllerServer::handleMessage (const juce::var& message, bool& paire
         juce::Logger::writeToLog (paired
             ? "[phone] PIN accepted; controller paired"
             : "[phone] PIN rejected; controller not paired");
-        const auto response = paired
+        const juce::String response = paired
             ? "{\"type\":\"paired\",\"protocol\":1}"
             : "{\"type\":\"pair_error\"}";
         if (! writePhoneControllerFrame (socket, response))
